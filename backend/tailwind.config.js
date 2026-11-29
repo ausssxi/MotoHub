@@ -50,10 +50,45 @@ export default {
         extend: {
             fontFamily: {
                 sans: ['Figtree', ...defaultTheme.fontFamily.sans],
+
+                // 新UI（4本柱）のタイポグラフィ。
+                // ★ 既定の sans は変えない：変えると全ページの本文フォントが動くため、
+                //   新UIの適用範囲（ヘッダー／下部ナビ／フッター／トップ／その他／ストア／ゲーム紹介）
+                //   だけが font-body / font-display / font-numeric を明示的に使う。
+                display: ['"Zen Kaku Gothic New"', ...defaultTheme.fontFamily.sans],   // 見出し 700/900
+                body: ['"Noto Sans JP"', ...defaultTheme.fontFamily.sans],             // 本文 400/500/700
+                numeric: ['"Space Grotesk"', ...defaultTheme.fontFamily.sans],         // 数字 700
             },
             colors: {
                 'line-green': '#06C755',
                 'line-green-hover': '#05b34c',
+
+                // 新UI（4本柱）のカラートークン。
+                // DEFAULT 以外の段階は設計リファレンス（docs/new-ui-design-ref/）で
+                // 実際に使われている濃淡のみを定義している（任意の hex をテンプレートに置かないため）。
+                ink: {
+                    DEFAULT: '#141210',  // ヘッダー・濃い面
+                    800: '#24201C',      // 濃い面の上のカード
+                    700: '#2A2622',      // 濃い面の上のチップ
+                    600: '#3A3632',      // 濃い面の上のプレースホルダ枠
+                    500: '#4A453F',      // 濃い面の上の点線枠
+                },
+                base: {
+                    DEFAULT: '#F4F2EE',  // 背景
+                    200: '#E7E3DC',      // 画像プレースホルダ
+                    300: '#D6D0C6',      // 淡い枠線
+                    400: '#B9B2A6',      // 点線枠（COMING SOON）
+                },
+                accent: {
+                    DEFAULT: '#F26A1B',  // オレンジ：塗り・濃い背景の上の文字
+                    text: '#B23C0A',     // 白・ベージュ背景の上のオレンジ文字（コントラスト確保）
+                },
+                line: '#E2DDD4',         // 枠線
+                muted: {
+                    DEFAULT: '#57524A',  // 補足文字（淡い背景の上）
+                    300: '#C9C3B9',      // 補足文字（濃い背景の上）
+                    400: '#A39C91',      // 補足文字（濃い背景の上・さらに弱く）
+                },
             },
         },
     },

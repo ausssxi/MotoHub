@@ -74,9 +74,13 @@
     @endif
 
     {{-- Google Fontsの爆速・非同期読み込み --}}
+    {{-- 新UI（4本柱）の3書体を1リクエストにまとめる。必要なウェイトだけ：
+         Zen Kaku Gothic New 700/900（見出し）／Noto Sans JP 400/500/700（本文）／Space Grotesk 700（数字）。
+         ★ media="print" + onload で描画をブロックしない（LCPを守る）。display=swap でCLSを抑える。
+         ★ Noto の 900 は font-display（Zen Kaku）に見出しを移したため落とした。 --}}
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@700;900&family=Noto+Sans+JP:wght@400;500;700&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 
     {{-- Tailwind CSS --}}
     @vite(['resources/css/app.css', 'resources/js/app.js'])
