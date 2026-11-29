@@ -102,9 +102,7 @@
 
     <style>
         [x-cloak] { display: none !important; }
-        .footer-link { transition: all 0.2s ease; }
-        .footer-link:hover { color: #000; text-decoration: underline; }
-        
+
         /* お気に入りボタンのアニメーション補助 */
         .wishlist-btn i { transition: transform 0.2s ease, fill 0.2s ease; }
         .wishlist-btn:active i { transform: scale(1.2); }
@@ -133,7 +131,8 @@
     </style>
     @endif
 </head>
-<body class="bg-white text-gray-900 font-sans min-h-screen flex flex-col pb-[60px] md:pb-0" data-logged-in="{{ Auth::check() ? 'true' : 'false' }}">
+{{-- pb-16 はスマホ下部ナビ（components/bottom-nav.blade.php の h-16）の逃げ。高さを変えるときは両方直す --}}
+<body class="bg-white text-gray-900 font-sans min-h-screen flex flex-col pb-16 md:pb-0" data-logged-in="{{ Auth::check() ? 'true' : 'false' }}">
 
     {{-- ナビゲーション（ヘッダー） --}}
     {{ $navigation ?? '' }}

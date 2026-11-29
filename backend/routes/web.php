@@ -627,20 +627,37 @@ Route::prefix('pages')->name('pages.')->group(function () {
 // データAPI 紹介ページ（PR/Zenn/ブログからの受け皿・公開URLは /data）
 Route::get('/data', [PageController::class, 'data'])->name('data');
 
+// 新UI（4本柱）: その他。スマホ下部ナビの「その他」タブ＝PCヘッダーのドロップダウンと同じ中身。
+// 内部ナビの受け皿なので noindex（ビュー側の robots メタ）。
+Route::view('/more', 'more.index')->name('more.index');
+
+// 新UI（4本柱）: ストア（準備中）。4本目の柱。noindex。
+Route::view('/store', 'store.index')->name('store.index');
+
+// ------------------------------------------------------------------
+// ゲーム。既存URL＝紹介ページ、ゲーム本体は /play（SEOとブックマークを守るためURLは変えない）。
+// sitemap に入れるのは紹介ページのみ（本体は noindex）。
+// ------------------------------------------------------------------
+
 // バイク4択クイズ
-Route::view('/quiz', 'quiz.index')->name('quiz');
+Route::view('/quiz', 'games.intro.quiz')->name('quiz');
+Route::view('/quiz/play', 'quiz.index')->name('quiz.play');
 
 // バイクわらしべ長者
-Route::view('/warashibe', 'warashibe.index')->name('warashibe');
+Route::view('/warashibe', 'games.intro.warashibe')->name('warashibe');
+Route::view('/warashibe/play', 'warashibe.index')->name('warashibe.play');
 
 // バイク2048パズル
-Route::view('/puzzle', 'puzzle.index')->name('puzzle');
+Route::view('/puzzle', 'games.intro.puzzle')->name('puzzle');
+Route::view('/puzzle/play', 'puzzle.index')->name('puzzle.play');
 
 // バイクガレージパズル（スバラシティ風）
-Route::view('/games/subaracity', 'games.subaracity')->name('games.subaracity');
+Route::view('/games/subaracity', 'games.intro.subaracity')->name('games.subaracity');
+Route::view('/games/subaracity/play', 'games.subaracity')->name('games.subaracity.play');
 
 // ライダーの塔（放置系RPG）
-Route::view('/games/riders-tower', 'games.riders-tower')->name('games.riders-tower');
+Route::view('/games/riders-tower', 'games.intro.riders-tower')->name('games.riders-tower');
+Route::view('/games/riders-tower/play', 'games.riders-tower')->name('games.riders-tower.play');
 
 // AIスマート検索
 Route::get('/ai-search', [AiSearchController::class, 'index'])->name('ai-search');
