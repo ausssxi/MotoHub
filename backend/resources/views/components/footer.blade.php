@@ -13,7 +13,7 @@
             <!-- サイトロゴ & 紹介 -->
             <div class="mb-10 max-w-2xl">
                 <div class="mb-4 flex items-center justify-center gap-2">
-                    <span class="flex h-7 w-7 items-center justify-center rounded-md bg-accent font-numeric text-sm font-bold text-ink">M</span>
+                    <x-brand-mark class="h-7 w-7" />
                     <span class="font-numeric text-xl font-bold tracking-tight text-base-100">MotoHub</span>
                 </div>
                 <p class="text-xs leading-relaxed text-muted-400">
