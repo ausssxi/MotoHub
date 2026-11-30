@@ -303,10 +303,11 @@ it('region-price page returns 200 with content for a gated model', function () {
 
 it('the global nav links to the region-price hub on every page (site-wide internal link)', function () {
     // ハブと無関係なページ（トップ）にもナビのハブリンクが含まれる
+    // ★ 新UI（4本柱）でナビのラベルは「地域別価格」（config/nav.php の その他「相場とデータ」）。
     $this->get('/')
         ->assertOk()
         ->assertSee('href="' . route('bikes.region_price_index') . '"', false)
-        ->assertSee('エリア別相場');
+        ->assertSee('地域別価格');
 });
 
 it('region-price page 404s when below gate (only 2 robust blocks)', function () {

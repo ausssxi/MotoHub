@@ -58,14 +58,16 @@ it('reviews hub: maker filter narrows the feed', function () {
         ->assertDontSee('ヤマハのレビュー本文'); // Yamaha は除外
 });
 
-it('home page links to the reviews hub (nav + TOP section)', function () {
+// ★ 新UI（4本柱）でトップの「最新レビュー」セクションを外したため、「すべてのレビューを見る」の
+//   CTAは無くなった。トップからハブへ行けること（ナビ＝その他「オーナーレビュー」）は維持。
+it('home page links to the reviews hub (nav)', function () {
     $honda = reviewHubModel('Honda', 'honda', 'PCX', 'pcx', 125);
-    makeReview($honda->id, 'たろう', 'トップ用レビュー', 5); // TOP の最新レビュー section を出す
+    makeReview($honda->id, 'たろう', 'トップ用レビュー', 5);
 
     $this->get('/')
         ->assertOk()
-        ->assertSee('href="'.route('bikes.reviews_index').'"', false) // ナビ＋TOP導線
-        ->assertSee('すべてのレビューを見る'); // TOP のハブ導線
+        ->assertSee('href="'.route('bikes.reviews_index').'"', false)
+        ->assertSee('オーナーレビュー');
 });
 
 it('review hub cards show a model thumbnail with lazy/fixed-ratio, and a fallback when no image', function () {

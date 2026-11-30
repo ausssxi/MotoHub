@@ -15,7 +15,7 @@ declare(strict_types=1);
 //
 // 'active' は request()->is() に渡すパターン。今いる柱をオレンジのピルで出すために使う。
 // 'route'  はルート名。存在しないルート名を書くと route() が例外を投げるので、
-//          追加時は tests/Feature/Navigation/NavLinksTest.php が全件 200 を確認する。
+//          追加時は tests/Feature/NewUi/NavigationLinksTest.php が全件 200 を確認する。
 
 return [
 
@@ -114,6 +114,9 @@ return [
                 ['label' => '絶版バイク・生産終了モデル', 'route' => 'bikes.discontinued', 'icon' => 'clock'],
                 ['label' => 'タイヤサイズから探す', 'route' => 'bikes.tire_size.index', 'icon' => 'circle-dot'],
                 ['label' => '車種を比較する', 'route' => 'bikes.model_compare_hub', 'icon' => 'scale'],
+                // ★ 旧トップにしか無かった導線（店名でのショップ検索）。柱の「ショップを探す」は
+                //   エリア一覧（shops.area.index）なので、店名検索はここに残して拾えるようにする。
+                ['label' => 'ショップを店名で探す', 'route' => 'shops.search', 'icon' => 'store'],
             ],
         ],
         [

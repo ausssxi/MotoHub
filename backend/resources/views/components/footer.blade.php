@@ -14,7 +14,7 @@
             <div class="mb-10 max-w-2xl">
                 <div class="mb-4 flex items-center justify-center gap-2">
                     <span class="flex h-7 w-7 items-center justify-center rounded-md bg-accent font-numeric text-sm font-bold text-ink">M</span>
-                    <span class="font-numeric text-xl font-bold tracking-tight text-base">MotoHub</span>
+                    <span class="font-numeric text-xl font-bold tracking-tight text-base-100">MotoHub</span>
                 </div>
                 <p class="text-xs leading-relaxed text-muted-400">
                     MotoHub（モトハブ）は、日本中のバイク販売店から中古車・新車情報を集約し、<br class="hidden sm:block">

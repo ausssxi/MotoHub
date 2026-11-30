@@ -61,9 +61,12 @@ it('shows a link to shop search on the submission thank-you screen', function ()
 });
 
 // B: トップページ（リンクのみ・検索ボックス input ではない）
+// ★ 新UI（4本柱）でラベルは「ショップを店名で探す」に変わり、置き場所もトップ専用の
+//   セクションから「その他」（config/nav.php → トップ最下部／PCドロップダウン／/more）に移った。
+//   見ているもの（トップから店名検索へリンクで行ける・検索ボックスは置かない）は変えていない。
 it('has a link (not a search box) to shop search on the home page', function () {
     $this->get('/')
         ->assertOk()
-        ->assertSee('バイクショップを店名で探す')
+        ->assertSee('ショップを店名で探す')
         ->assertSee('href="'.route('shops.search').'"', false);
 });

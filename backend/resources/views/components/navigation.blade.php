@@ -19,12 +19,12 @@
     $isOther = \App\Support\Nav::isOther();
 @endphp
 
-<header class="sticky top-0 z-50 bg-ink text-base font-body">
+<header class="sticky top-0 z-50 bg-ink text-base-100 font-body">
     <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div class="flex h-14 items-center gap-3 md:h-[68px] md:gap-6">
 
             {{-- ロゴ --}}
-            <a href="{{ route('bikes.index') }}" class="flex shrink-0 items-center gap-2 text-base hover:text-base">
+            <a href="{{ route('bikes.index') }}" class="flex shrink-0 items-center gap-2 text-base-100 hover:text-base-100">
                 <span class="flex h-[26px] w-[26px] items-center justify-center rounded-md bg-accent font-numeric text-sm font-bold text-ink md:h-[30px] md:w-[30px] md:text-base">M</span>
                 <span class="font-numeric text-lg font-bold tracking-tight md:text-[22px]">MotoHub</span>
             </a>
@@ -35,7 +35,7 @@
                     @php $isActive = $activePillar === $pillar['key']; @endphp
                     <a href="{{ route($pillar['route']) }}"
                        @if($isActive) aria-current="page" @endif
-                       class="flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-bold transition-colors {{ $isActive ? 'bg-accent text-ink' : 'text-base hover:bg-ink-700' }}">
+                       class="flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-bold transition-colors {{ $isActive ? 'bg-accent text-ink' : 'text-base-100 hover:bg-ink-700' }}">
                         {{ $pillar['label'] }}
                         @if(!empty($pillar['badge_short']))
                             <span class="rounded-full bg-ink-600 px-2 py-0.5 text-[11px] font-medium text-base-200">{{ $pillar['badge_short'] }}</span>
@@ -48,7 +48,7 @@
                     <button type="button"
                             @click="open = !open" @click.outside="open = false" @keydown.escape="open = false"
                             x-bind:aria-expanded="open ? 'true' : 'false'"
-                            class="flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-medium transition-colors {{ $isOther ? 'bg-ink-700 text-base' : 'text-muted-300 hover:bg-ink-700 hover:text-base' }}">
+                            class="flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-medium transition-colors {{ $isOther ? 'bg-ink-700 text-base-100' : 'text-muted-300 hover:bg-ink-700 hover:text-base-100' }}">
                         その他
                         <i data-lucide="chevron-down" class="h-3 w-3 transition-transform duration-200" x-bind:class="{ 'rotate-180': open }"></i>
                     </button>
@@ -76,7 +76,7 @@
                 {{-- PC用検索アイコン（$showSearch=false のトップページでは非表示） --}}
                 @if($showSearch)
                 <button type="button" title="検索"
-                        class="hidden items-center gap-1.5 rounded-full px-3 py-2 text-[13px] font-medium text-base-200 transition-colors hover:bg-ink-700 hover:text-base md:flex"
+                        class="hidden items-center gap-1.5 rounded-full px-3 py-2 text-[13px] font-medium text-base-200 transition-colors hover:bg-ink-700 hover:text-base-100 md:flex"
                         onclick="document.getElementById('nav-search-panel').classList.toggle('hidden'); setTimeout(() => document.getElementById('nav-search-input')?.focus(), 100);">
                     <i data-lucide="search" class="h-4 w-4"></i>
                     <span class="hidden lg:inline">検索</span>
@@ -87,7 +87,7 @@
                 <div class="relative" x-data="pushBellDropdown()" x-on:click.outside="open = false" x-show="supported" x-cloak>
                     <button type="button" x-on:click="toggle()" title="通知設定"
                             class="relative flex min-w-[36px] items-center justify-center rounded-full px-2 py-2 transition-colors hover:bg-ink-700"
-                            x-bind:class="count > 0 ? 'text-accent' : 'text-base-200 hover:text-base'">
+                            x-bind:class="count > 0 ? 'text-accent' : 'text-base-200 hover:text-base-100'">
                         <i data-lucide="bell" class="h-5 w-5"></i>
                         <span x-show="count > 0" x-text="count"
                               class="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-ink bg-accent px-1 text-[10px] font-bold text-ink">
@@ -104,7 +104,7 @@
                                 <p class="px-4 py-6 text-center text-xs text-muted">通知登録はまだありません。<br>車種詳細ページから登録できます。</p>
                             </template>
                             <template x-for="item in items" x-bind:key="item.id">
-                                <a x-bind:href="item.url" class="flex items-center justify-between px-4 py-2.5 transition-colors hover:bg-base">
+                                <a x-bind:href="item.url" class="flex items-center justify-between px-4 py-2.5 transition-colors hover:bg-base-100">
                                     <span class="truncate text-xs font-bold text-ink" x-text="item.name"></span>
                                     <i data-lucide="chevron-right" class="h-3 w-3 shrink-0 text-base-400"></i>
                                 </a>
@@ -185,7 +185,7 @@
 
                 {{-- 比較 --}}
                 <a href="{{ route('bikes.compare') }}" title="車両比較"
-                   class="relative hidden min-w-[36px] items-center justify-center rounded-full px-2 py-2 text-base-200 transition-colors hover:bg-ink-700 hover:text-base sm:flex">
+                   class="relative hidden min-w-[36px] items-center justify-center rounded-full px-2 py-2 text-base-200 transition-colors hover:bg-ink-700 hover:text-base-100 sm:flex">
                     <i data-lucide="scale" class="h-5 w-5"></i>
                     <span id="compare-count-badge"
                           class="absolute -right-0.5 -top-0.5 hidden h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-ink bg-accent px-1 text-[10px] font-bold text-ink">
@@ -205,7 +205,7 @@
 
                 {{-- お気に入り --}}
                 <a href="{{ route('wishlist') }}" title="お気に入り一覧"
-                   class="relative flex min-w-[36px] items-center justify-center gap-1.5 rounded-full px-2 py-2 text-base-200 transition-colors hover:bg-ink-700 hover:text-base md:px-3">
+                   class="relative flex min-w-[36px] items-center justify-center gap-1.5 rounded-full px-2 py-2 text-base-200 transition-colors hover:bg-ink-700 hover:text-base-100 md:px-3">
                     <i data-lucide="heart" class="h-5 w-5"></i>
                     <span class="hidden text-[13px] font-medium lg:inline">お気に入り</span>
                     <span id="wishlist-count"
@@ -219,14 +219,14 @@
                     @auth
                         <button type="button" @click="open = !open" @click.outside="open = false"
                                 class="flex items-center gap-2 rounded-full px-1.5 py-1.5 transition-colors hover:bg-ink-700">
-                            <span class="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-base text-ink">
+                            <span class="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-base-100 text-ink">
                                 @if(auth()->user()->avatar_url)
                                     <img src="{{ auth()->user()->avatar_url }}" alt="" class="h-full w-full object-cover">
                                 @else
                                     <i data-lucide="user" class="h-4 w-4"></i>
                                 @endif
                             </span>
-                            <span class="hidden max-w-[100px] truncate text-[13px] font-medium text-base sm:block">{{ auth()->user()->displayName() }}</span>
+                            <span class="hidden max-w-[100px] truncate text-[13px] font-medium text-base-100 sm:block">{{ auth()->user()->displayName() }}</span>
                             <i data-lucide="chevron-down" class="h-3 w-3 text-muted-300"></i>
                         </button>
 
@@ -236,31 +236,31 @@
                                 <p class="text-xs text-muted">ログイン中</p>
                                 <p class="truncate text-sm font-bold text-ink">{{ auth()->user()->email }}</p>
                             </div>
-                            <a href="{{ route('dashboard') }}" class="flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-ink transition-colors hover:bg-base">
+                            <a href="{{ route('dashboard') }}" class="flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-ink transition-colors hover:bg-base-100">
                                 <i data-lucide="layout-dashboard" class="h-3.5 w-3.5"></i> マイページ
                             </a>
                             {{-- 自分の公開プロフィール（公開ガレージがある時だけ表示） --}}
                             @if(auth()->user()->public_token)
-                            <a href="{{ route('riders.profile', auth()->user()->public_token) }}" target="_blank" rel="noopener" class="flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-ink transition-colors hover:bg-base">
+                            <a href="{{ route('riders.profile', auth()->user()->public_token) }}" target="_blank" rel="noopener" class="flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-ink transition-colors hover:bg-base-100">
                                 <i data-lucide="user-circle" class="h-3.5 w-3.5"></i> 公開プロフィールを見る
                             </a>
                             @endif
-                            <a href="{{ route('profile.edit') }}" class="flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-ink transition-colors hover:bg-base">
+                            <a href="{{ route('profile.edit') }}" class="flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-ink transition-colors hover:bg-base-100">
                                 <i data-lucide="settings" class="h-3.5 w-3.5"></i> アカウント設定
                             </a>
                             <form method="POST" action="{{ route('logout') }}" class="mt-1 border-t border-line">
                                 @csrf
-                                <button type="submit" class="flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs font-bold text-accent-text transition-colors hover:bg-base">
+                                <button type="submit" class="flex w-full items-center gap-2 px-4 py-2.5 text-left text-xs font-bold text-accent-text transition-colors hover:bg-base-100">
                                     <i data-lucide="log-out" class="h-3.5 w-3.5"></i> ログアウト
                                 </button>
                             </form>
                         </div>
                     @else
                         <div class="flex items-center gap-1">
-                            <a href="{{ route('login') }}" class="whitespace-nowrap rounded-full bg-base px-4 py-2.5 text-[13px] font-bold text-ink transition-colors hover:bg-base-200">
+                            <a href="{{ route('login') }}" class="whitespace-nowrap rounded-full bg-base-100 px-4 py-2.5 text-[13px] font-bold text-ink transition-colors hover:bg-base-200">
                                 ログイン
                             </a>
-                            <a href="{{ route('register') }}" class="hidden whitespace-nowrap rounded-full px-3 py-2.5 text-[13px] font-medium text-base-200 transition-colors hover:bg-ink-700 hover:text-base lg:inline-block">
+                            <a href="{{ route('register') }}" class="hidden whitespace-nowrap rounded-full px-3 py-2.5 text-[13px] font-medium text-base-200 transition-colors hover:bg-ink-700 hover:text-base-100 lg:inline-block">
                                 会員登録
                             </a>
                         </div>
@@ -279,7 +279,7 @@
                     </div>
                     <input type="search" name="keyword" id="mobile-nav-search-input" value="{{ $keyword }}"
                            placeholder="車種名を入力..."
-                           class="w-full rounded-xl border-none bg-base py-3 pl-10 pr-4 text-base text-ink transition focus:ring-2 focus:ring-accent">
+                           class="w-full rounded-xl border-none bg-base-100 py-3 pl-10 pr-4 text-base text-ink transition focus:ring-2 focus:ring-accent">
                 </div>
             </form>
 
@@ -308,7 +308,7 @@
                         <i data-lucide="search" class="h-4 w-4"></i>
                     </div>
                     <input type="text" name="keyword" id="nav-search-input" value="{{ $keyword }}" placeholder="車種を検索..."
-                           class="w-full rounded-xl border-none bg-base py-3 pl-10 pr-10 text-sm text-ink transition focus:ring-2 focus:ring-accent">
+                           class="w-full rounded-xl border-none bg-base-100 py-3 pl-10 pr-10 text-sm text-ink transition focus:ring-2 focus:ring-accent">
                     <button type="button" aria-label="検索パネルを閉じる"
                             class="absolute inset-y-0 right-2 flex items-center text-muted hover:text-ink"
                             onclick="document.getElementById('nav-search-panel').classList.add('hidden')">

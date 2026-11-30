@@ -8,10 +8,10 @@
         <x-navigation />
     </x-slot:navigation>
 
-    <div class="min-h-screen bg-base font-body">
+    <div class="min-h-screen bg-base-100 font-body">
 
         {{-- 準備中の告知 --}}
-        <section class="bg-ink text-base">
+        <section class="bg-ink text-base-100">
             <div class="mx-auto max-w-4xl px-4 py-16 sm:px-6 lg:px-8">
                 <p class="font-numeric text-sm font-bold text-accent">04 · COMING SOON</p>
                 <h1 class="mt-3 font-display text-3xl font-black leading-tight sm:text-4xl">
@@ -24,12 +24,12 @@
 
                 <div class="mt-8 flex flex-wrap gap-3">
                     <a href="{{ route('blog.index') }}"
-                       class="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-base px-6 text-[15px] font-bold text-ink transition-colors hover:bg-base-200">
+                       class="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-base-100 px-6 text-[15px] font-bold text-ink transition-colors hover:bg-base-200">
                         <i data-lucide="wrench" class="h-4 w-4"></i>
                         作業記録を見る
                     </a>
                     <a href="{{ route('parts.index') }}"
-                       class="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-ink-600 px-6 text-[15px] font-bold text-base transition-colors hover:border-accent hover:text-accent">
+                       class="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-ink-600 px-6 text-[15px] font-bold text-base-100 transition-colors hover:border-accent hover:text-accent">
                         <i data-lucide="search" class="h-4 w-4"></i>
                         いまはパーツを探す
                     </a>
@@ -56,7 +56,7 @@
             </div>
 
             {{-- 作業記録への導線（ストアの中身は、この作業の延長にある） --}}
-            <div class="mt-10 rounded-2xl bg-ink p-8 text-base">
+            <div class="mt-10 rounded-2xl bg-ink p-8 text-base-100">
                 <h2 class="font-display text-xl font-black">作業記録</h2>
                 <p class="mt-2 text-sm leading-loose text-muted-300">
                     実際に分解して確かめた品番と、ハマった所まで。MotoHubが自分の手で直した記録です。

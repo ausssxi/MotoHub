@@ -36,7 +36,7 @@
                     @foreach($group['items'] as $item)
                         <li>
                             <a href="{{ route($item['route'], $item['params'] ?? []) }}"
-                               class="flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] font-medium text-ink hover:bg-base hover:text-accent-text transition-colors">
+                               class="flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] font-medium text-ink hover:bg-base-100 hover:text-accent-text transition-colors">
                                 @if(!empty($item['icon']))
                                     <i data-lucide="{{ $item['icon'] }}" class="w-3.5 h-3.5 shrink-0 text-muted"></i>
                                 @endif
@@ -80,8 +80,8 @@
                     <div class="grid grid-cols-2 gap-3">
                         @foreach($group['items'] as $item)
                             <a href="{{ route($item['route'], $item['params'] ?? []) }}"
-                               class="flex min-h-[64px] items-center gap-3 rounded-2xl border border-line bg-white px-4 py-3 transition-colors hover:border-accent active:bg-base">
-                                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-base">
+                               class="flex min-h-[64px] items-center gap-3 rounded-2xl border border-line bg-white px-4 py-3 transition-colors hover:border-accent active:bg-base-100">
+                                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-base-100">
                                     <i data-lucide="{{ $item['icon'] ?? 'gamepad-2' }}" class="w-4 h-4 text-accent-text"></i>
                                 </span>
                                 <span class="text-[13px] font-bold leading-tight text-ink">{{ $item['label'] }}</span>
@@ -93,9 +93,9 @@
                         @foreach($group['items'] as $item)
                             <li class="border-b border-line last:border-b-0">
                                 <a href="{{ route($item['route'], $item['params'] ?? []) }}"
-                                   class="flex min-h-[56px] items-center justify-between gap-3 px-4 py-3 transition-colors active:bg-base">
+                                   class="flex min-h-[56px] items-center justify-between gap-3 px-4 py-3 transition-colors active:bg-base-100">
                                     <span class="flex items-center gap-3">
-                                        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-base">
+                                        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-base-100">
                                             <i data-lucide="{{ $item['icon'] ?? 'chevron-right' }}" class="w-4 h-4 text-muted"></i>
                                         </span>
                                         <span class="text-sm font-bold text-ink">{{ $item['label'] }}</span>

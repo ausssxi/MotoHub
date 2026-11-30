@@ -5,7 +5,7 @@
     URLを変えていないので、外部サイトからの既存リンクはこの紹介ページに着地する。
 
     中身は config/games.php が唯一の正。文言を足すときはそちらを直す。
-    @props: key … config/games.php のキー（quiz / warashibe / puzzle / subaracity / riders-tower）
+    受け取るprop: gameKey … config/games.php のキー（quiz / warashibe / puzzle / subaracity / riders-tower）
 --}}
 @props(['gameKey'])
 
@@ -22,7 +22,7 @@
         ->values();
 @endphp
 
-<div class="min-h-screen bg-base font-body">
+<div class="min-h-screen bg-base-100 font-body">
 
     {{-- パンくず --}}
     <nav aria-label="パンくず" class="mx-auto max-w-4xl px-4 pt-6 sm:px-6 lg:px-8">
@@ -76,7 +76,7 @@
         </ol>
 
         <a href="{{ $playUrl }}"
-           class="mt-8 inline-flex min-h-[48px] items-center gap-2 rounded-full bg-ink px-7 text-[15px] font-bold text-base transition-colors hover:bg-ink-700">
+           class="mt-8 inline-flex min-h-[48px] items-center gap-2 rounded-full bg-ink px-7 text-[15px] font-bold text-base-100 transition-colors hover:bg-ink-700">
             <i data-lucide="play" class="h-4 w-4"></i>
             {{ $game['label'] }}を遊ぶ
         </a>
@@ -89,7 +89,7 @@
             @foreach($others as $other)
                 <a href="{{ route($other['intro_route']) }}"
                    class="flex min-h-[64px] items-center gap-3 rounded-2xl border border-line bg-white px-4 py-3 transition-colors hover:border-accent">
-                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-base">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-base-100">
                         <i data-lucide="{{ $other['icon'] }}" class="h-4 w-4 text-accent-text"></i>
                     </span>
                     <span class="text-sm font-bold text-ink">{{ $other['label'] }}</span>
@@ -112,9 +112,14 @@
         </div>
     </section>
 
-    {{-- JSON-LD（VideoGame） --}}
-    <script type="application/ld+json">
-        @json([
+    {{-- JSON-LD（VideoGame／パンくず）
+         ★ json ディレクティブ（アットマーク付きの json）は使わない。JSON-LDのキーである
+           アットマーク付きの type / context を Blade がディレクティブとして食ってしまい、
+           コンパイル後のPHPが壊れる（500になる）。配列はPHPブロックで組んで json_encode する。
+         ★ 同じ理由で、このコメントにもアットマーク付きの語を書かないこと
+           （Blade のコメント内でもディレクティブは展開される）。 --}}
+    @php
+        $gameLd = [
             '@context' => 'https://schema.org',
             '@type' => 'VideoGame',
             'name' => $game['label'],
@@ -125,12 +130,9 @@
             'gamePlatform' => 'Web Browser',
             'publisher' => ['@type' => 'Organization', 'name' => 'MotoHub'],
             'offers' => ['@type' => 'Offer', 'price' => '0', 'priceCurrency' => 'JPY'],
-        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
-    </script>
+        ];
 
-    {{-- JSON-LD（パンくず） --}}
-    <script type="application/ld+json">
-        @json([
+        $breadcrumbLd = [
             '@context' => 'https://schema.org',
             '@type' => 'BreadcrumbList',
             'itemListElement' => [
@@ -138,6 +140,11 @@
                 ['@type' => 'ListItem', 'position' => 2, 'name' => 'その他', 'item' => route('more.index')],
                 ['@type' => 'ListItem', 'position' => 3, 'name' => $game['label'], 'item' => $introUrl],
             ],
-        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
-    </script>
+        ];
+
+        $ldFlags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP;
+    @endphp
+
+    <script type="application/ld+json">{!! json_encode($gameLd, $ldFlags) !!}</script>
+    <script type="application/ld+json">{!! json_encode($breadcrumbLd, $ldFlags) !!}</script>
 </div>

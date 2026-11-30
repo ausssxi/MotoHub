@@ -48,6 +48,11 @@ final class Nav
             return false;
         }
 
+        // /more そのものも「その他」扱い（スマホ下部ナビの5タブ目を光らせる）
+        if (Request::is('more')) {
+            return true;
+        }
+
         foreach (config('nav.other', []) as $group) {
             foreach ($group['items'] as $item) {
                 $path = parse_url(route($item['route'], $item['params'] ?? [], false), PHP_URL_PATH);
