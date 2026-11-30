@@ -151,6 +151,13 @@ class PartsController extends Controller
 
         $cacheKey = 'yahoo_parts_' . md5($searchQuery . '_page_' . $page . '_results_' . $results);
         return Cache::remember($cacheKey, 600, function () use ($clientId, $searchQuery, $page, $results) {
+            // 間隔制御（2.1秒＝公式上限 30req/分）。枠が取れなければ Yahoo は叩かずに null を返す。
+            // キャッシュ未ヒット時だけ通るので、表示のたびに待たされることはない。
+            $gate = app(YahooRateGate::class);
+            if ($gate->isPaused() || ! $gate->acquireSlot()) {
+                return null;
+            }
+
             $start = ($page - 1) * $results + 1;
             $response = Http::timeout(10)->get('https://shopping.yahooapis.jp/ShoppingWebService/V3/itemSearch', [
                 'appid'   => $clientId,
@@ -532,14 +539,21 @@ class PartsController extends Controller
                 $rakutenAllowed = false;
             }
 
-            // Yahoo はブレーカーのみ（間隔制御 acquireSlot は無い＝間隔制御を持つのは楽天だけ）。
-            // 休止中は Yahoo を pool に入れない。ProductSearchService と休止状態を共有し迂回を解消する。
+            // Yahoo も楽天と同じくブレーカー＋間隔制御（2.1秒＝公式上限 30req/分）を通す。
+            // どちらかで止められたら pool に入れない。ProductSearchService と状態を共有する。
             $yahooAllowed = true;
             if ($yahooGate->isPaused()) {
                 Log::warning('PartsController yahoo がエラー応答', [
                     'status'  => 0,
                     'keyword' => $searchQuery,
                     'body'    => $yahooGate->pausedReason(),
+                ]);
+                $yahooAllowed = false;
+            } elseif (! $yahooGate->acquireSlot()) {
+                Log::warning('PartsController yahoo がエラー応答', [
+                    'status'  => 0,
+                    'keyword' => $searchQuery,
+                    'body'    => $yahooGate->waitExceededReason(),
                 ]);
                 $yahooAllowed = false;
             }
@@ -562,7 +576,7 @@ class PartsController extends Controller
                     ]));
                 }
 
-                // Yahoo はブレーカーを通過したときだけ叩く（間隔制御は無い）。
+                // Yahoo はブレーカー＋間隔制御を通過したときだけ叩く。
                 if ($yahooAllowed) {
                     $requests[] = $pool->as('yahoo')->timeout(10)->get('https://shopping.yahooapis.jp/ShoppingWebService/V3/itemSearch', [
                         'appid'   => config('services.yahoo_shopping.client_id'),
