@@ -26,7 +26,10 @@ declare(strict_types=1);
 //     riders-tower… resources/views/games/riders-tower.blade.php の og:description
 //
 // ★ 'card' は1行の説明（30字以内）。トップ「その他のコンテンツ」と /more の遊ぶカードに出る。
-//   未設定のゲームはラベルだけを出す（読み取れていない説明を作らないため）。
+//   こちらもゲーム本体のコードから読み取れた内容だけで書いている
+//   （puzzle=BikePuzzle.jsx 708-711・15行／subaracity=SubaraCity.jsx 1283-1294・97行／
+//     riders-tower=games/riders-tower.blade.php の og:description と区間データ「佐多岬→鹿児島」）。
+//   未設定にした場合はラベルだけを出す（読み取れていない説明を作らないため）。
 //
 // ★ screenshot は public/ 配下の既存画像。無いものは null にしてあり、
 //   紹介ページ側は枠だけを出す（内田が後で差し替え）。
@@ -74,6 +77,7 @@ return [
         'play_route' => 'puzzle.play',
         'icon' => 'puzzle',
         'lead' => 'カブ50からスタート。同じバイクを合わせてグレードアップし、ゴールドウイングを目指す2048パズルゲームです。',
+        'card' => '同じバイクを合体、ゴールドウイングを目指す2048',
         'steps' => [
             '上下左右にスワイプ（PCは矢印キー）でタイルを移動',
             '同じバイクがぶつかると合体してグレードアップ',
@@ -90,6 +94,7 @@ return [
         'play_route' => 'games.subaracity.play',
         'icon' => 'gamepad-2',
         'lead' => '同じメーカー色のブロックを合体させてバイクをレベルアップ。カブ50からゴールドウイングを目指すパズルゲームです。',
+        'card' => '同じメーカー色を合体。目指せスバラシガレージ',
         'steps' => [
             '同じ色（メーカー）のバイクをタップして選択、もう一度タップで合体',
             '合体するとレベルアップして上位バイクに変化',
@@ -107,6 +112,7 @@ return [
         'play_route' => 'games.riders-tower.play',
         'icon' => 'tower-control',
         'lead' => 'タップでライダーを召喚し、バイクを強化して日本縦断ツーリングに挑む放置系RPGです。無料・登録不要。',
+        'card' => 'タップでライダーを召喚し、佐多岬から日本縦断',
         'steps' => ['[TODO: 遊び方]'],
         'screenshot' => null,
         'og_image' => null,
