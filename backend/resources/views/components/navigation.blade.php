@@ -25,7 +25,7 @@
 
             {{-- ロゴ --}}
             <a href="{{ route('bikes.index') }}" class="flex shrink-0 items-center gap-2 text-base-100 hover:text-base-100">
-                <span class="flex h-[26px] w-[26px] items-center justify-center rounded-md bg-accent font-numeric text-sm font-bold text-ink md:h-[30px] md:w-[30px] md:text-base">M</span>
+                <x-brand-mark class="h-[26px] w-[26px] md:h-[30px] md:w-[30px]" />
                 <span class="font-numeric text-lg font-bold tracking-tight md:text-[22px]">MotoHub</span>
             </a>
 
