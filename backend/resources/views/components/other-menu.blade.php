@@ -81,8 +81,9 @@
                 <h2 class="mb-3 px-1 font-display text-lg font-bold text-ink">{{ $group['title'] }}</h2>
 
                 @if($group['title'] === '遊ぶ')
-                    {{-- 遊ぶは2列のボタン（各ゲームの紹介ページへ） --}}
-                    <div class="grid grid-cols-2 gap-3">
+                    {{-- 遊ぶは2列のボタン（各ゲームの紹介ページへ）。
+                         ★ 640px未満は1列。2列だとゲーム名と1行説明が細かく折り返すため。 --}}
+                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         @foreach($group['items'] as $item)
                             <a href="{{ route($item['route'], $item['params'] ?? []) }}"
                                class="flex min-h-[64px] items-center gap-3 rounded-2xl border border-line bg-white px-4 py-3 transition-colors hover:border-accent active:bg-base-100">
