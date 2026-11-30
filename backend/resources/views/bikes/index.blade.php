@@ -70,8 +70,10 @@
                     中古バイク・マップ・パーツをまとめて検索
                 </h1>
 
-                {{-- 検索の種類（4タブ） --}}
-                <div role="tablist" aria-label="検索の種類" class="mt-6 flex gap-2 overflow-x-auto pb-1">
+                {{-- 検索の種類（4タブ）
+                     ★ min-h はタブの高さ(44px)+pb-1 の先取り。x-for で後から生えるため、
+                       確保しておかないと下のフォームが押し下げられて CLS が出る。 --}}
+                <div role="tablist" aria-label="検索の種類" class="mt-6 flex min-h-[48px] gap-2 overflow-x-auto pb-1">
                     <template x-for="def in tabs" x-bind:key="def.key">
                         <button type="button" role="tab" x-on:click="tab = def.key"
                                 x-bind:aria-selected="tab === def.key ? 'true' : 'false'"
