@@ -1,0 +1,4 @@
+bike_model_id,model_slug_check,system,name_ja,name_en,maker,kind,part_number,quantity,frame_code,year_range,spec,blog_post_slug,source_1_name,source_1_url,source_2_name,source_2_url,note_public,note_internal,display_order,verified_at,verified_by
+977,gt750,carburetor,【ダミー】フロートバルブ,float valve,スズキ,oem,00000-00000,3,,,,,,,,,内田が確認した品番に差し替えること,サンプル行。verified_at が空なので公開されない,10,,
+977,gt750,carburetor,【ダミー】メインジェット,main jet,ミクニ,standard,XXXXX-00,3,,,"{""番手"": ""#000""}",,,,,,内田が確認した品番に差し替えること,サンプル行。spec はJSONで任意,20,,
+977,gt750,carburetor,【ダミー】フロートチャンバーガスケット,float chamber gasket,スズキ,oem,00000-00001,3,,,,,,,,,内田が確認した品番に差し替えること,サンプル行,30,,
