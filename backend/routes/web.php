@@ -315,6 +315,12 @@ Route::post('/bikes/threads/{threadId}/replies', [\App\Http\Controllers\Bike\Dis
 Route::post('/bikes/replies/{replyId}/vote', [\App\Http\Controllers\Bike\DiscussionThreadController::class, 'vote'])
     ->where('replyId', '[0-9]+')->name('bikes.thread.reply.vote')->middleware('throttle:20,1');
 
+// 車種の確認済みパーツ（model_parts）。verified 行が1件も無ければコントローラで404（公開ゲート）。
+// ★ 2セグメントの /bikes/{mfrSlug}/{ccSlug} に食われないよう、車種詳細と同じ3セグメント形にしている。
+Route::get('/bikes/{mfrSlug}/{modelSlug}/parts', [\App\Http\Controllers\Bike\ModelPartsController::class, 'show'])
+    ->where('mfrSlug', '[a-z][a-z0-9\-]*')
+    ->name('bikes.model_parts');
+
 Route::get('/bikes/{mfrSlug}/{modelSlug}', [BikeController::class, 'modelDetailBySlug'])
     ->where('mfrSlug', '[a-z][a-z0-9\-]*')
     ->name('bikes.model_detail');
