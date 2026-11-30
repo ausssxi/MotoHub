@@ -287,9 +287,15 @@ final class ProductSearchService
         // ブレーカーはモール単位。楽天が休止していても Yahoo は叩く（逆も同じ）。
         // Yahoo も 429 を返すため、ブレーカーは共有の {@see YahooRateGate} へ切り出した
         // （PartsController::compare() 経路と休止状態を共有し、迂回を解消する）。
-        // 間隔制御（acquireSlot）は Yahoo には入れていない＝間隔制御を持つのは楽天のみ。
         if ($respectBreaker && $this->yahooGate->isPaused()) {
             $this->lastErrors['yahoo'] = $this->yahooGate->pausedReason();
+
+            return [];
+        }
+
+        // 間隔制御（2.1秒＝公式上限 30req/分）。楽天と同じく、ブレーカーを迂回する呼び出しにも効かせる。
+        if (! $this->yahooGate->acquireSlot()) {
+            $this->lastErrors['yahoo'] = $this->yahooGate->waitExceededReason();
 
             return [];
         }
