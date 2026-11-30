@@ -4,14 +4,18 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <meta name="description" content="タップでライダーを召喚！バイクを強化して日本縦断ツーリングに挑む放置系RPG。無料・登録不要">
-<meta name="robots" content="index, follow">
-<link rel="canonical" href="{{ url('/games/riders-tower') }}">
+{{-- ★ このビューはゲーム本体（/games/riders-tower/play）を描く。
+     /games/riders-tower は紹介ページ（games/intro/riders-tower.blade.php）に変わったため、
+     canonical・og:url・JSON-LD の url を「自分自身」に直した。
+     検索結果に出すのは紹介ページ側なので、本体は noindex, follow。 --}}
+<meta name="robots" content="noindex, follow">
+<link rel="canonical" href="{{ url('/games/riders-tower/play') }}">
 <meta property="og:title" content="バイク日本縦断 - 放置系バイクRPG | MotoHub">
 <meta property="og:description" content="タップでライダーを召喚！バイクを強化して日本縦断ツーリングに挑む放置系RPG。無料・登録不要">
 <meta property="og:type" content="website">
-<meta property="og:url" content="{{ url('/games/riders-tower') }}">
+<meta property="og:url" content="{{ url('/games/riders-tower/play') }}">
 <title>バイク日本縦断 - 放置系バイクRPG | MotoHub</title>
-<script type="application/ld+json">{"@@context":"https://schema.org","@@type":"WebApplication","name":"バイク日本縦断","description":"タップでライダーを召喚！バイクを強化して日本縦断ツーリングに挑む放置系RPG","url":"{{ url('/games/riders-tower') }}","applicationCategory":"Game","operatingSystem":"Web Browser"}</script>
+<script type="application/ld+json">{"@@context":"https://schema.org","@@type":"WebApplication","name":"バイク日本縦断","description":"タップでライダーを召喚！バイクを強化して日本縦断ツーリングに挑む放置系RPG","url":"{{ url('/games/riders-tower/play') }}","applicationCategory":"Game","operatingSystem":"Web Browser"}</script>
 <style>
 @verbatim
 @import url('https://fonts.googleapis.com/css2?family=DotGothic16&family=Press+Start+2P&display=swap');

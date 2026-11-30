@@ -188,6 +188,16 @@ class GenerateSitemap extends Command
             ['route' => 'license.schools.index', 'priority' => '0.6', 'freq' => 'weekly'],
         ];
 
+        // ゲームは「紹介ページ」だけを載せる。ゲーム本体（*.play）は noindex なので載せない。
+        // 定義元は config/games.php。
+        foreach (config('games', []) as $game) {
+            $staticPages[] = [
+                'route' => $game['intro_route'],
+                'priority' => '0.5',
+                'freq' => 'monthly',
+            ];
+        }
+
         // 教習所の都道府県ページは、公開データがある県だけを動的に追加する。
         // （0件の県は show() が abort(404) するため、404 URL を sitemap に載せない。
         //  公開判定は LicenseSchoolController と同一条件: published() + nirin()。）

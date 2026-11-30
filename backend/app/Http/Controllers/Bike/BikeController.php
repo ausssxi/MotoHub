@@ -8,8 +8,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Bike\BikeSearchRequest;
 use App\Http\Requests\Bike\StoreReviewRequest;
 use App\Http\Resources\Bike\ListingResource;
+use App\Models\BlogPost;
+use App\Models\BlogTag;
 use App\Models\Listing;
-use App\Models\SeoFeature;
 use App\Services\Bike\BikeNewsService;
 use App\Services\Bike\BikePartsService;
 use App\Services\Bike\BikeService;
@@ -21,6 +22,7 @@ use App\Services\Bike\RegionalBargainService;
 use App\Services\Bike\RegionalPriceService;
 use App\Services\Bike\SeoCompareService;
 use App\Services\Bike\SeoLandingService;
+use App\Services\Bike\TodayListingsService;
 use App\Services\NearbyService;
 use App\Services\RankingService;
 use Illuminate\Contracts\View\View;
@@ -54,39 +56,63 @@ final class BikeController extends Controller
         'burgman-street-125ex' => 'suzuki/125ex',
     ];
 
+    /** トップ「今日の中古バイク」のタブ。キー＝TodayListingsService が解釈する識別子 */
+    public const TODAY_TABS = [
+        'price_drops' => ['label' => '値下げ', 'all_route' => 'bikes.price_drops', 'all_label' => '値下げ車両をすべて見る'],
+        'new_arrivals' => ['label' => '新着', 'all_route' => 'bikes.new_arrivals', 'all_label' => '新着車両をすべて見る'],
+        'bargains' => ['label' => 'お買い得', 'all_route' => 'bikes.bargains', 'all_label' => 'お買い得車両をすべて見る'],
+        'popular' => ['label' => '売れ筋', 'all_route' => 'ranking.index', 'all_label' => '売れ筋ランキングを見る'],
+    ];
+
     public function __construct(
         private readonly BikeService $bikeService,
         private readonly ListingSearchService $listingSearchService,
         private readonly SeoLandingService $seoLandingService,
         private readonly CityLandingService $cityLandingService,
         private readonly PriceStatsService $priceStatsService,
-        private readonly NearbyService $nearbyService
+        private readonly NearbyService $nearbyService,
+        private readonly TodayListingsService $todayListingsService
     ) {}
 
     /**
-     * トップページの表示
+     * トップページの表示（新UI・4本柱）。
+     *
+     * ★ 旧トップで使っていた重い集計（人気車種・レビュー・愛車・特集・お買い得件数・売れ筋TOP5）は、
+     *   新トップに該当セクションが無くなったため呼ばなくなっている。各ページ自体は残っており、
+     *   リンクは「その他」（config/nav.php）とフッターに収容済み。
      */
-    public function index(): View
+    public function index(Request $request): View
     {
-        $popularBikes = Cache::remember('top_popular_bikes', 1800, fn () => $this->bikeService->getPopularBikesForTopPage()
-        );
-        $categories = $this->bikeService->getCategoriesForTopPage();
-        $manufacturers = $this->bikeService->getMajorManufacturers();
-        $regions = config('bike.regions');
-        $latestReviews = $this->bikeService->getLatestReviews();
-        $licenses = $this->bikeService->getLicenses();
+        // 検索窓の下に小さく残すチップ（トレンドタグ＋主要メーカー）
         $popularTags = $this->listingSearchService->getPopularTags();
-        $features = $this->bikeService->getFeaturesForTopPage();
-        $seoFeatures = SeoFeature::active()->latest()->limit(4)->get();
+        $manufacturers = $this->bikeService->getMajorManufacturers();
 
-        // 最近登録された愛車（公開 opt-in 済みのみ）
-        $latestMyBikes = \App\Models\MyBike::where('is_public', true)
-            ->with(['bikeModel.manufacturer', 'user', 'images'])
-            ->latest()
-            ->limit(6)
-            ->get();
+        // 「今日の中古バイク」。タブはリンク（?tab=）なので、表示中の1タブだけを算出する。
+        // タブを明示されていないときだけ、空なら次のタブへ送る（収集前の時間帯に
+        // トップの1セクションが丸ごと空になるのを避ける。明示指定時は空のまま出す）。
+        $requestedTab = (string) $request->query('tab', '');
+        $explicit = array_key_exists($requestedTab, self::TODAY_TABS);
+        $todayTab = $explicit ? $requestedTab : array_key_first(self::TODAY_TABS);
+        $todayListings = $this->todayListingsService->forTab($todayTab);
 
-        // ライブ統計バー用のカウント（リポジトリ側でキャッシュ済み）
+        if (! $explicit && $todayListings->isEmpty()) {
+            foreach (array_keys(self::TODAY_TABS) as $candidate) {
+                if ($candidate === $todayTab) {
+                    continue;
+                }
+                $listings = $this->todayListingsService->forTab($candidate);
+                if ($listings->isNotEmpty()) {
+                    $todayTab = $candidate;
+                    $todayListings = $listings;
+                    break;
+                }
+            }
+        }
+
+        // 作業記録（ブログのタグで束ねる）。記事が無ければビュー側でセクションごと非表示
+        [$worklogPosts, $worklogChips] = $this->worklogForTopPage();
+
+        // 「今日のMotoHub」の数字（リポジトリ側でキャッシュ済み）
         $totalListings = $this->listingSearchService->getActiveCount();
         $todayStart = today();
         $todayEnd = today()->addDay();
@@ -115,74 +141,55 @@ final class BikeController extends Controller
         $todaySoldCount = Cache::remember('top_yesterday_sold_v3', 3600, fn () => Listing::cappedSold($yesterday, $yesterday)->excludeBulkSold()->count()
         );
 
-        // お買い得車両数
-        $bargainsCount = Cache::remember('top_bargains_count', 3600, function () {
-            $excludedModelIds = \App\Models\BikeModel::where('name', '他車種')->pluck('id');
-            $modelAverages = Listing::where('is_sold_out', false)
-                ->whereNotNull('bike_model_id')
-                ->whereNotNull('total_price')
-                ->where('total_price', '>', 0)
-                ->whereNotIn('bike_model_id', $excludedModelIds)
-                ->select('bike_model_id', DB::raw('AVG(total_price) as avg_price'), DB::raw('COUNT(*) as cnt'))
-                ->groupBy('bike_model_id')
-                ->having('cnt', '>=', 3)
-                ->pluck('avg_price', 'bike_model_id');
-
-            $count = 0;
-            Listing::where('is_sold_out', false)
-                ->whereNotNull('bike_model_id')
-                ->whereNotNull('total_price')
-                ->where('total_price', '>', 0)
-                ->whereIn('bike_model_id', $modelAverages->keys())
-                ->orderByDesc('created_at')
-                ->limit(500)
-                ->chunk(100, function ($listings) use ($modelAverages, &$count) {
-                    foreach ($listings as $listing) {
-                        $avgPrice = (float) $modelAverages[$listing->bike_model_id];
-                        if ($avgPrice > 0 && $listing->total_price < ($avgPrice * 0.8)) {
-                            $count++;
-                        }
-                    }
-                });
-
-            return $count;
-        });
-
-        // 売れ筋ランキングTOP5（今月）— cappedSold で水増し対策
-        $rankingTop5 = Cache::remember('top_ranking_top5_v2', 3600, function () {
-            $start = now()->startOfMonth();
-            $end = now();
-            $rows = Listing::cappedSold($start, $end)->excludeBulkSold()
-                ->whereNotNull('bike_model_id')
-                ->select('bike_model_id', DB::raw('COUNT(*) as sold_count'))
-                ->groupBy('bike_model_id')
-                ->orderByDesc('sold_count')
-                ->limit(5)
-                ->get();
-
-            $models = \App\Models\BikeModel::with('manufacturer')
-                ->whereIn('id', $rows->pluck('bike_model_id'))
-                ->get()->keyBy('id');
-
-            return $rows->map(function ($item) use ($models) {
-                $m = $models->get($item->bike_model_id);
-
-                return [
-                    'bike_model_id' => $item->bike_model_id,
-                    'name' => $m->name ?? '不明',
-                    'manufacturer' => $m->manufacturer->name ?? '',
-                    'image_url' => $m?->image_url,
-                    'sold_count' => $item->sold_count,
-                ];
-            });
-        });
-
         return view('bikes.index', compact(
-            'popularBikes', 'categories', 'manufacturers', 'regions',
-            'latestReviews', 'licenses', 'popularTags', 'features', 'seoFeatures',
-            'totalListings', 'priceDropCount', 'newListingsCount', 'latestMyBikes',
-            'todaySoldCount', 'bargainsCount', 'rankingTop5'
+            'popularTags', 'manufacturers',
+            'todayTab', 'todayListings',
+            'worklogPosts', 'worklogChips',
+            'totalListings', 'priceDropCount', 'newListingsCount', 'todaySoldCount'
         ));
+    }
+
+    /**
+     * トップ「作業記録」セクション用の記事とチップ。
+     *
+     * 記事は config('worklog.tag') のタグで束ねる。チップは実在するタグだけを返す
+     * （存在しないタグへのリンクで404を出さないため）。記事0件なら空配列を返し、
+     * ビュー側がセクションごと非表示にする（薄いセクションを出さない）。
+     *
+     * @return array{0: \Illuminate\Support\Collection, 1: array<int, array{label: string, url: string}>}
+     */
+    private function worklogForTopPage(): array
+    {
+        $tag = (string) config('worklog.tag', '');
+        if ($tag === '') {
+            return [collect(), []];
+        }
+
+        $posts = Cache::remember('top:worklog:v1', 1800, fn () => BlogPost::published()
+            ->whereHas('tags', fn ($q) => $q->where('slug', $tag))
+            ->with('series')
+            ->orderByDesc('published_at')
+            ->limit((int) config('worklog.limit', 3))
+            ->get()
+        );
+
+        if ($posts->isEmpty()) {
+            return [$posts, []];
+        }
+
+        $chipSlugs = collect(config('worklog.chips', []))->pluck('tag')->filter()->all();
+        $existing = $chipSlugs === []
+            ? []
+            : BlogTag::whereIn('slug', $chipSlugs)->pluck('slug')->all();
+
+        $chips = [['label' => 'すべて', 'url' => route('blog.tag', ['slug' => $tag])]];
+        foreach (config('worklog.chips', []) as $chip) {
+            if (in_array($chip['tag'], $existing, true)) {
+                $chips[] = ['label' => $chip['label'], 'url' => route('blog.tag', ['slug' => $chip['tag']])];
+            }
+        }
+
+        return [$posts, $chips];
     }
 
     /**
