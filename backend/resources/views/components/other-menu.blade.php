@@ -20,6 +20,8 @@
             'label' => $game['label'],
             'route' => $game['intro_route'],
             'icon' => $game['icon'] ?? 'gamepad-2',
+            // 1行の説明。未設定のゲームはラベルだけ出す（config/games.php の 'card'）
+            'desc' => $game['card'] ?? null,
         ];
     }
     if ($gameItems !== []) {
@@ -61,6 +63,9 @@
                                class="text-ink hover:text-accent-text hover:underline transition-colors">
                                 {{ $item['label'] }}
                             </a>
+                            @if(!empty($item['desc']))
+                                <span class="mt-0.5 block text-[11px] leading-snug text-muted">{{ $item['desc'] }}</span>
+                            @endif
                         </li>
                     @endforeach
                 </ul>
@@ -84,7 +89,12 @@
                                 <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-base-100">
                                     <i data-lucide="{{ $item['icon'] ?? 'gamepad-2' }}" class="w-4 h-4 text-accent-text"></i>
                                 </span>
-                                <span class="text-[13px] font-bold leading-tight text-ink">{{ $item['label'] }}</span>
+                                <span class="min-w-0">
+                                    <span class="block text-[13px] font-bold leading-tight text-ink">{{ $item['label'] }}</span>
+                                    @if(!empty($item['desc']))
+                                        <span class="mt-1 block text-[11px] leading-snug text-muted">{{ $item['desc'] }}</span>
+                                    @endif
+                                </span>
                             </a>
                         @endforeach
                     </div>

@@ -66,6 +66,24 @@ it('知らないタブを渡されても落ちずに既定（値下げ）に戻�
     $this->get('/?tab=')->assertOk();
 });
 
+it('ゲームのカード説明は、トップと /more の遊ぶカードに出る', function () {
+    $top = $this->get('/')->assertOk()->getContent();
+    $more = $this->get(route('more.index'))->assertOk()->getContent();
+
+    $described = 0;
+    foreach (config('games', []) as $game) {
+        // 'card' 未設定のゲームはラベルだけ（説明を創作しない運用）
+        if (empty($game['card'])) {
+            continue;
+        }
+        $described++;
+        expect($top)->toContain($game['card']);
+        expect($more)->toContain($game['card']);
+    }
+
+    expect($described)->toBeGreaterThan(0);
+});
+
 it('トップに「その他のコンテンツ」が出て、/more と /store への導線がある', function () {
     $html = $this->get('/')->assertOk()->getContent();
 

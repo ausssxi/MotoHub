@@ -9,14 +9,24 @@ declare(strict_types=1);
 //   - その他の「遊ぶ」   components/other-menu.blade.php
 //   - sitemap           app/Console/Commands/GenerateSitemap.php（紹介ページのみ登録）
 //
-// ★ 文言は既存ページ・既存コンポーネントから拾えた範囲だけを入れている。
-//   拾えなかった所は '[TODO: 遊び方]' のまま残し、創作していない（内田が後で差し替え）。
+// ★ 文言は既存ページ・既存コンポーネント・ゲーム本体のコードから読み取れた範囲だけ。
+//   読み取れなかった所は '[TODO: 遊び方]' のまま残し、創作していない（内田が後で差し替え）。
 //   出典：
-//     quiz        … resources/views/quiz/index.blade.php の metaDescription
-//     warashibe   … resources/views/warashibe/index.blade.php の metaDescription
+//     quiz        … lead は resources/views/quiz/index.blade.php の metaDescription。
+//                   steps は resources/js/components/BikeQuiz.jsx
+//                   （カテゴリ56-61行／Q_COUNT・POINTS_CORRECT 150-151行／
+//                     タイム表示631行／お助け useHalfHelp・useStopHelp 316-331行）
+//     warashibe   … lead は resources/views/warashibe/index.blade.php の metaDescription。
+//                   steps は resources/js/warashibe/App.jsx と data.js
+//                   （ゲンさんのカブ50 data.js 56行／見せる・交換 App.jsx 601-607・208-230行／
+//                     合成 data.js SYNTHESIS 44-50行／エリア開放 App.jsx 115-121行／
+//                     クリア 826行）
 //     puzzle      … resources/js/components/BikePuzzle.jsx の「遊び方」708-711行
 //     subaracity  … resources/js/components/SubaraCity.jsx の HowToModal 1271-1295行
 //     riders-tower… resources/views/games/riders-tower.blade.php の og:description
+//
+// ★ 'card' は1行の説明（30字以内）。トップ「その他のコンテンツ」と /more の遊ぶカードに出る。
+//   未設定のゲームはラベルだけを出す（読み取れていない説明を作らないため）。
 //
 // ★ screenshot は public/ 配下の既存画像。無いものは null にしてあり、
 //   紹介ページ側は枠だけを出す（内田が後で差し替え）。
@@ -29,7 +39,14 @@ return [
         'play_route' => 'quiz.play',
         'icon' => 'gamepad-2',
         'lead' => 'MotoHubの実データを使ったバイク4択クイズ。中古価格、売れ筋ランキング、売却スピード、地域別人気をクイズで学べます。',
-        'steps' => ['[TODO: 遊び方]'],
+        // カード1行の説明（トップ「その他のコンテンツ」と /more の遊ぶカード）
+        'card' => '中古相場や売れ筋がテーマの4択クイズ。全10問',
+        'steps' => [
+            'ジャンルを選ぶ（中古価格・売れ筋・売却スピード・地域別人気）',
+            '4択から正解を選ぶ。1プレイ10問',
+            '正解で+10点。クリアタイムも記録',
+            'お助けは2種類：2択に絞る／タイマーを止める',
+        ],
         'screenshot' => 'images/quiz/main-normal.png',
         'og_image' => null,
     ],
@@ -40,7 +57,13 @@ return [
         'play_route' => 'warashibe.play',
         'icon' => 'gamepad-2',
         'lead' => '蕎麦屋のゲンさんからカブ50をもらい、21人のライダーとバイクを交換してハヤブサを目指す交換パズルゲームです。',
-        'steps' => ['[TODO: 遊び方]'],
+        'card' => 'カブ50から交換を重ねて、隼を目指す',
+        'steps' => [
+            '蕎麦屋のゲンさんからカブ50をもらってスタート',
+            'ライダーに話しかけて、バイクを見せる',
+            '相手が欲しい1台なら交換成立。パーツももらえる',
+            'パーツで合成、新エリアも開放。目指すは隼',
+        ],
         'screenshot' => 'images/warashibe/ogp.png',
         'og_image' => 'images/warashibe/ogp.png',
     ],
