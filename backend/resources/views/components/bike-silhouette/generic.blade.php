@@ -34,11 +34,13 @@
         <path d="M100 140h56"></path>
     </g>
 
-    {{-- ───── エンジン（横置き・シリンダーは前傾） ───── --}}
-    <path d="M156 116h44v32h-44z" stroke-width="4"></path>
-    <path d="M186 116l14-18 10 6-12 18" stroke-width="4"></path>
-    <g stroke-width="2.2" opacity="0.9">
-        <path d="M190 112l10-13M195 116l10-13"></path>
+    {{-- ───── エンジン（横置き・シリンダーは前傾）
+           クランクケースは classic と同じ濃いグレーで塗る ───── --}}
+    <path d="M152 118h46v30a4 4 0 0 1-4 4h-38a4 4 0 0 1-4-4z"
+          fill="currentColor" fill-opacity="0.6" stroke="currentColor" stroke-width="4"></path>
+    <path d="M184 120l16-20 11 7-14 21z" fill="#fff" stroke="currentColor" stroke-width="4"></path>
+    <g stroke-width="2.4" opacity="0.95">
+        <path d="M188 114l13-16M193 118l13-16"></path>
     </g>
 
     {{-- ───── 排気管＋マフラー（やや上がり） ───── --}}
@@ -46,8 +48,8 @@
     <path d="M164 160l-44 6 1 8 44-6z" fill="currentColor" stroke="currentColor" stroke-width="2" opacity="0.9"></path>
     <path d="M160 164l-38 5" stroke="#fff" stroke-width="1.6" opacity="0.85"></path>
 
-    {{-- ───── サイドカバー ───── --}}
-    <path d="M128 110h28l6 12h-34z" fill="currentColor" stroke="currentColor" stroke-width="2" opacity="0.85"></path>
+    {{-- ───── サイドカバー（クランクケースと同じ濃さ） ───── --}}
+    <path d="M120 110h26l6 12h-32z" fill="currentColor" fill-opacity="0.6" stroke="currentColor" stroke-width="2"></path>
 
     {{-- ───── タンク（丸みのある形・塗り） ───── --}}
     <path d="M190 104c8-14 28-18 42-10 7 4 7 11 0 14-13 6-32 6-40 2-2-1-3-4-2-6z"
