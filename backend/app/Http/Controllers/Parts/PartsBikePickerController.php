@@ -21,10 +21,13 @@ final class PartsBikePickerController extends Controller
     {
         $manufacturer = Manufacturer::where('slug', $mfrSlug)->firstOrFail();
 
+        // 並びは掲載台数（在庫）の多い順。見る人の多い車種を上に出す。
         $models = BikeModel::where('manufacturer_id', $manufacturer->id)
             ->whereNull('merged_into_id')
             ->whereNotNull('slug')
-            ->orderByRaw('displacement is null, displacement')
+            ->withCount(['listings as active_listings_count' => fn ($q) => $q->where('is_sold_out', false)])
+            ->orderByDesc('active_listings_count')
+            ->orderByRaw('displacement is null, displacement desc')
             ->orderBy('name')
             ->get(['id', 'name', 'display_name', 'slug', 'displacement']);
 

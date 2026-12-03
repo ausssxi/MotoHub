@@ -82,28 +82,41 @@ it('適合データが無い部品は「未登録」＋検索リンクに切り�
 
     // バッテリーは fitment 定義があるのでデータ無し＝未登録
     expect($html)->toContain('未登録');
-    // 検索リンク（型式入り）が出る
-    expect($html)->toContain(mapHref(MallSearchLink::amazon('SR400 2BL-RH16J バッテリー')));
+    // 検索リンクは「メーカー名 車種名 部品名」（型式は入れない）
+    expect($html)->toContain(mapHref(MallSearchLink::amazon('ヤマハ SR400 バッテリー')));
 });
 
-it('検索語は「車種名 型式 キーワード」。型式が空なら車種名のみ', function () {
-    $withCode = mapModel(['model_code' => '2BL-RH16J']);
-    $html = $this->get(mapUrl($withCode))->assertOk()->getContent();
-    expect($html)->toContain(mapHref(MallSearchLink::amazon('SR400 2BL-RH16J プラグ')));
+it('検索語は「メーカー名 車種名 部品名」。型式は入れない', function () {
+    // ★ 2026-12-03 変更：型式まで入れると0件になりやすかったため、検索語からは外した
+    //   （型式は画面には出す）。
+    $model = mapModel(['model_code' => '2BL-RH16J']);
 
-    $withCode->forceFill(['model_code' => null])->save();
-    $html2 = $this->get(mapUrl($withCode))->assertOk()->getContent();
-    expect($html2)->toContain(mapHref(MallSearchLink::amazon('SR400 プラグ')))
-        ->and($html2)->not->toContain('2BL-RH16J');
+    $html = $this->get(mapUrl($model))->assertOk()->getContent();
+
+    expect($html)->toContain(mapHref(MallSearchLink::amazon('ヤマハ SR400 オイルフィルター')))
+        ->and($html)->not->toContain(mapHref(MallSearchLink::amazon('ヤマハ SR400 2BL-RH16J オイルフィルター')));
+
+    // 型式は「型式：」として表示はされる
+    expect($html)->toContain('2BL-RH16J');
 });
 
-it('型式の「メーカー名・」接頭は検索語で落とす（元データは変えない）', function () {
+it('型式の「メーカー名・」接頭は表示時に落とす（元データは変えない）', function () {
     $model = mapModel(['model_code' => 'ホンダ・JBH-AC16']);
 
     $html = $this->get(mapUrl($model))->assertOk()->getContent();
 
-    expect($html)->toContain(mapHref(MallSearchLink::amazon('SR400 JBH-AC16 プラグ')))
+    expect($html)->toContain('型式：JBH-AC16')
         ->and($model->fresh()->model_code)->toBe('ホンダ・JBH-AC16');
+});
+
+it('0件のときの逃げ道として、部品名だけの検索リンクも出す', function () {
+    $model = mapModel();
+
+    $html = $this->get(mapUrl($model))->assertOk()->getContent();
+
+    // 逃げ道はMotoHubの価格比較ページ（1本だけ出す）
+    expect($html)->toContain('0件のときは')
+        ->and($html)->toContain(mapHref(route('parts.compare', ['keyword' => 'オイルフィルター', 'ref' => 'parts-map'])));
 });
 
 it('タイヤはスペック表記（要確認）として出し、「適合」にはしない', function () {
@@ -113,6 +126,37 @@ it('タイヤはスペック表記（要確認）として出し、「適合」�
 
     $res->assertSee('スペック表記（要確認）')
         ->assertSee('90/100-18');
+});
+
+it('タイヤの検索語はサイズだけ（車種名を入れない）', function () {
+    // ★ 2026-12-03 変更：車種名を入れると0件になりやすいので「サイズ＋タイヤ」で検索する
+    $model = mapModel(['tire_size_front' => '90/100-18M/C 54S（チューブタイプ）']);
+
+    $html = $this->get(mapUrl($model))->assertOk()->getContent();
+
+    expect($html)->toContain(mapHref(MallSearchLink::amazon('90/100-18 タイヤ')))
+        ->and($html)->not->toContain(mapHref(MallSearchLink::amazon('ヤマハ SR400 フロントタイヤ')));
+});
+
+it('バッテリー・プラグは型番だけで検索する', function () {
+    $model = mapModel();
+    mapFitment($model, 'battery', 'GT4B-5');
+    mapFitment($model, 'plug', 'BPR6ES');
+
+    $html = $this->get(mapUrl($model))->assertOk()->getContent();
+
+    expect($html)->toContain(mapHref(MallSearchLink::amazon('GT4B-5')))
+        ->and($html)->toContain(mapHref(MallSearchLink::amazon('BPR6ES')))
+        ->and($html)->not->toContain(mapHref(MallSearchLink::amazon('ヤマハ SR400 バッテリー')));
+});
+
+it('MotoHub側のリンクは価格比較ページ（HTML）で、JSON APIには飛ばさない', function () {
+    $model = mapModel();
+
+    $html = $this->get(mapUrl($model))->assertOk()->getContent();
+
+    expect($html)->toContain(mapHref(route('parts.compare', ['keyword' => 'ヤマハ SR400 オイルフィルター', 'ref' => 'parts-map'])))
+        ->and($html)->not->toContain('/parts/search');
 });
 
 it('タイヤに確認済みの適合があれば、スペック表記より優先して「適合」で出す', function () {
@@ -135,9 +179,12 @@ it('body_type に絵があればそのタイプを使い、絵が無いタイプ
     $classic = mapModel(['body_type' => 'classic']);
     $this->get(mapUrl($classic))->assertOk()->assertSee('data-body-type="classic"', false);
 
-    // sport はまだ絵が無い（config/bike_silhouettes.php の types に入っていない）
     $sport = mapModel(['name' => 'yzf-r25', 'display_name' => 'YZF-R25', 'slug' => 'yzf-r25', 'body_type' => 'sport']);
-    $this->get(mapUrl($sport))->assertOk()->assertSee('data-body-type="generic"', false);
+    $this->get(mapUrl($sport))->assertOk()->assertSee('data-body-type="sport"', false);
+
+    // config/bike_silhouettes.php の types に無い値（トライク等の未作成タイプ）は generic に落ちる
+    $unknown = mapModel(['name' => 'trike-x', 'display_name' => 'TRIKE X', 'slug' => 'trike-x', 'body_type' => 'trike']);
+    $this->get(mapUrl($unknown))->assertOk()->assertSee('data-body-type="generic"', false);
 });
 
 it('外部リンクには rel="noopener sponsored" と target="_blank" が付く', function () {
@@ -147,8 +194,8 @@ it('外部リンクには rel="noopener sponsored" と target="_blank" が付く
 
     $res->assertSee('rel="noopener sponsored"', false)
         ->assertSee('target="_blank"', false);
-    // MotoHub内の横断検索は内部リンクなので target は付けない
-    $res->assertSee(route('parts.search', ['keyword' => 'SR400 プラグ']), false);
+    // MotoHub内の価格比較は内部リンクなので target は付けない
+    $res->assertSee(e(route('parts.compare', ['keyword' => 'ヤマハ SR400 プラグ', 'ref' => 'parts-map'])), false);
 });
 
 it('適合が1件も無い車種は noindex（薄いページを量産しない）', function () {

@@ -14,7 +14,7 @@ declare(strict_types=1);
 return [
 
     // 側面図を用意しているタイプ。ここに無い body_type は generic にフォールバックする
-    'types' => ['classic', 'generic', 'naked', 'scooter'],
+    'types' => ['classic', 'generic', 'naked', 'scooter', 'american', 'offroad', 'sport'],
 
     // タイプ別のホットスポット座標 [x, y]（各SVGの描画に合わせてある）
     'zones' => [
@@ -52,6 +52,42 @@ return [
             'tank' => [166, 118],
             'seat' => [144, 100],
             'light' => [248, 100],
+        ],
+
+        'american' => [
+            'front_wheel' => [288, 140],
+            'rear_wheel' => [84, 142],
+            'engine' => [170, 142],
+            'electrical' => [112, 132],
+            'drive' => [136, 143],
+            'exhaust' => [108, 158],
+            'tank' => [204, 100],
+            'seat' => [122, 116],
+            'light' => [258, 96],
+        ],
+
+        'offroad' => [
+            'front_wheel' => [278, 144],
+            'rear_wheel' => [96, 144],
+            'engine' => [174, 134],
+            'electrical' => [126, 116],
+            'drive' => [146, 146],
+            'exhaust' => [140, 162],
+            'tank' => [204, 96],
+            'seat' => [160, 100],
+            'light' => [254, 84],
+        ],
+
+        'sport' => [
+            'front_wheel' => [272, 144],
+            'rear_wheel' => [100, 144],
+            'engine' => [178, 130],
+            'electrical' => [138, 112],
+            'drive' => [148, 146],
+            'exhaust' => [186, 150],
+            'tank' => [192, 104],
+            'seat' => [120, 110],
+            'light' => [244, 106],
         ],
 
         'generic' => [

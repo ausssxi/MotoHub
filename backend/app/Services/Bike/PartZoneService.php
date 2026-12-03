@@ -46,6 +46,8 @@ final class PartZoneService
         $fitments = $this->verifiedFitments($model);
         $modelName = (string) ($model->display_name ?: $model->name);
         $modelCode = MallSearchLink::normalizeModelCode($model->model_code);
+        // 検索語に使うのはメーカー名（カタカナ）と車種名まで。型式は表示だけに使う
+        $maker = (string) ($model->manufacturer->name ?? '');
 
         $zones = [];
         $verifiedCount = 0;
@@ -54,7 +56,7 @@ final class PartZoneService
             $items = [];
 
             foreach ($zone['items'] ?? [] as $definition) {
-                $item = $this->buildItem($definition, $model, $modelName, $modelCode, $fitments);
+                $item = $this->buildItem($definition, $model, $modelName, $maker, $fitments);
                 if ($item['status'] === self::STATUS_FITMENT) {
                     $verifiedCount++;
                 }
@@ -116,17 +118,26 @@ final class PartZoneService
      * @param  Collection<string, ModelFitment>  $fitments
      * @return array<string, mixed>
      */
-    private function buildItem(array $definition, BikeModel $model, string $modelName, ?string $modelCode, Collection $fitments): array
+    private function buildItem(array $definition, BikeModel $model, string $modelName, string $maker, Collection $fitments): array
     {
         $label = (string) ($definition['label'] ?? '');
         $keyword = (string) ($definition['keyword'] ?? $label);
         $kind = (string) ($definition['kind'] ?? 'search');
         $task = $definition['fitment_task'] ?? null;
 
-        // 1) 確認済みの適合があれば最優先（spec 指定の部品でも fitment を優先する）
+        // 0件だったとき用の逃げ道（部品名だけで探す）。検索語が部品名そのものなら出さない。
+        // タイヤは spec_keyword（「タイヤ」）のほうが当たるので、あればそちらを使う。
+        $fallbackQuery = MallSearchLink::keywordOnly((string) ($definition['spec_keyword'] ?? $keyword));
+        $fallback = fn (string $query) => $query === $fallbackQuery
+            ? null
+            : ['query' => $fallbackQuery, 'links' => MallSearchLink::all($fallbackQuery)];
+
+        // 1) 確認済みの適合があれば最優先（spec 指定の部品でも fitment を優先する）。
+        //    バッテリー・プラグなどは「型番だけ」で検索するのがいちばん当たる。
         if ($task !== null && $fitments->has($task)) {
             $fitment = $fitments->get($task);
             $value = $this->fitmentValue($fitment);
+            $query = $value !== '' ? $value : MallSearchLink::query($maker, $modelName, $keyword);
 
             return [
                 'label' => $label,
@@ -134,47 +145,47 @@ final class PartZoneService
                 'badge' => '適合',
                 'value' => $value,
                 'note' => $this->fitmentNote($fitment),
-                'links' => MallSearchLink::all($value !== '' ? $value : MallSearchLink::query($modelName, $modelCode, $keyword)),
+                'query' => $query,
+                'links' => MallSearchLink::all($query),
+                'fallback' => $fallback($query),
             ];
         }
 
-        // 2) スペック列（タイヤサイズ）。MotoHubが確認した適合ではないので「要確認」扱い
+        // 2) スペック列（タイヤサイズ）。MotoHubが確認した適合ではないので「要確認」扱い。
+        //    検索は「サイズ＋タイヤ」だけ（車種名を入れると0件になりやすい）。
         if ($kind === 'spec' && ! empty($definition['spec'])) {
             $raw = $model->{$definition['spec']} ?? null;
             $normalized = TireSize::normalize(is_string($raw) ? $raw : null);
 
             if ($normalized !== null) {
+                $query = trim($normalized.' '.($definition['spec_keyword'] ?? $keyword));
+
                 return [
                     'label' => $label,
                     'status' => self::STATUS_SPEC,
                     'badge' => 'スペック表記（要確認）',
                     'value' => $normalized,
                     'note' => 'メーカー公表スペックの表記です。実車のサイズをご確認ください。',
-                    'links' => MallSearchLink::all($normalized.' '.$keyword),
+                    'query' => $query,
+                    'links' => MallSearchLink::all($query),
+                    'fallback' => $fallback($query),
                 ];
             }
         }
 
-        // 3) 適合データを持つはずだが未登録
-        if ($task !== null) {
-            return [
-                'label' => $label,
-                'status' => self::STATUS_UNREGISTERED,
-                'badge' => '未登録',
-                'value' => '',
-                'note' => null,
-                'links' => MallSearchLink::all(MallSearchLink::query($modelName, $modelCode, $keyword)),
-            ];
-        }
+        // 3) 適合データを持つはずだが未登録／4) そもそも確認済みデータを持たない部品。
+        //    どちらも「メーカー名 車種名 部品名」で探す（型式は入れない）。
+        $query = MallSearchLink::query($maker, $modelName, $keyword);
 
-        // 4) そもそも確認済みデータを持たない部品
         return [
             'label' => $label,
-            'status' => self::STATUS_SEARCH,
-            'badge' => '要確認',
+            'status' => $task !== null ? self::STATUS_UNREGISTERED : self::STATUS_SEARCH,
+            'badge' => $task !== null ? '未登録' : '要確認',
             'value' => '',
             'note' => null,
-            'links' => MallSearchLink::all(MallSearchLink::query($modelName, $modelCode, $keyword)),
+            'query' => $query,
+            'links' => MallSearchLink::all($query),
+            'fallback' => $fallback($query),
         ];
     }
 

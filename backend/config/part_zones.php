@@ -20,7 +20,9 @@ return [
     'front_wheel' => [
         'label' => 'フロントタイヤ・前まわり',
         'items' => [
-            ['label' => 'フロントタイヤ', 'kind' => 'spec', 'spec' => 'tire_size_front', 'fitment_task' => 'tire_front', 'keyword' => 'フロントタイヤ'],
+            // spec_keyword … サイズで検索するときに添える語（「120/80-17 タイヤ」）。
+            // 「フロントタイヤ」だと商品名に一致せず0件になりやすいので短くする。
+            ['label' => 'フロントタイヤ', 'kind' => 'spec', 'spec' => 'tire_size_front', 'fitment_task' => 'tire_front', 'keyword' => 'フロントタイヤ', 'spec_keyword' => 'タイヤ'],
             ['label' => 'ブレーキパッド（前）', 'kind' => 'search', 'keyword' => 'フロント ブレーキパッド'],
             ['label' => 'ブレーキディスク（前）', 'kind' => 'search', 'keyword' => 'フロント ブレーキディスク'],
             ['label' => 'フロントフォークオイルシール', 'kind' => 'search', 'keyword' => 'フロントフォーク オイルシール'],
@@ -30,7 +32,7 @@ return [
     'rear_wheel' => [
         'label' => 'リアタイヤ・後まわり',
         'items' => [
-            ['label' => 'リアタイヤ', 'kind' => 'spec', 'spec' => 'tire_size_rear', 'fitment_task' => 'tire_rear', 'keyword' => 'リアタイヤ'],
+            ['label' => 'リアタイヤ', 'kind' => 'spec', 'spec' => 'tire_size_rear', 'fitment_task' => 'tire_rear', 'keyword' => 'リアタイヤ', 'spec_keyword' => 'タイヤ'],
             ['label' => 'ブレーキシュー／パッド（後）', 'kind' => 'search', 'keyword' => 'リア ブレーキパッド'],
             ['label' => 'リアサスペンション', 'kind' => 'search', 'keyword' => 'リアサスペンション'],
         ],
