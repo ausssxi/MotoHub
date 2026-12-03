@@ -65,8 +65,9 @@
                            class="group flex flex-col overflow-hidden rounded-2xl border border-line bg-white transition-colors hover:border-accent">
                             <span class="relative block aspect-[4/3] overflow-hidden bg-base-200">
                                 @if($item['images'] !== [])
+                                    {{-- 縦位置の写真でも切らない（商品の全体が見えることを優先） --}}
                                     <img src="{{ $item['images'][0] }}" alt="{{ $item['title'] }}"
-                                         class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                         class="h-full w-full object-contain transition-transform duration-500 group-hover:scale-105"
                                          loading="lazy" decoding="async">
                                 @else
                                     <span class="flex h-full w-full items-center justify-center text-xs text-muted">写真を準備中</span>

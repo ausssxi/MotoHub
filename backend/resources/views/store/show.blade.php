@@ -35,9 +35,11 @@
             {{-- 写真（スマホは横スワイプ） --}}
             @if($item['images'] !== [])
                 <div class="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:px-0">
+                    {{-- ★ 縦位置・横位置が混ざるので object-contain。商品写真を切らない。
+                           高さを固定して横スクロールの行を揃える。 --}}
                     @foreach($item['images'] as $i => $image)
                         <img src="{{ $image }}" alt="{{ $item['title'] }}（写真{{ $i + 1 }}）"
-                             class="aspect-[4/3] w-[85%] shrink-0 snap-center rounded-2xl border border-line object-cover sm:w-[48%]"
+                             class="h-[300px] w-auto max-w-[85%] shrink-0 snap-center rounded-2xl border border-line bg-base-200 object-contain sm:h-[420px] sm:max-w-[60%]"
                              loading="{{ $i === 0 ? 'eager' : 'lazy' }}" decoding="async">
                     @endforeach
                 </div>
