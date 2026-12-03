@@ -40,6 +40,9 @@ backend/node_modules/puppeteer/
 *.png
 /bargain_*.png
 !backend/public/images/subaracity/*.png
+# ストアの商品写真（backend/public/images/store/{slug}/）は配信に必要なので追跡する。
+# 写真はJPEG前提だが、PNGを置いても落ちないよう上の *.png 無視の例外にしておく。
+!backend/public/images/store/**/*.png
 
 # Viteビルド成果物は derived（deploy時 npm run build で生成）＝コミットしない
 backend/public/build/

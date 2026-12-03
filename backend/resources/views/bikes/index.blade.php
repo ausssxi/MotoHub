@@ -200,7 +200,7 @@
             <h2 class="font-display text-2xl font-black sm:text-[28px]">MotoHubでできること</h2>
 
             <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5">
-                @foreach(config('nav.pillars', []) as $i => $pillar)
+                @foreach(\App\Support\Nav::pillars() as $i => $pillar)
                     @php
                         // パーツ＝黒カード＋NEW、ストア＝点線＋COMING SOON（設計リファレンスどおり）
                         $isDark = ($pillar['key'] ?? '') === 'parts';

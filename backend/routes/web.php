@@ -637,8 +637,12 @@ Route::get('/data', [PageController::class, 'data'])->name('data');
 // 内部ナビの受け皿なので noindex（ビュー側の robots メタ）。
 Route::view('/more', 'more.index')->name('more.index');
 
-// 新UI（4本柱）: ストア（準備中）。4本目の柱。noindex。
-Route::view('/store', 'store.index')->name('store.index');
+// 新UI（4本柱）: ストア。MotoHubで作業した部品を紹介し、ヤフオク／メルカリの出品へ案内する。
+// 商品は config/store.php が唯一の正（DB・外部APIは使わない）。
+Route::get('/store', [\App\Http\Controllers\Store\StoreController::class, 'index'])->name('store.index');
+Route::get('/store/{slug}', [\App\Http\Controllers\Store\StoreController::class, 'show'])
+    ->where('slug', '[a-z0-9][a-z0-9\-]*')
+    ->name('store.show');
 
 // ------------------------------------------------------------------
 // ゲーム。既存URL＝紹介ページ、ゲーム本体は /play（SEOとブックマークを守るためURLは変えない）。

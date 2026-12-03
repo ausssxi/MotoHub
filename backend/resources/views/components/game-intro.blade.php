@@ -102,7 +102,7 @@
     <section class="mx-auto max-w-4xl px-4 pb-16 sm:px-6 lg:px-8">
         <h2 class="font-display text-xl font-black text-ink">MotoHubでできること</h2>
         <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            @foreach(config('nav.pillars', []) as $pillar)
+            @foreach(\App\Support\Nav::pillars() as $pillar)
                 <a href="{{ route($pillar['route']) }}"
                    class="rounded-2xl border border-line bg-white p-5 transition-colors hover:border-accent">
                     <span class="block font-display text-base font-bold text-ink">{{ $pillar['label'] }}</span>

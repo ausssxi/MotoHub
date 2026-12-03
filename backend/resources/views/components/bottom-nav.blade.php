@@ -8,7 +8,7 @@
     ★ 高さを変えたら layout.blade.php の body の pb-16 も合わせること
 --}}
 @php
-    $pillars = config('nav.pillars', []);
+    $pillars = \App\Support\Nav::pillars();
     $activePillar = \App\Support\Nav::activePillarKey();
     $isOther = \App\Support\Nav::isOther();
 @endphp
