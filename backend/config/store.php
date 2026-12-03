@@ -53,8 +53,8 @@ return [
             'bike_model_slug' => 'gt750',    // 車種ページへのリンク用（無ければ null）
             'blog_slugs' => ['jrsevyrqdscxuv', 'qmrje6okftstqw', '84n346v2veris3'],
             'links' => [
-                'yahoo' => null,             // TODO: ヤフオク出品URL（内田から受領後に入れる）
-                'mercari' => null,           // TODO: メルカリ出品URL（同上）
+                'yahoo' => 'https://auctions.yahoo.co.jp/jp/auction/t1254752615',
+                'mercari' => 'https://jp.mercari.com/item/m31029486090',
             ],
             'listed_at' => '2026-12-03',
             'sold_at' => null,
