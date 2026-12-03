@@ -159,6 +159,25 @@ it('MotoHub側のリンクは価格比較ページ（HTML）で、JSON APIには
         ->and($html)->not->toContain('/parts/search');
 });
 
+it('タイヤの旧表記（2.75-21 4PR）はサイズ本体だけを取り出す', function () {
+    // セロー225 のような旧いインチ表記。「4PR」まで検索語に入れると0件になる
+    $model = mapModel(['tire_size_front' => '2.75-21 4PR']);
+
+    $html = $this->get(mapUrl($model))->assertOk()->getContent();
+
+    expect($html)->toContain(mapHref(MallSearchLink::amazon('2.75-21 タイヤ')))
+        ->and($html)->not->toContain('4PR');
+});
+
+it('サイズを読み取れない表記のときは検索語に使わない', function () {
+    $model = mapModel(['tire_size_front' => '−']);
+
+    $html = $this->get(mapUrl($model))->assertOk()->getContent();
+
+    // 車種名での検索に落ちる（でたらめな語で検索しない）
+    expect($html)->toContain(mapHref(MallSearchLink::amazon('ヤマハ SR400 フロントタイヤ')));
+});
+
 it('タイヤに確認済みの適合があれば、スペック表記より優先して「適合」で出す', function () {
     $model = mapModel(['tire_size_front' => '90/100-18M/C 54S']);
     mapFitment($model, 'tire_front', 'TT100GP 90/100-18');

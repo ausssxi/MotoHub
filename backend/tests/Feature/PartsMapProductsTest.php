@@ -156,7 +156,7 @@ it('品番は商品名の中で太字になる', function () {
         ->assertSee('<strong class="font-bold text-ink">BPR6ES</strong>A', false);
 });
 
-it('タイヤはサイズを太字にして「スペック表記のサイズで検索」と出す', function () {
+it('タイヤはサイズを太字にして「この規格の商品」と出す', function () {
     Http::fake([
         '*rakuten*' => Http::response(fakeRakuten([['name' => 'ダンロップ TT100GP 90/100-18 タイヤ']])),
         '*yahooapis*' => Http::response(fakeYahoo([])),
@@ -166,13 +166,14 @@ it('タイヤはサイズを太字にして「スペック表記のサイズで�
 
     $this->get(itemsUrl($model, 'front_wheel', 0))
         ->assertOk()
-        ->assertSee('スペック表記のサイズで検索')
+        ->assertSee('この規格の商品')
+        ->assertSee('購入前に商品ページで適合をご確認ください')
         ->assertSee('<strong class="font-bold text-ink">90/100-18</strong>', false);
 });
 
-it('ラベルは3種類を出し分ける（適合／スペック表記／検索結果）', function () {
+it('見出しは規格があれば「この規格の商品」、なければ「検索結果」', function () {
     Http::fake([
-        '*rakuten*' => Http::response(fakeRakuten([['name' => 'なにかの部品']])),
+        '*rakuten*' => Http::response(fakeRakuten([['name' => 'GT4B-5 バッテリー'], ['name' => 'ホンダ純正 オイルフィルター']])),
         '*yahooapis*' => Http::response(fakeYahoo([])),
     ]);
 
@@ -186,12 +187,178 @@ it('ラベルは3種類を出し分ける（適合／スペック表記／検索
         'verified_at' => '2026-12-01',
     ]);
 
-    // 適合データあり（電装のバッテリー）
-    $this->get(itemsUrl($model, 'electrical', 0))->assertOk()->assertSee('適合（MotoHub確認済み）');
+    // 規格（型番）がある行
+    $this->get(itemsUrl($model, 'electrical', 0))->assertOk()
+        ->assertSee('この規格の商品')
+        ->assertSee('購入前に商品ページで適合をご確認ください');
 
-    // 確認済みデータを持たない部品（エンジンのオイルフィルター）
+    // 規格を持たない行
     $this->get(itemsUrl($model, 'engine', 2))->assertOk()
-        ->assertSee('検索結果（適合は商品ページで確認してください）');
+        ->assertSee('検索結果')
+        ->assertDontSee('この規格の商品')
+        ->assertSee('購入前に商品ページで適合をご確認ください');
+});
+
+it('「適合」と読めるバッジは商品1件ずつには付けない', function () {
+    Http::fake([
+        '*rakuten*' => Http::response(fakeRakuten([['name' => 'GT4B-5 バッテリー']])),
+        '*yahooapis*' => Http::response(fakeYahoo([])),
+    ]);
+
+    $model = productModel();
+    ModelFitment::create([
+        'bike_model_id' => $model->id,
+        'task' => 'battery',
+        'frame_code' => '',
+        'year_range' => '',
+        'recommended_part_no' => 'GT4B-5',
+        'verified_at' => '2026-12-01',
+    ]);
+
+    $html = $this->get(itemsUrl($model, 'electrical', 0))->assertOk()->getContent();
+
+    // 一覧の見出しに1回出るだけ（商品カードには付けない）
+    expect(substr_count($html, '適合'))->toBe(1);
+});
+
+it('別の部品（名前が似ているだけの商品）は必須語で落とす', function () {
+    Http::fake([
+        '*rakuten*' => Http::response(fakeRakuten([
+            ['name' => 'ホンダ純正 オイルフィルター 15410-KYJ-901'],
+            ['name' => 'ヤマルーブ プレミアムシンセティック エンジンオイル 1L'],   // オイル本体
+            ['name' => 'オイルフィルターレンチ 工具'],                              // 工具
+        ])),
+        '*yahooapis*' => Http::response(fakeYahoo([])),
+    ]);
+
+    $model = productModel();
+    $html = $this->get(itemsUrl($model, 'engine', 2))->assertOk()->getContent();
+
+    expect($html)->toContain('15410-KYJ-901')
+        ->and($html)->not->toContain('プレミアムシンセティック')  // 必須語（フィルター/エレメント）が無い
+        ->and($html)->not->toContain('オイルフィルターレンチ');   // 除外語（レンチ）
+});
+
+it('除外語は部品名の一部を巻き込まない（エンジンオイルフィルターは残る）', function () {
+    Http::fake([
+        '*rakuten*' => Http::response(fakeRakuten([['name' => 'エンジンオイルフィルター カートリッジ式']])),
+        '*yahooapis*' => Http::response(fakeYahoo([])),
+    ]);
+
+    $model = productModel();
+
+    $this->get(itemsUrl($model, 'engine', 2))->assertOk()
+        ->assertSee('エンジンオイルフィルター');
+});
+
+it('タイヤはサイズの数字が入っていない商品を落とす', function () {
+    Http::fake([
+        '*rakuten*' => Http::response(fakeRakuten([
+            ['name' => 'IRC 90/100-18 フロントタイヤ'],
+            ['name' => 'バイク用 タイヤレバー 3本セット'],   // 除外語（レバー）
+            ['name' => 'ダンロップ 120/80-17 タイヤ'],       // サイズ違い
+        ])),
+        '*yahooapis*' => Http::response(fakeYahoo([])),
+    ]);
+
+    $model = productModel(['tire_size_front' => '90/100-18M/C 54S']);
+    $html = $this->get(itemsUrl($model, 'front_wheel', 0))->assertOk()->getContent();
+
+    expect($html)->toContain('IRC')
+        ->and($html)->not->toContain('タイヤレバー')
+        ->and($html)->not->toContain('120/80-17');
+});
+
+it('ブレーキパッド（前）は商品名に「フロント」がある商品を先に出す', function () {
+    Http::fake([
+        '*rakuten*' => Http::response(fakeRakuten([
+            ['name' => 'デイトナ リア ブレーキパッド'],
+            ['name' => 'デイトナ フロント ブレーキパッド'],
+        ])),
+        '*yahooapis*' => Http::response(fakeYahoo([])),
+    ]);
+
+    $model = productModel();
+    $html = $this->get(itemsUrl($model, 'front_wheel', 1))->assertOk()->getContent();
+
+    expect(strpos($html, 'フロント ブレーキパッド'))->toBeLessThan(strpos($html, 'リア ブレーキパッド'));
+});
+
+it('絞った結果が8件に満たなければ2ページ目まで取りに行く', function () {
+    // 1ページ目は8件中2件しか残らない（6件は除外語「レンチ」で落ちる）
+    Http::fake(function ($request) {
+        $url = $request->url();
+        $isPage2 = str_contains($url, 'page=2') || str_contains($url, 'start=21');
+
+        if (str_contains($url, 'rakuten')) {
+            return Http::response(fakeRakuten($isPage2
+                ? [['name' => '2ページ目の オイルフィルター A'], ['name' => '2ページ目の オイルフィルター B']]
+                : [['name' => '1ページ目の オイルフィルター'], ['name' => 'オイルフィルターレンチ']]
+            ));
+        }
+
+        return Http::response(fakeYahoo([]));
+    });
+
+    $model = productModel();
+    $html = $this->get(itemsUrl($model, 'engine', 2))->assertOk()->getContent();
+
+    expect($html)->toContain('1ページ目の')
+        ->and($html)->toContain('2ページ目の');
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'rakuten') && str_contains($request->url(), 'page=2'));
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'yahooapis') && str_contains($request->url(), 'start=21'));
+});
+
+it('エンジンオイルは粘度とJASOで探し、推奨品の名前での検索を先頭に出す', function () {
+    Http::fake([
+        '*rakuten*' => Http::response(fakeRakuten([['name' => 'ECSTAR R9000 10W-40 MA2 エンジンオイル 1L']])),
+        '*yahooapis*' => Http::response(fakeYahoo([])),
+    ]);
+
+    $model = productModel();
+    ModelFitment::create([
+        'bike_model_id' => $model->id,
+        'task' => 'oil',
+        'frame_code' => '',
+        'year_range' => '',
+        'recommended_part_no' => 'ECSTAR R9000 (10W-40 MA2)',
+        'spec' => ['jaso' => 'MA2'],
+        'verified_at' => '2026-12-01',
+    ]);
+
+    // 推奨品の名前は商品名の中で太字になるので、語ごとに見る
+    $this->get(itemsUrl($model, 'engine', 1))->assertOk()
+        ->assertSee('<strong class="font-bold text-ink">ECSTAR</strong>', false)
+        ->assertSee('<strong class="font-bold text-ink">R9000</strong>', false);
+
+    // 製品名での検索が先、そのあとに「粘度 JASO エンジンオイル 4サイクル」
+    Http::assertSent(fn ($request) => str_contains(urldecode($request->url()), 'ECSTAR R9000'));
+    Http::assertSent(fn ($request) => str_contains(urldecode($request->url()), '10W-40 MA2 エンジンオイル 4サイクル'));
+});
+
+it('「要確認(…)」の推奨品は製品名で検索しない', function () {
+    Http::fake([
+        '*rakuten*' => Http::response(fakeRakuten([['name' => 'カワサキ純正 エンジンオイル MA']])),
+        '*yahooapis*' => Http::response(fakeYahoo([])),
+    ]);
+
+    $model = productModel();
+    ModelFitment::create([
+        'bike_model_id' => $model->id,
+        'task' => 'oil',
+        'frame_code' => '',
+        'year_range' => '',
+        'recommended_part_no' => '要確認(カワサキ純正 MA適合油)',
+        'spec' => ['jaso' => 'MA'],
+        'verified_at' => '2026-12-01',
+    ]);
+
+    $this->get(itemsUrl($model, 'engine', 1))->assertOk();
+
+    Http::assertNotSent(fn ($request) => str_contains(urldecode($request->url()), '要確認'));
+    // 粘度が分からないので「JASO MA エンジンオイル 4サイクル」で探す
+    Http::assertSent(fn ($request) => str_contains(urldecode($request->url()), 'JASO MA エンジンオイル 4サイクル'));
 });
 
 it('0件なら部品名だけで探し直して、その旨を出す', function () {
@@ -242,7 +409,7 @@ it('取得できなかったときは「取得できませんでした」と伝�
         ->assertDontSee('商品が見つかりませんでした');
 
     // 取得失敗を「0件」として24時間配らないこと
-    expect(Cache::get('parts:map_products:v1:'.md5('ヤマハ SR400 ガスケット')))->toBeNull();
+    expect(Cache::get('parts:map_products:v3:'.md5('ヤマハ SR400 ガスケット|')))->toBeNull();
 });
 
 it('同じ検索語は24時間キャッシュし、2回目はAPIを叩かない', function () {
@@ -261,12 +428,13 @@ it('同じ検索語は24時間キャッシュし、2回目はAPIを叩かない'
     $this->get($url)->assertOk()->assertSee('エアフィルター 汎用');
     expect(count(Http::recorded()))->toBe($sentAfterFirst);
 
-    expect(Cache::get('parts:map_products:v1:'.md5('ヤマハ SR400 エアフィルター')))->toBeArray();
+    // 焼いてあるのはモールから取った素の一覧（絞り込みは取り出すときに行う）
+    expect(Cache::get('parts:map_products:v3:'.md5('ヤマハ SR400 エアフィルター|')))->toBeArray();
 });
 
 it('商品は8件までに絞り、両モールから混ぜる', function () {
-    $many = collect(range(1, 10))->map(fn ($n) => ['name' => '楽天の商品'.$n])->all();
-    $manyY = collect(range(1, 10))->map(fn ($n) => ['name' => 'Yahooの商品'.$n])->all();
+    $many = collect(range(1, 10))->map(fn ($n) => ['name' => 'エアフィルター 楽天の商品'.$n])->all();
+    $manyY = collect(range(1, 10))->map(fn ($n) => ['name' => 'エアフィルター Yahooの商品'.$n])->all();
 
     Http::fake([
         '*rakuten*' => Http::response(fakeRakuten($many)),

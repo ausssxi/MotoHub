@@ -89,6 +89,9 @@ final class ProductSearchService
      * $respectBreaker=false のときだけ、429後の休止（ブレーカー）を無視して叩きにいく。
      * 明示的な再試行（fitment:probe のバックオフ）専用。画面からの呼び出しは既定の true のまま。
      *
+     * $page は2ページ目以降を取りたいときに渡す（楽天は page、Yahoo! は start に変換）。
+     * 除外語でふるった結果が足りないときの補充用。
+     *
      * $maxWait を渡すと、間隔制御の順番待ちの上限を既定（Web 0.5秒／CLI 60秒）から差し替える。
      * ページ描画の裏で動く取得（クリックで開いた行の商品リスト）用。既定の0.5秒では
      * 楽天1.1秒・Yahoo2.1秒の枠を一度も取れず、1リクエストで2回検索（0件→部品名だけで再検索）
@@ -102,8 +105,9 @@ final class ProductSearchService
      *
      * @return array<int, array{mall:string, product_id:string, name:string, image:string, price:int, url:string, shop:string, maker:string, description?:string}>
      */
-    public function searchProducts(string $keyword, int $hits = 20, bool $withDescription = false, bool $rakutenOnly = false, bool $respectBreaker = true, ?float $maxWait = null): array
+    public function searchProducts(string $keyword, int $hits = 20, bool $withDescription = false, bool $rakutenOnly = false, bool $respectBreaker = true, ?float $maxWait = null, int $page = 1): array
     {
+        $page = max(1, $page);
         // 1文字トークンの結合はここ（サービスの入口）で行う。全呼び出し元に効かせるため、
         // かつキャッシュキーも正規化後の文字列で引くため（"axis z" と "axisz" を同じ枠にする）。
         $keyword = $this->sanitizeKeyword($keyword);
@@ -115,8 +119,9 @@ final class ProductSearchService
 
         // 説明文つき／楽天のみは payload の形・中身が違うため、キャッシュキーを分ける。
         // (どちらも false のときのキーは従来と同一文字列＝既存のキャッシュがそのまま効く)
+        // page は2ページ目以降だけキーに足す（1ページ目のキーは従来と同一文字列＝既存キャッシュが効く）
         $cacheKey = 'garage_product_search_'.md5(
-            $keyword.'_'.$hits.($withDescription ? '_desc' : '').($rakutenOnly ? '_rkt' : '')
+            $keyword.'_'.$hits.($withDescription ? '_desc' : '').($rakutenOnly ? '_rkt' : '').($page > 1 ? '_p'.$page : '')
         );
 
         $this->lastErrors = [];
@@ -133,10 +138,10 @@ final class ProductSearchService
         //   押しのけて「おすすめ商品」枠を汚染していた（本番のオイル/バッテリー枠で誤表示が発生）。
         //   関連度順なら各モールが該当商品を上位に返すため、先頭 slice がそのまま良質候補になる。
         $results = array_merge(
-            $this->searchRakuten($keyword, $hits, $withDescription, $respectBreaker, $maxWait),
+            $this->searchRakuten($keyword, $hits, $withDescription, $respectBreaker, $maxWait, $page),
             // $rakutenOnly=true のときは Yahoo を叩かない。適合抽出の測定は楽天だけを集計するため、
             // 呼ぶだけ無駄なリクエストになり、楽天のレート制限に当たりやすくなる。
-            $rakutenOnly ? [] : $this->searchYahoo($keyword, $hits, $respectBreaker, $maxWait),
+            $rakutenOnly ? [] : $this->searchYahoo($keyword, $hits, $respectBreaker, $maxWait, $page),
         );
 
         // キャッシュの焼き方は3通りに分ける。
@@ -200,7 +205,7 @@ final class ProductSearchService
      *
      * @return array<int, array<string, mixed>>
      */
-    private function searchRakuten(string $keyword, int $hits, bool $withDescription = false, bool $respectBreaker = true, ?float $maxWait = null): array
+    private function searchRakuten(string $keyword, int $hits, bool $withDescription = false, bool $respectBreaker = true, ?float $maxWait = null, int $page = 1): array
     {
         $appId = config('services.rakuten.app_id');
         $accessKey = config('services.rakuten.access_key');
@@ -232,6 +237,8 @@ final class ProductSearchService
                 'hits' => $hits,
                 'format' => 'json',
                 'genreId' => self::RAKUTEN_BIKE_GENRE,
+                // 1ページ目は従来どおり（page=1 は既定値なので送っても結果は変わらない）
+                'page' => $page,
             ];
             $affiliateId = config('services.rakuten.affiliate_id');
             if ($affiliateId) {
@@ -290,7 +297,7 @@ final class ProductSearchService
      *
      * @return array<int, array<string, mixed>>
      */
-    private function searchYahoo(string $keyword, int $hits, bool $respectBreaker = true, ?float $maxWait = null): array
+    private function searchYahoo(string $keyword, int $hits, bool $respectBreaker = true, ?float $maxWait = null, int $page = 1): array
     {
         $clientId = config('services.yahoo_shopping.client_id');
         if (! $clientId) {
@@ -320,6 +327,8 @@ final class ProductSearchService
                 'appid' => $clientId,
                 'query' => $keyword,
                 'results' => $hits,
+                // Yahoo! はページ番号ではなく「何件目から」で指定する（1始まり）
+                'start' => ($page - 1) * $hits + 1,
             ]);
 
             if (! $response->successful()) {
