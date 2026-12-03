@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Support;
 
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * ストア（/store）の商品。定義元は config/store.php だけで、DBも外部APIも使わない。
@@ -90,10 +89,14 @@ final class Store
      */
     private static function normalize(array $item): array
     {
+        // 画像は backend/public/ からの相対パス（例 images/store/gt750-carb-01/01.jpg）。
+        // git管理＝deploy.sh の git pull でそのまま本番へ届く。
+        // config に書いただけで実ファイルが無いものは落とす（存在しない画像を出さない）。
         $images = collect($item['images'] ?? [])
             ->filter(fn ($path) => is_string($path) && $path !== '')
-            ->filter(fn (string $path) => Storage::disk('public')->exists($path))
-            ->map(fn (string $path) => Storage::url($path))
+            ->map(fn (string $path) => ltrim($path, '/'))
+            ->filter(fn (string $path) => is_file(public_path($path)))
+            ->map(fn (string $path) => asset($path))
             ->values()
             ->all();
 

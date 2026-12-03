@@ -10,8 +10,13 @@ declare(strict_types=1);
 // ★ status=sold / ended はボタンを出さず、実績として残す（詳細は noindex）。
 // ★ config:cache は本番で運用していないので、ここの変更は次リクエストで反映される。
 //
-// 画像：storage/app/public/{images の値} に置く（公開URLは /storage/...）。
-//   例 'store/gt750-carb-01/01.jpg' → storage/app/public/store/gt750-carb-01/01.jpg
+// 画像：backend/public/ からの相対パスで書く（表示は asset()）。
+//   例 'images/store/gt750-carb-01/01.jpg' → backend/public/images/store/gt750-carb-01/01.jpg
+//   ★ git管理なので、コミットすれば deploy.sh（git pull）でそのまま本番へ届く。
+//   ★ 長辺1200px・JPEG品質80程度に縮小したものを置くこと。
+//   ★ 拡張子は .jpg にすること。.gitignore がリポジトリ全体で *.png を無視しており、
+//     PNGを置くとコミットされず本番に出ない（store配下だけ例外指定してあるが、
+//     容量の点でも写真はJPEGが前提）。
 //   ファイルが無いものは自動的に飛ばし、1枚も無ければグレーのプレースホルダを出す。
 
 return [
@@ -24,8 +29,8 @@ return [
             'status' => 'on_sale',          // on_sale | sold | ended
             'price_label' => '29,800円〜',   // 表示用の文字列（モールごとに違うため）
             'images' => [
-                // TODO: 内田が storage/app/public/store/gt750-carb-01/ に置いたら、そのパスを並べる
-                // 'store/gt750-carb-01/01.jpg',
+                // TODO: backend/public/images/store/gt750-carb-01/ に置いたら、そのパスを並べる
+                // 'images/store/gt750-carb-01/01.jpg',
             ],
             'summary' => '3連のまま分解し、つけ置き洗浄。フロートチャンバーガスケットを新品に交換し、フロートのピンホールをはんだで修理しました。',
             'work_done' => [

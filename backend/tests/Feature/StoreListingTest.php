@@ -4,7 +4,27 @@ declare(strict_types=1);
 
 use App\Models\BlogPost;
 use App\Models\User;
-use Illuminate\Support\Facades\Storage;
+
+/** テスト用の画像を backend/public 配下に置く（後片付けは afterEach）。 */
+function putStoreImage(string $relativePath): void
+{
+    $full = public_path($relativePath);
+    if (! is_dir(dirname($full))) {
+        mkdir(dirname($full), 0775, true);
+    }
+    file_put_contents($full, 'dummy');
+}
+
+afterEach(function () {
+    // テストで作った public/images/store/__test__ を消す（リポジトリを汚さない）
+    $dir = public_path('images/store/__test__');
+    if (is_dir($dir)) {
+        foreach (glob($dir.'/*') ?: [] as $file) {
+            @unlink($file);
+        }
+        @rmdir($dir);
+    }
+});
 
 // ------------------------------------------------------------------
 // ストア（/store・/store/{slug}）。商品は config/store.php が唯一の正。
@@ -145,24 +165,31 @@ it('この部品の作業記録は公開記事だけを出す', function () {
 });
 
 it('config に書いた画像でも実ファイルが無ければ出さず、プレースホルダにする', function () {
-    Storage::fake('public');
-    setStoreItems([storeItem(['images' => ['store/gt750-carb-01/01.jpg']])]);
+    setStoreItems([storeItem(['images' => ['images/store/__test__/missing.jpg']])]);
 
     $this->get(route('store.show', 'gt750-carb-01'))
         ->assertOk()
         ->assertSee('写真を準備中')
-        ->assertDontSee('store/gt750-carb-01/01.jpg');
+        ->assertDontSee('images/store/__test__/missing.jpg');
 });
 
-it('実ファイルがある画像は出す', function () {
-    Storage::fake('public');
-    Storage::disk('public')->put('store/gt750-carb-01/01.jpg', 'dummy');
-    setStoreItems([storeItem(['images' => ['store/gt750-carb-01/01.jpg']])]);
+it('public 配下に実ファイルがある画像は asset() で出す', function () {
+    putStoreImage('images/store/__test__/01.jpg');
+    setStoreItems([storeItem(['images' => ['images/store/__test__/01.jpg']])]);
 
     $this->get(route('store.show', 'gt750-carb-01'))
         ->assertOk()
-        ->assertSee('store/gt750-carb-01/01.jpg', false)
+        ->assertSee(asset('images/store/__test__/01.jpg'), false)
         ->assertDontSee('写真を準備中');
+});
+
+it('先頭スラッシュ付きで書かれていても public 配下として解決する', function () {
+    putStoreImage('images/store/__test__/01.jpg');
+    setStoreItems([storeItem(['images' => ['/images/store/__test__/01.jpg']])]);
+
+    $this->get(route('store.show', 'gt750-carb-01'))
+        ->assertOk()
+        ->assertSee(asset('images/store/__test__/01.jpg'), false);
 });
 
 it('存在しない slug は404', function () {
