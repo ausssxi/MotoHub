@@ -24,17 +24,40 @@
                 <h2 id="parts-by-bike-title" class="text-lg font-black text-gray-900">車種から探す</h2>
                 <p class="mt-1 text-sm text-gray-500">メーカーを選ぶと車種の一覧が出ます。車種を選ぶと、バイクの絵から部位ごとに部品を探せます。</p>
 
+                {{-- 並び：国産4メーカー → 人気の輸入車 → その他（車種数の多い順）。
+                     定義は App\Support\PartsMakerList --}}
+                @php $makers = \App\Support\PartsMakerList::grouped(); @endphp
+
                 <ul class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-                    {{-- slug の無いメーカーはURLを作れないので除く --}}
-                    @foreach(\App\Models\Manufacturer::query()->whereNotNull('slug')->where('slug', '<>', '')->whereHas('bikeModels')->orderBy('name')->get(['name', 'slug']) as $mfr)
+                    @foreach($makers['main'] as $mfr)
                         <li>
-                            <a href="{{ route('parts.bikes', $mfr->slug) }}"
-                               class="flex min-h-[48px] items-center justify-center rounded-lg border border-gray-200 px-3 py-2 text-sm font-bold text-gray-800 transition-colors hover:border-blue-400 hover:text-blue-600">
-                                {{ $mfr->name }}
+                            <a href="{{ route('parts.bikes', $mfr['slug']) }}"
+                               class="flex min-h-[48px] items-center justify-between gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm font-bold text-gray-800 transition-colors hover:border-blue-400 hover:text-blue-600">
+                                <span class="min-w-0 truncate">{{ $mfr['name'] }}</span>
+                                <span class="shrink-0 text-xs font-normal text-gray-400">{{ number_format($mfr['models']) }}</span>
                             </a>
                         </li>
                     @endforeach
                 </ul>
+
+                @if($makers['minor']->isNotEmpty())
+                    <details class="mt-3">
+                        <summary class="cursor-pointer list-none text-sm font-bold text-gray-600 hover:text-blue-600">
+                            その他のメーカー（{{ number_format($makers['minor']->count()) }}社）
+                        </summary>
+                        <ul class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                            @foreach($makers['minor'] as $mfr)
+                                <li>
+                                    <a href="{{ route('parts.bikes', $mfr['slug']) }}"
+                                       class="flex min-h-[44px] items-center justify-between gap-2 rounded-lg border border-gray-200 px-3 py-2 text-xs font-bold text-gray-700 transition-colors hover:border-blue-400 hover:text-blue-600">
+                                        <span class="min-w-0 truncate">{{ $mfr['name'] }}</span>
+                                        <span class="shrink-0 font-normal text-gray-400">{{ $mfr['models'] }}</span>
+                                    </a>
+                                </li>
+                            @endforeach
+                        </ul>
+                    </details>
+                @endif
             </div>
         </section>
 

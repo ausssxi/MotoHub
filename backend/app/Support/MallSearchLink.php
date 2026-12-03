@@ -18,7 +18,10 @@ use Illuminate\Support\Str;
  *
  * ★ 楽天だけ外部検索URLを作らない。楽天の検索URLは素のままだとアフィリエイトにならず、
  *   商品リンクは ProductSearchService（APIがaffiliateId付きのURLを返す）経由が正。
- *   よって楽天は「MotoHubの横断検索（/parts/search）」への内部リンクで受ける。
+ *   よって楽天は「MotoHubの価格比較ページ（/parts/compare）」への内部リンクで受ける。
+ *
+ * ★ /parts/search は JSON API（生のJSONが返る）。人が踏むリンクに使わないこと。
+ *   同じ注意は BatteryMaintenance / OilMaintenance にも書いてある。
  */
 final class MallSearchLink
 {
@@ -26,18 +29,27 @@ final class MallSearchLink
     private const MAX_QUERY = 100;
 
     /**
-     * 車種・型式・部品名から検索語を作る。
-     * 形は「{車種名} {型式} {キーワード}」。型式が空なら車種名のみ。
+     * 「要確認」「未登録」の部品の検索語。形は「{メーカー名} {車種名} {部品名}」。
+     *
+     * ★ 型式（model_code）は入れない。2026-12-03 に本番で確認したところ、
+     *   型式まで入れると0件になりやすかった（モール側の商品名に型式が入っていない）。
+     *   型式は画面に表示するだけにして、検索語には使わない。
      */
-    public static function query(string $modelName, ?string $modelCode, string $keyword): string
+    public static function query(?string $maker, string $modelName, string $keyword): string
     {
         $parts = array_filter([
+            trim((string) $maker),
             trim($modelName),
-            self::normalizeModelCode($modelCode),
             trim($keyword),
-        ], fn ($v) => $v !== '' && $v !== null);
+        ], fn ($v) => $v !== '');
 
         return Str::limit(implode(' ', $parts), self::MAX_QUERY, '');
+    }
+
+    /** 0件だったとき用の、部品名だけの検索語。 */
+    public static function keywordOnly(string $keyword): string
+    {
+        return Str::limit(trim($keyword), self::MAX_QUERY, '');
     }
 
     /**
@@ -84,12 +96,14 @@ final class MallSearchLink
     }
 
     /**
-     * MotoHubの横断検索（/parts/search）。楽天・Yahoo!の商品をAPIで引く内部ページ。
+     * MotoHubの価格比較ページ（/parts/compare）。楽天・Yahoo!の商品をAPIで引いてHTMLで見せる。
      * 楽天のアフィリエイトはこの経路でだけ成立する。
+     *
+     * ★ /parts/search（JSON API）へは絶対にリンクしない（生JSONが表示される）。
      */
     public static function motohub(string $query): string
     {
-        return route('parts.search', ['keyword' => $query]);
+        return route('parts.compare', ['keyword' => $query, 'ref' => 'parts-map']);
     }
 
     /**

@@ -140,14 +140,26 @@
                                             @endif
                                         </div>
 
-                                        <div class="flex shrink-0 flex-wrap gap-2">
-                                            @foreach($item['links'] as $link)
-                                                <a href="{{ $link['url'] }}"
-                                                   @if($link['external']) target="_blank" rel="noopener sponsored" @endif
-                                                   class="inline-flex min-h-[36px] items-center rounded-full border border-line bg-base-100 px-3 text-xs font-bold text-ink transition-colors hover:border-accent hover:text-accent-text">
-                                                    {{ $link['label'] }}
-                                                </a>
-                                            @endforeach
+                                        <div class="shrink-0">
+                                            <div class="flex flex-wrap gap-2">
+                                                @foreach($item['links'] as $link)
+                                                    <a href="{{ $link['url'] }}"
+                                                       @if($link['external']) target="_blank" rel="noopener sponsored" @endif
+                                                       class="inline-flex min-h-[36px] items-center rounded-full border border-line bg-base-100 px-3 text-xs font-bold text-ink transition-colors hover:border-accent hover:text-accent-text">
+                                                        {{ $link['label'] }}
+                                                    </a>
+                                                @endforeach
+                                            </div>
+
+                                            {{-- 検索語と、0件だったときの逃げ道 --}}
+                                            <p class="mt-1.5 text-right text-[11px] leading-relaxed text-muted">
+                                                検索語：{{ $item['query'] }}
+                                                @if(!empty($item['fallback']))
+                                                    <br>0件のときは
+                                                    <a href="{{ $item['fallback']['links'][0]['url'] }}"
+                                                       class="font-bold text-accent-text hover:underline">「{{ $item['fallback']['query'] }}」だけで探す</a>
+                                                @endif
+                                            </p>
                                         </div>
                                     </div>
                                 @endforeach
@@ -222,8 +234,9 @@
                                             @endif
                                         </td>
                                         <td class="px-4 py-3">
-                                            {{-- 価格・在庫は持たないので、品番で横断検索へ送る（内部リンク） --}}
-                                            <a href="{{ route('parts.search', ['keyword' => $part->part_number]) }}"
+                                            {{-- 価格・在庫は持たないので、品番で価格比較ページへ送る（内部リンク）。
+                                                 ★ parts.search は JSON API なのでリンクしない --}}
+                                            <a href="{{ route('parts.compare', ['keyword' => $part->part_number, 'ref' => 'model-parts']) }}"
                                                class="inline-flex min-h-[36px] items-center rounded-full bg-base-100 px-3 text-xs font-bold text-ink transition-colors hover:text-accent-text">
                                                 品番で探す
                                             </a>

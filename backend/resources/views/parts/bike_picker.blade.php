@@ -26,7 +26,7 @@
 
             <header class="mb-6">
                 <h1 class="font-display text-2xl font-black text-ink sm:text-3xl">{{ $manufacturer->name }}の車種からパーツを探す</h1>
-                <p class="mt-2 text-sm text-muted">車種を選ぶと、部位から部品を探せるパーツマップへ移動します（{{ number_format($models->count()) }}車種）。</p>
+                <p class="mt-2 text-sm text-muted">車種を選ぶと、部位から部品を探せるパーツマップへ移動します（{{ number_format($models->count()) }}車種・掲載台数の多い順）。</p>
             </header>
 
             @if($models->isEmpty())
@@ -38,9 +38,12 @@
                             <a href="{{ route('bikes.model_parts', [$manufacturer->slug, $m->slug]) }}"
                                class="flex min-h-[48px] items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-2.5 text-sm transition-colors hover:border-accent">
                                 <span class="min-w-0 truncate font-bold text-ink">{{ $m->display_name ?: $m->name }}</span>
-                                @if($m->displacement)
-                                    <span class="shrink-0 font-numeric text-xs text-muted">{{ $m->displacement }}cc</span>
-                                @endif
+                                <span class="shrink-0 text-right font-numeric text-xs text-muted">
+                                    @if($m->displacement){{ $m->displacement }}cc @endif
+                                    @if($m->active_listings_count > 0)
+                                        <span class="block">掲載{{ number_format($m->active_listings_count) }}台</span>
+                                    @endif
+                                </span>
                             </a>
                         </li>
                     @endforeach

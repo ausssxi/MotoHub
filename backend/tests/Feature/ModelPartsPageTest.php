@@ -71,8 +71,9 @@ it('verified の部品があれば200で、品番と部品名が出る', functio
         ->assertSee('キャブレター')           // config/parts_systems.php のラベル
         ->assertSee('購入前に商品ページの適合表もご確認ください');
 
-    // 価格・在庫はDBに持たない。導線は品番での横断検索（内部リンク）
-    $res->assertSee(route('parts.search', ['keyword' => '13370-31010']), false);
+    // 価格・在庫はDBに持たない。導線は品番での価格比較ページ（HTML・内部リンク）。
+    // ★ parts.search は JSON API なのでリンクしない
+    $res->assertSee(e(route('parts.compare', ['keyword' => '13370-31010', 'ref' => 'model-parts'])), false);
 });
 
 it('未確認（verified_at が空）の行はページに出さない', function () {
