@@ -228,8 +228,14 @@ it('全部位がJSなしで読めるよう、アコーディオンが開いた�
     foreach (array_keys(config('part_zones')) as $zoneKey) {
         expect($html)->toContain('id="zone-'.$zoneKey.'"');
     }
-    expect(substr_count($html, '<details'))->toBe(count(config('part_zones')))
-        ->and(substr_count($html, 'open>'))->toBeGreaterThanOrEqual(count(config('part_zones')));
+
+    // details は「部位」＋「部品」の2段。部位は open、部品は閉じた状態で出す
+    // （部品を開いたときにだけ商品リストを取りにいくため）。
+    $zoneCount = count(config('part_zones'));
+    $itemCount = collect(config('part_zones'))->sum(fn (array $z) => count($z['items']));
+
+    expect(substr_count($html, '<details'))->toBe($zoneCount + $itemCount)
+        ->and(substr_count($html, 'open>'))->toBeGreaterThanOrEqual($zoneCount);
 });
 
 it('メーカーの車種ピッカーから車種のパーツマップへ行ける', function () {

@@ -89,9 +89,20 @@ final class ProductSearchService
      * $respectBreaker=false のときだけ、429後の休止（ブレーカー）を無視して叩きにいく。
      * 明示的な再試行（fitment:probe のバックオフ）専用。画面からの呼び出しは既定の true のまま。
      *
-     * @return array<int, array{mall:string, product_id:string, name:string, image:string, price:int, url:string, shop:string, description?:string}>
+     * $maxWait を渡すと、間隔制御の順番待ちの上限を既定（Web 0.5秒／CLI 60秒）から差し替える。
+     * ページ描画の裏で動く取得（クリックで開いた行の商品リスト）用。既定の0.5秒では
+     * 楽天1.1秒・Yahoo2.1秒の枠を一度も取れず、1リクエストで2回検索（0件→部品名だけで再検索）
+     * することができないため。渡さない呼び出しの挙動は変わらない。
+     *
+     * ★ 'maker' はモール側がメーカー名を返したときだけ入る（Yahoo!の brand.name）。
+     *   楽天の商品検索APIはメーカー名のフィールドを持たないため常に空文字になる。
+     *   商品名から推測はしない（間違ったメーカーを出すほうが害が大きい）。
+     *   ★ 既存のキャッシュ（10分）には 'maker' が無い配列が残っているので、
+     *     読む側は必ず $p['maker'] ?? '' で受けること。
+     *
+     * @return array<int, array{mall:string, product_id:string, name:string, image:string, price:int, url:string, shop:string, maker:string, description?:string}>
      */
-    public function searchProducts(string $keyword, int $hits = 20, bool $withDescription = false, bool $rakutenOnly = false, bool $respectBreaker = true): array
+    public function searchProducts(string $keyword, int $hits = 20, bool $withDescription = false, bool $rakutenOnly = false, bool $respectBreaker = true, ?float $maxWait = null): array
     {
         // 1文字トークンの結合はここ（サービスの入口）で行う。全呼び出し元に効かせるため、
         // かつキャッシュキーも正規化後の文字列で引くため（"axis z" と "axisz" を同じ枠にする）。
@@ -122,10 +133,10 @@ final class ProductSearchService
         //   押しのけて「おすすめ商品」枠を汚染していた（本番のオイル/バッテリー枠で誤表示が発生）。
         //   関連度順なら各モールが該当商品を上位に返すため、先頭 slice がそのまま良質候補になる。
         $results = array_merge(
-            $this->searchRakuten($keyword, $hits, $withDescription, $respectBreaker),
+            $this->searchRakuten($keyword, $hits, $withDescription, $respectBreaker, $maxWait),
             // $rakutenOnly=true のときは Yahoo を叩かない。適合抽出の測定は楽天だけを集計するため、
             // 呼ぶだけ無駄なリクエストになり、楽天のレート制限に当たりやすくなる。
-            $rakutenOnly ? [] : $this->searchYahoo($keyword, $hits, $respectBreaker),
+            $rakutenOnly ? [] : $this->searchYahoo($keyword, $hits, $respectBreaker, $maxWait),
         );
 
         // キャッシュの焼き方は3通りに分ける。
@@ -189,7 +200,7 @@ final class ProductSearchService
      *
      * @return array<int, array<string, mixed>>
      */
-    private function searchRakuten(string $keyword, int $hits, bool $withDescription = false, bool $respectBreaker = true): array
+    private function searchRakuten(string $keyword, int $hits, bool $withDescription = false, bool $respectBreaker = true, ?float $maxWait = null): array
     {
         $appId = config('services.rakuten.app_id');
         $accessKey = config('services.rakuten.access_key');
@@ -207,7 +218,7 @@ final class ProductSearchService
 
         // 間隔制御はブレーカーを迂回する呼び出しにも効かせる。429を出さないための本体はこちらで、
         // ブレーカーは「それでも出てしまったとき」の後始末にすぎないため。
-        if (! $this->gate->acquireSlot()) {
+        if (! $this->gate->acquireSlot($maxWait)) {
             $this->lastErrors['rakuten'] = $this->gate->waitExceededReason();
 
             return [];
@@ -259,6 +270,8 @@ final class ProductSearchService
                     'price' => (int) ($item['itemPrice'] ?? 0),
                     'url' => (string) ($item['itemUrl'] ?? ''),
                     'shop' => (string) ($item['shopName'] ?? ''),
+                    // 楽天の商品検索APIにメーカー名のフィールドは無い。推測しないので空のまま。
+                    'maker' => '',
                     // 適合抽出の測定用。既定では含めない（キャプションは数KBあり通常用途では不要）。
                     // PartsController::formatRakutenItems と同じく strip_tags のみ通す。
                     ...($withDescription ? ['description' => strip_tags((string) ($item['itemCaption'] ?? ''))] : []),
@@ -277,7 +290,7 @@ final class ProductSearchService
      *
      * @return array<int, array<string, mixed>>
      */
-    private function searchYahoo(string $keyword, int $hits, bool $respectBreaker = true): array
+    private function searchYahoo(string $keyword, int $hits, bool $respectBreaker = true, ?float $maxWait = null): array
     {
         $clientId = config('services.yahoo_shopping.client_id');
         if (! $clientId) {
@@ -294,7 +307,7 @@ final class ProductSearchService
         }
 
         // 間隔制御（2.1秒＝公式上限 30req/分）。楽天と同じく、ブレーカーを迂回する呼び出しにも効かせる。
-        if (! $this->yahooGate->acquireSlot()) {
+        if (! $this->yahooGate->acquireSlot($maxWait)) {
             $this->lastErrors['yahoo'] = $this->yahooGate->waitExceededReason();
 
             return [];
@@ -343,6 +356,8 @@ final class ProductSearchService
                     'price' => (int) ($item['price'] ?? 0),
                     'url' => $url,
                     'shop' => (string) ($item['seller']['name'] ?? ''),
+                    // Yahoo! は brand.name でメーカー名を返す（例「NGK」）。無い商品もある。
+                    'maker' => (string) ($item['brand']['name'] ?? ''),
                 ];
             })->filter(fn ($i) => $i['name'] !== '' && $i['url'] !== '')->values()->all();
         } catch (\Throwable $e) {

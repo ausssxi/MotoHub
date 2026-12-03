@@ -84,10 +84,13 @@ final class YahooRateGate
      * 方式は {@see RakutenRateGate::acquireSlot} と同じ：共有キャッシュに「次に叩いてよい時刻」を持ち、
      * Cache::add() の原子性（file ストアでは flock）で read-modify-write を直列化する。
      * Cache::lock() を使わないのは、TTL が整数秒しか取れず 2.1 秒を表現できないため。
+     *
+     * $maxWaitSeconds を渡したときだけ、Web/CLI の既定（0.5秒／60秒）ではなくその値で待つ
+     * （画面の裏で動く取得用。既定の0.5秒では2.1秒間隔の枠を一度も取れない）。
      */
-    public function acquireSlot(): bool
+    public function acquireSlot(?float $maxWaitSeconds = null): bool
     {
-        $deadline = microtime(true) + $this->maxWaitSeconds();
+        $deadline = microtime(true) + ($maxWaitSeconds ?? $this->maxWaitSeconds());
 
         while (true) {
             $waitUntil = null;
