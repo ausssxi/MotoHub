@@ -21,12 +21,12 @@ return [
         'classic' => [
             'front_wheel' => [272, 140],
             'rear_wheel' => [100, 140],
-            'engine' => [178, 130],
-            'electrical' => [136, 116],
-            'drive' => [140, 144],
-            'exhaust' => [118, 158],
-            'tank' => [210, 96],
-            'seat' => [162, 98],
+            'engine' => [176, 132],
+            'electrical' => [130, 118],
+            'drive' => [146, 141],
+            'exhaust' => [124, 158],
+            'tank' => [200, 96],
+            'seat' => [156, 98],
             'light' => [254, 86],
         ],
 

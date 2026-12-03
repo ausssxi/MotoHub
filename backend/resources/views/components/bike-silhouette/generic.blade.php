@@ -9,17 +9,17 @@
      class="{{ $attributes->get('class', 'h-full w-full') }}" aria-hidden="true" focusable="false"
      stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
 
-    {{-- ───── ホイール（太いタイヤ＋細いスポーク） ───── --}}
+    {{-- ───── ホイール（キャスト。classic のスポークと見分けがつくよう太い5本） ───── --}}
     @foreach([[100, 140], [272, 140]] as [$cx, $cy])
         <circle cx="{{ $cx }}" cy="{{ $cy }}" r="34" stroke-width="6"></circle>
-        <circle cx="{{ $cx }}" cy="{{ $cy }}" r="23" stroke-width="2"></circle>
-        <g stroke-width="1.1" opacity="0.8">
-            @foreach([0, 30, 60, 90, 120, 150] as $deg)
-                <line x1="{{ $cx }}" y1="{{ $cy - 23 }}" x2="{{ $cx }}" y2="{{ $cy + 23 }}"
+        <circle cx="{{ $cx }}" cy="{{ $cy }}" r="23" stroke-width="3"></circle>
+        <g stroke-width="5">
+            @foreach([0, 72, 144, 216, 288] as $deg)
+                <line x1="{{ $cx }}" y1="{{ $cy - 21 }}" x2="{{ $cx }}" y2="{{ $cy - 6 }}"
                       transform="rotate({{ $deg }} {{ $cx }} {{ $cy }})"></line>
             @endforeach
         </g>
-        <circle cx="{{ $cx }}" cy="{{ $cy }}" r="5" fill="currentColor" stroke="none"></circle>
+        <circle cx="{{ $cx }}" cy="{{ $cy }}" r="6" fill="currentColor" stroke="none"></circle>
     @endforeach
 
     {{-- ───── フェンダー ───── --}}
