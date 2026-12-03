@@ -135,9 +135,12 @@ it('body_type に絵があればそのタイプを使い、絵が無いタイプ
     $classic = mapModel(['body_type' => 'classic']);
     $this->get(mapUrl($classic))->assertOk()->assertSee('data-body-type="classic"', false);
 
-    // sport はまだ絵が無い（config/bike_silhouettes.php の types に入っていない）
     $sport = mapModel(['name' => 'yzf-r25', 'display_name' => 'YZF-R25', 'slug' => 'yzf-r25', 'body_type' => 'sport']);
-    $this->get(mapUrl($sport))->assertOk()->assertSee('data-body-type="generic"', false);
+    $this->get(mapUrl($sport))->assertOk()->assertSee('data-body-type="sport"', false);
+
+    // config/bike_silhouettes.php の types に無い値（トライク等の未作成タイプ）は generic に落ちる
+    $unknown = mapModel(['name' => 'trike-x', 'display_name' => 'TRIKE X', 'slug' => 'trike-x', 'body_type' => 'trike']);
+    $this->get(mapUrl($unknown))->assertOk()->assertSee('data-body-type="generic"', false);
 });
 
 it('外部リンクには rel="noopener sponsored" と target="_blank" が付く', function () {
