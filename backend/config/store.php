@@ -28,9 +28,14 @@ return [
             'subtitle' => '分解清掃・ガスケット新品・フロート修理済',
             'status' => 'on_sale',          // on_sale | sold | ended
             'price_label' => '29,800円〜',   // 表示用の文字列（モールごとに違うため）
+            // backend/public/images/store/gt750-carb-01/ に 01〜05.jpg を置く。
+            // 未配置のあいだは自動的に飛ばされ、プレースホルダが出る（置いた時点で表示される）。
             'images' => [
-                // TODO: backend/public/images/store/gt750-carb-01/ に置いたら、そのパスを並べる
-                // 'images/store/gt750-carb-01/01.jpg',
+                'images/store/gt750-carb-01/01.jpg',
+                'images/store/gt750-carb-01/02.jpg',
+                'images/store/gt750-carb-01/03.jpg',
+                'images/store/gt750-carb-01/04.jpg',
+                'images/store/gt750-carb-01/05.jpg',
             ],
             'summary' => '3連のまま分解し、つけ置き洗浄。フロートチャンバーガスケットを新品に交換し、フロートのピンホールをはんだで修理しました。',
             'work_done' => [
@@ -48,8 +53,8 @@ return [
             'bike_model_slug' => 'gt750',    // 車種ページへのリンク用（無ければ null）
             'blog_slugs' => ['jrsevyrqdscxuv', 'qmrje6okftstqw', '84n346v2veris3'],
             'links' => [
-                'yahoo' => null,             // TODO: ヤフオク出品URL
-                'mercari' => null,           // TODO: メルカリ出品URL
+                'yahoo' => null,             // TODO: ヤフオク出品URL（内田から受領後に入れる）
+                'mercari' => null,           // TODO: メルカリ出品URL（同上）
             ],
             'listed_at' => '2026-12-03',
             'sold_at' => null,
