@@ -527,6 +527,10 @@ Route::get('/ar', [ArController::class, 'index'])->name('ar.index');
 // パーツ検索（楽天市場・Yahoo!ショッピングAPI）
 Route::get('/parts', [PartsController::class, 'index'])->name('parts.index');
 Route::get('/parts/search', [PartsController::class, 'search'])->name('parts.search');
+// メーカー → 車種 → その車種のパーツマップ（/bikes/{メーカー}/{車種}/parts）への中間ページ。noindex。
+Route::get('/parts/bikes/{mfrSlug}', [\App\Http\Controllers\Parts\PartsBikePickerController::class, 'show'])
+    ->where('mfrSlug', '[a-z][a-z0-9\-]*')
+    ->name('parts.bikes');
 Route::get('/parts/search/yahoo', [PartsController::class, 'searchYahoo'])->name('parts.search.yahoo');
 Route::get('/parts/compare', [PartsController::class, 'compare'])->name('parts.compare');
 Route::get('/parts/category/{slug}', [PartsController::class, 'category'])->name('parts.category');
@@ -815,7 +819,7 @@ Route::post('/reports', [\App\Http\Controllers\ReportController::class, 'store']
 // 車種×作業（型番）ページ。B案 /maintenance/... を採用（/bikes/{mfr}/{model} が2セグメントを占有済みのため）。
 // task追加時は whereIn を拡張。verified行が無ければコントローラで404（公開ゲート）。
 Route::get('/maintenance/{bikeModel:slug}/{task}', [\App\Http\Controllers\FitmentPageController::class, 'show'])
-    ->whereIn('task', ['battery', 'plug', 'oil'])
+    ->whereIn('task', ['battery', 'plug', 'oil', 'tire_front', 'tire_rear', 'chain'])
     ->name('fitments.show');
 
 // Breezeの認証ルート読み込み (login, register等)

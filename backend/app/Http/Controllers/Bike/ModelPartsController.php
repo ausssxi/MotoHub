@@ -7,18 +7,24 @@ namespace App\Http\Controllers\Bike;
 use App\Http\Controllers\Controller;
 use App\Models\BikeModel;
 use App\Models\ModelPart;
+use App\Services\Bike\PartZoneService;
 use Illuminate\Contracts\View\View;
 
 /**
  * 車種のパーツページ（/bikes/{メーカー}/{車種}/parts）。
  *
- * 出すのは model_parts の **verified_at が入った行だけ**。1件も無ければ 404 にする
- * （中身の無いページを公開しない。FitmentPageController と同じ公開ゲート）。
+ * 上：側面図（部位をタップ → その部位の部品一覧）
+ * 下：確認済みパーツ（model_parts の verified 行）
  *
- * ★ 価格・在庫はDBに持たない。購入導線は品番でモールを検索するリンクとして表示時に組み立てる。
+ * ★ ページは常に出す（側面図と検索リンクだけでも成立する）。
+ *   ただし「適合」（verified の model_fitments / model_parts）が1件も無い車種は noindex にする。
+ *   薄いページを大量にインデックスさせないため。
+ * ★ 価格・在庫はDBに持たない。購入導線は検索リンク（App\Support\MallSearchLink）。
  */
 final class ModelPartsController extends Controller
 {
+    public function __construct(private readonly PartZoneService $partZones) {}
+
     public function show(string $mfrSlug, string $modelSlug): View
     {
         $model = BikeModel::with('manufacturer')
@@ -33,8 +39,6 @@ final class ModelPartsController extends Controller
             ->orderBy('id')
             ->get();
 
-        abort_if($parts->isEmpty(), 404);
-
         $systems = config('parts_systems', []);
 
         // 系統ごとにまとめ、config の order で並べる（config に無い system は取り込み時に弾いている）
@@ -48,11 +52,19 @@ final class ModelPartsController extends Controller
             ])
             ->values();
 
+        $map = $this->partZones->forModel($model);
+
         return view('bikes.model_parts', [
             'model' => $model,
             'groups' => $groups,
             'partsCount' => $parts->count(),
             'lastVerifiedAt' => $parts->max('verified_at'),
+            'zones' => $map['zones'],
+            'bodyType' => $map['body_type'],
+            'hotspots' => $this->partZones->hotspots($map['body_type']),
+            'modelCode' => $map['model_code'],
+            // 「適合」が1件も無いページは noindex（側面図と検索リンクだけの薄いページを量産しない）
+            'hasVerified' => ($map['verified_count'] + $parts->count()) > 0,
         ]);
     }
 }

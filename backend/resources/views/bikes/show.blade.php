@@ -1516,11 +1516,10 @@
                                 $compareParams['keyword'] = \Illuminate\Support\Str::limit($part['name'], 100, '');
                                 $compareUrl = route('parts.compare', $compareParams);
                                 $fallbackQuery = $part['part_number'] ?: \Illuminate\Support\Str::limit($part['name'], 60, '');
-                                $yahooUrl = 'https://shopping.yahoo.co.jp/search?p=' . urlencode($fallbackQuery);
+                                // URLの組み立ては App\Support\MallSearchLink に集約（挙動は従来どおり）
+                                $yahooUrl = \App\Support\MallSearchLink::yahooShopping($fallbackQuery);
                                 $amazonQuery = $part['jan_code'] ?: $part['part_number'] ?: \Illuminate\Support\Str::limit($part['name'], 60, '');
-                                $amazonUrl = 'https://www.amazon.co.jp/s?k=' . urlencode($amazonQuery);
-                                $amazonTag = config('services.amazon.associate_tag');
-                                if ($amazonTag) $amazonUrl .= '&tag=' . urlencode($amazonTag);
+                                $amazonUrl = \App\Support\MallSearchLink::amazon($amazonQuery);
                             @endphp
                             <div class="bg-gray-50 rounded-xl overflow-hidden hover:shadow-md transition-shadow flex flex-col">
                                 <div class="aspect-square bg-white flex items-center justify-center overflow-hidden">

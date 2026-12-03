@@ -16,8 +16,30 @@
             </div>
         </section>
 
-        {{-- 検索フォーム --}}
-        <section id="search-form-section" class="max-w-5xl mx-auto px-4 -mt-6">
+        {{-- 車種から探す（メインの導線）。
+             メーカー → 車種 → その車種のパーツマップ（部位から探す）へ送る。
+             キーワード検索は下に残す。 --}}
+        <section aria-labelledby="parts-by-bike-title" class="max-w-5xl mx-auto px-4 -mt-6">
+            <div class="rounded-xl bg-white p-5 shadow-lg sm:p-6">
+                <h2 id="parts-by-bike-title" class="text-lg font-black text-gray-900">車種から探す</h2>
+                <p class="mt-1 text-sm text-gray-500">メーカーを選ぶと車種の一覧が出ます。車種を選ぶと、バイクの絵から部位ごとに部品を探せます。</p>
+
+                <ul class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                    {{-- slug の無いメーカーはURLを作れないので除く --}}
+                    @foreach(\App\Models\Manufacturer::query()->whereNotNull('slug')->where('slug', '<>', '')->whereHas('bikeModels')->orderBy('name')->get(['name', 'slug']) as $mfr)
+                        <li>
+                            <a href="{{ route('parts.bikes', $mfr->slug) }}"
+                               class="flex min-h-[48px] items-center justify-center rounded-lg border border-gray-200 px-3 py-2 text-sm font-bold text-gray-800 transition-colors hover:border-blue-400 hover:text-blue-600">
+                                {{ $mfr->name }}
+                            </a>
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
+        </section>
+
+        {{-- 検索フォーム（キーワードから探す。車種から探せないときの受け皿） --}}
+        <section id="search-form-section" class="max-w-5xl mx-auto px-4 mt-6">
             <form id="parts-search-form" class="bg-white rounded-xl shadow-lg p-5 sm:p-6">
                 <div id="form-error" class="hidden mb-4 bg-red-50 border border-red-200 text-red-700 rounded-lg p-3 text-sm font-bold"></div>
 
