@@ -14,7 +14,7 @@
 @props(['showSearch' => true, 'keyword' => ''])
 
 @php
-    $pillars = config('nav.pillars', []);
+    $pillars = \App\Support\Nav::pillars();
     $activePillar = \App\Support\Nav::activePillarKey();
     $isOther = \App\Support\Nav::isOther();
 @endphp

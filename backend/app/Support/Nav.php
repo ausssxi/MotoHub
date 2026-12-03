@@ -15,6 +15,35 @@ use Illuminate\Support\Facades\Request;
 final class Nav
 {
     /**
+     * 表示用の4本柱。定義元は config/nav.php だが、ストアの「準備中」バッジだけは
+     * 実データ（config/store.php に販売中の商品があるか）で決まるため、ここで落とす。
+     *
+     * ★ ビューは config('nav.pillars') を直接読まず、必ずこれを使うこと
+     *   （ヘッダー・下部ナビ・トップの柱カード・/more で判定がばらけないように）。
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function pillars(): array
+    {
+        $pillars = config('nav.pillars', []);
+
+        if (Store::isComingSoon()) {
+            return $pillars;
+        }
+
+        return array_map(function (array $pillar) {
+            if (($pillar['key'] ?? '') !== 'store') {
+                return $pillar;
+            }
+
+            // 販売中の商品がある＝もう準備中ではない。バッジと点線枠を外す
+            unset($pillar['badge'], $pillar['badge_short'], $pillar['coming_soon']);
+
+            return $pillar;
+        }, $pillars);
+    }
+
+    /**
      * 今いる柱のキー（bikes / map / parts / store）。どの柱でもなければ null。
      * トップ（/）はどの柱にも属さないので null を返す。
      */

@@ -25,7 +25,7 @@
             <nav aria-label="主要メニュー" class="mx-auto mt-12 max-w-3xl">
                 <h2 class="mb-3 px-1 font-display text-lg font-bold text-ink">メインメニュー</h2>
                 <div class="grid gap-3 sm:grid-cols-2">
-                    @foreach(config('nav.pillars', []) as $pillar)
+                    @foreach(\App\Support\Nav::pillars() as $pillar)
                         <div class="rounded-2xl border border-line bg-white p-4">
                             <a href="{{ route($pillar['route']) }}"
                                class="flex min-h-[44px] items-center gap-3 transition-colors hover:text-accent-text">
