@@ -146,6 +146,7 @@ final class PartZoneService
         $keyword = (string) ($definition['keyword'] ?? $label);
         $kind = (string) ($definition['kind'] ?? 'search');
         $task = $definition['fitment_task'] ?? null;
+        $bikeQuery = MallSearchLink::query($maker, $modelName, $keyword);
 
         // 0件だったとき用の逃げ道（部品名だけで探す）。検索語が部品名そのものなら出さない。
         // タイヤは spec_keyword（「タイヤ」）のほうが当たるので、あればそちらを使う。
@@ -154,67 +155,207 @@ final class PartZoneService
             ? null
             : ['query' => $fallbackQuery, 'links' => MallSearchLink::all($fallbackQuery)];
 
-        // 1) 確認済みの適合があれば最優先（spec 指定の部品でも fitment を優先する）。
-        //    バッテリー・プラグなどは「型番だけ」で検索するのがいちばん当たる。
-        if ($task !== null && $fitments->has($task)) {
-            $fitment = $fitments->get($task);
-            $value = $this->fitmentValue($fitment);
-            $query = $value !== '' ? $value : MallSearchLink::query($maker, $modelName, $keyword);
+        // 規格（型番・サイズ・粘度）と、そこから決まる検索語。
+        // $spec: ['value' => 画面に出す規格, 'query' => 検索語, 'name_query' => 製品名での検索, 'require' => 追加の必須語]
+        $spec = $this->specFor($definition, $model, $fitments, $bikeQuery);
+        $query = $spec['query'];
 
+        $base = [
+            'label' => $label,
+            'value' => $spec['value'],
+            'query' => $query,
+            // 推奨品の製品名があれば、その名前での検索を先頭に出す
+            'name_query' => $spec['name_query'],
+            'links' => MallSearchLink::all($query),
+            'fallback' => $fallback($query),
+            'highlights' => $this->highlights($spec['value']),
+            // 商品リストの見出しは「規格があるか」で決める
+            'list_label' => $spec['value'] !== '' ? 'この規格の商品' : '検索結果',
+            'exclude' => array_values(array_merge(
+                config('part_search.common_exclude', []),
+                $definition['exclude'] ?? [],
+            )),
+            // require はどれか1つ、require_all はすべて含むこと（型番・タイヤサイズ）
+            'require' => array_values($definition['require'] ?? []),
+            'require_all' => $spec['require'],
+            'prefer' => array_values($definition['prefer'] ?? []),
+        ];
+
+        // 1) 確認済みの適合（規格の行）。「適合（MotoHub確認済み）」はここだけ。
+        if ($spec['source'] === 'fitment') {
             return [
-                'label' => $label,
+                ...$base,
                 'status' => self::STATUS_FITMENT,
-                'badge' => '適合',
-                'list_label' => '適合（MotoHub確認済み）',
-                'value' => $value,
-                'note' => $this->fitmentNote($fitment),
-                'query' => $query,
-                'links' => MallSearchLink::all($query),
-                'fallback' => $fallback($query),
-                'highlights' => $this->highlights($value),
+                'badge' => '適合（MotoHub確認済み）',
+                'note' => $spec['note'],
             ];
         }
 
         // 2) スペック列（タイヤサイズ）。MotoHubが確認した適合ではないので「要確認」扱い。
-        //    検索は「サイズ＋タイヤ」だけ（車種名を入れると0件になりやすい）。
-        if ($kind === 'spec' && ! empty($definition['spec'])) {
+        if ($spec['source'] === 'spec') {
+            return [
+                ...$base,
+                'status' => self::STATUS_SPEC,
+                'badge' => 'スペック表記（要確認）',
+                'note' => 'メーカー公表スペックの表記です。実車のサイズをご確認ください。',
+            ];
+        }
+
+        // 3) 適合データを持つはずだが未登録／4) そもそも確認済みデータを持たない部品。
+        return [
+            ...$base,
+            'status' => $task !== null ? self::STATUS_UNREGISTERED : self::STATUS_SEARCH,
+            'badge' => $task !== null ? '未登録' : '要確認',
+            'note' => null,
+        ];
+    }
+
+    /**
+     * 規格（型番・サイズ・粘度）と検索語を決める。
+     *
+     * 検索語の作り方は config/part_zones.php の 'query'：
+     *   number … 型番だけ（プラグ・バッテリー）
+     *   size   … 「サイズ タイヤ」
+     *   oil    … 「粘度 JASO規格 エンジンオイル 4サイクル」
+     *   bike   … 「メーカー名 車種名 部品名」
+     * 規格のデータが無ければ bike に落ちる。
+     *
+     * @param  array<string, mixed>  $definition
+     * @param  Collection<string, ModelFitment>  $fitments
+     * @return array{source: string, value: string, query: string, name_query: ?string, note: ?string, require: array<int, string>}
+     */
+    private function specFor(array $definition, BikeModel $model, Collection $fitments, string $bikeQuery): array
+    {
+        $none = ['source' => 'search', 'value' => '', 'query' => $bikeQuery, 'name_query' => null, 'note' => null, 'require' => []];
+
+        $queryKind = (string) ($definition['query'] ?? 'bike');
+        $task = $definition['fitment_task'] ?? null;
+
+        // 確認済みの適合があれば最優先（spec 指定の部品でも fitment を優先する）
+        if ($task !== null && $fitments->has($task)) {
+            $fitment = $fitments->get($task);
+            $value = $this->fitmentValue($fitment);
+            $note = $this->fitmentNote($fitment);
+
+            if ($value !== '') {
+                return match ($queryKind) {
+                    // 型番そのもので探す。型番は必須語にもする
+                    'number' => [
+                        'source' => 'fitment', 'value' => $value, 'query' => $value,
+                        'name_query' => null, 'note' => $note, 'require' => [$value],
+                    ],
+                    // オイルは粘度・JASO で探し、推奨品の製品名での検索を先頭に出す
+                    'oil' => [
+                        'source' => 'fitment', 'value' => $value, 'query' => $this->oilQuery($fitment, $value),
+                        'name_query' => $this->productName($value), 'note' => $note, 'require' => [],
+                    ],
+                    // タイヤの適合（製品名＋サイズ）は、そのまま探すのがいちばん当たる
+                    default => [
+                        'source' => 'fitment', 'value' => $value, 'query' => $value,
+                        'name_query' => null, 'note' => $note, 'require' => [],
+                    ],
+                };
+            }
+
+            // 値が無い適合は「規格」として扱わない（バッジも付けない）
+            return $none;
+        }
+
+        // スペック列（タイヤサイズ）。検索は「サイズ＋タイヤ」だけ（車種名を入れると0件になりやすい）
+        if ($queryKind === 'size' && ! empty($definition['spec'])) {
             $raw = $model->{$definition['spec']} ?? null;
-            $normalized = TireSize::normalize(is_string($raw) ? $raw : null);
+            $size = $this->searchableTireSize(is_string($raw) ? $raw : null);
 
-            if ($normalized !== null) {
-                $query = trim($normalized.' '.($definition['spec_keyword'] ?? $keyword));
-
+            if ($size !== null) {
                 return [
-                    'label' => $label,
-                    'status' => self::STATUS_SPEC,
-                    'badge' => 'スペック表記（要確認）',
-                    'list_label' => 'スペック表記のサイズで検索',
-                    'value' => $normalized,
-                    'note' => 'メーカー公表スペックの表記です。実車のサイズをご確認ください。',
-                    'query' => $query,
-                    'links' => MallSearchLink::all($query),
-                    'fallback' => $fallback($query),
-                    'highlights' => $this->highlights($normalized),
+                    'source' => 'spec',
+                    'value' => $size,
+                    'query' => trim($size.' '.($definition['spec_keyword'] ?? 'タイヤ')),
+                    'name_query' => null,
+                    'note' => null,
+                    // 「90/100」のようにサイズの数字が入っていない商品は落とす
+                    'require' => [$this->tireSizeHead($size)],
                 ];
             }
         }
 
-        // 3) 適合データを持つはずだが未登録／4) そもそも確認済みデータを持たない部品。
-        //    どちらも「メーカー名 車種名 部品名」で探す（型式は入れない）。
-        $query = MallSearchLink::query($maker, $modelName, $keyword);
+        return $none;
+    }
 
-        return [
-            'label' => $label,
-            'status' => $task !== null ? self::STATUS_UNREGISTERED : self::STATUS_SEARCH,
-            'badge' => $task !== null ? '未登録' : '要確認',
-            'list_label' => '検索結果（適合は商品ページで確認してください）',
-            'value' => '',
-            'note' => null,
-            'query' => $query,
-            'links' => MallSearchLink::all($query),
-            'fallback' => $fallback($query),
-            'highlights' => [],
-        ];
+    /**
+     * エンジンオイルの検索語。「10W-40 MA エンジンオイル 4サイクル」。
+     * 粘度が分からなければ「JASO MA エンジンオイル 4サイクル」。
+     */
+    private function oilQuery(ModelFitment $fitment, string $value): string
+    {
+        $spec = is_array($fitment->spec) ? $fitment->spec : [];
+        $jaso = trim((string) ($spec['jaso'] ?? ''));
+
+        // 粘度は推奨品の表記から拾う（例「ECSTAR R9000 (10W-40 MA2)」→ 10W-40）
+        $viscosity = preg_match('/(\d{1,2}w-?\d{2})/i', $value, $m) === 1 ? strtoupper($m[1]) : '';
+
+        $head = $viscosity !== ''
+            ? trim($viscosity.' '.$jaso)
+            : ($jaso !== '' ? 'JASO '.$jaso : '');
+
+        return trim($head.' エンジンオイル 4サイクル');
+    }
+
+    /**
+     * 推奨品の製品名（この名前での検索を先頭に出す）。
+     * 「要確認(…)」のような注記や、括弧の中身は検索語にしない。製品名が取れなければ null。
+     */
+    private function productName(string $value): ?string
+    {
+        if (str_starts_with($value, '要確認')) {
+            return null;
+        }
+
+        // 「ECSTAR R9000 (10W-40 MA2)」→「ECSTAR R9000」
+        $name = trim((string) preg_replace('/[（(][^）)]*[）)]/u', '', $value));
+
+        return mb_strlen($name) >= 3 ? $name : null;
+    }
+
+    /**
+     * 検索に使えるタイヤサイズ。TireSize::normalize の結果から
+     * サイズ本体だけを取り出す（「2.75-21 4PR」→「2.75-21」）。
+     * 解釈できない表記は null（でたらめな語で検索しない）。
+     */
+    private function searchableTireSize(?string $raw): ?string
+    {
+        $normalized = TireSize::normalize($raw);
+        if ($normalized === null) {
+            return null;
+        }
+
+        // メトリック（90/100-18 / 120/60ZR17）
+        if (preg_match('#^(\d{2,3}/\d{2,3}(?:[A-Z]{1,2}|-)\d{1,2})#', $normalized, $m) === 1) {
+            return $m[1];
+        }
+
+        // インチ（2.75-21）
+        if (preg_match('/^(\d\.\d{2}-\d{1,2})/', $normalized, $m) === 1) {
+            return $m[1];
+        }
+
+        // アルファニューメリック（MT90B16）
+        if (preg_match('/^(M[A-Z]\d{2}-?B?\d{1,2})/', $normalized, $m) === 1) {
+            return $m[1];
+        }
+
+        return null;
+    }
+
+    /**
+     * サイズの頭（「90/100-18」→「90/100」、「120/60ZR17」→「120/60」、「2.75-21」→「2.75」）。必須語に使う。
+     * 頭だけでは短すぎる表記（MT90B16 等）はサイズ全体を必須語にする。
+     */
+    private function tireSizeHead(string $size): string
+    {
+        $head = (string) preg_split('#[A-Z-]#', $size, 2)[0];
+
+        return mb_strlen($head) >= 3 ? $head : $size;
     }
 
     /**
@@ -227,6 +368,9 @@ final class PartZoneService
     private function highlights(string $value): array
     {
         $tokens = preg_split('/[\s\x{3000}]+/u', trim($value), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        // 「(10W-40」のような括弧つきの断片は、そのままでは商品名に一致しないので括弧を落とす
+        $tokens = array_map(fn (string $t) => trim((string) preg_replace('/[（）()]/u', '', $t)), $tokens);
 
         return array_values(array_filter($tokens, fn (string $t) => mb_strlen($t) >= 3));
     }

@@ -17,8 +17,9 @@
 
 <div class="border-t border-line bg-base-100 px-5 py-4">
 
-    {{-- この一覧が何なのかを明示する（「適合」と「検索結果」を混同させない） --}}
+    {{-- この一覧が何なのかを明示する（規格があるかどうかで見出しを変える） --}}
     <p class="text-xs font-bold text-ink">{{ $item['list_label'] }}</p>
+    <p class="mt-0.5 text-[11px] leading-relaxed text-muted">購入前に商品ページで適合をご確認ください。</p>
     @if($fallback_used)
         <p class="mt-0.5 font-numeric text-[11px] leading-relaxed text-muted">
             「{{ $item['query'] }}」では0件だったので、「{{ $query }}」で探しました。
@@ -73,9 +74,6 @@
         <p class="mt-2 text-[11px] leading-relaxed text-muted">
             楽天市場・Yahoo!ショッピングの検索結果です（アフィリエイトリンクを含みます）。
             価格・在庫は商品ページでご確認ください。
-            @if($item['status'] !== \App\Services\Bike\PartZoneService::STATUS_FITMENT)
-                この一覧は適合を保証するものではありません。
-            @endif
         </p>
     @elseif($unavailable)
         <p class="mt-3 rounded-xl border border-line bg-white p-3 text-xs leading-relaxed text-muted">
