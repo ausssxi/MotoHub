@@ -1,9 +1,13 @@
 {{--
-    車種の確認済みパーツ（/bikes/{メーカー}/{車種}/parts）。
+    車種のパーツページ（/bikes/{メーカー}/{車種}/parts）。
 
-    出しているのは model_parts の verified 行だけ（0件なら Controller が404）。
-    価格・在庫はDBに持たないので、購入導線は品番での横断検索（/parts/search）へ内部リンクする。
+    上：パーツマップ（側面図の部位をタップ → その部位の部品一覧）
+    下：確認済みパーツ（model_parts の verified 行。無ければセクションごと出ない）
 
+    ★ 「適合」と出すのは model_fitments / model_parts の verified 行だけ。
+      推測で適合を作らない。無い部品は「未登録」「要確認」として検索リンクにする。
+    ★ 価格・在庫はDBに持たない。リンクは App\Support\MallSearchLink が組み立てる。
+    ★ JSなしでも全部位が読めるよう、下にアコーディオンの全件一覧を出す。
     ★ Blade のコメント内でもディレクティブは展開される。アットマーク付きの語を書かないこと
       （JSON-LD は PHPブロックで組んで json_encode する）。
 --}}
@@ -25,7 +29,12 @@
 
 <x-layout>
     <x-slot:title>{{ $modelLabel }} のパーツ・品番一覧 | MotoHub</x-slot:title>
-    <x-slot:metaDescription>{{ $modelLabel }}の部品と品番{{ number_format($partsCount) }}点。MotoHubが実物とパーツリストで確認した品番だけを載せています。</x-slot:metaDescription>
+    <x-slot:metaDescription>{{ $modelLabel }}のパーツを部位から探せます。{{ $partsCount > 0 ? 'MotoHubが実物とパーツリストで確認した品番'.number_format($partsCount).'点つき。' : '' }}タイヤ・プラグ・バッテリーなどを型式つきで検索できます。</x-slot:metaDescription>
+
+    @unless($hasVerified)
+        {{-- 確認済みの適合が1件も無いページは検索結果に出さない（薄いページを量産しない） --}}
+        <x-slot:robotsMeta>noindex, follow</x-slot:robotsMeta>
+    @endunless
 
     <x-slot:navigation>
         <x-navigation />
@@ -50,13 +59,110 @@
                     {{ $modelLabel }} のパーツ・品番
                 </h1>
                 <p class="mt-3 text-sm leading-loose text-muted">
-                    実物とパーツリストで確認した品番だけを載せています（{{ number_format($partsCount) }}点）。
-                    年式・型式で品番が変わることがあります。<strong class="font-bold text-ink">購入前に必ず現車と照合してください。</strong>
+                    バイクの絵から部位を選ぶと、その部位の部品と探し方が出ます。
+                    「適合」はMotoHubが確認した情報です。<strong class="font-bold text-ink">購入前に商品ページの適合表もご確認ください。</strong>
                 </p>
+                @if($modelCode)
+                    <p class="mt-2 font-numeric text-xs text-muted">型式：{{ $modelCode }}（検索語に使っています）</p>
+                @endif
                 @if($lastVerifiedAt)
-                    <p class="mt-2 font-numeric text-xs text-muted">最終確認日：{{ \Illuminate\Support\Carbon::parse($lastVerifiedAt)->format('Y/m/d') }}</p>
+                    <p class="mt-1 font-numeric text-xs text-muted">品番の最終確認日：{{ \Illuminate\Support\Carbon::parse($lastVerifiedAt)->format('Y/m/d') }}</p>
                 @endif
             </header>
+
+            {{-- ===== パーツマップ（側面図 → 部位） ===== --}}
+            <section aria-labelledby="parts-map-title" class="mb-10">
+                <h2 id="parts-map-title" class="sr-only">部位から探す</h2>
+
+                <div class="rounded-2xl border border-line bg-white p-4 sm:p-6">
+                    <div class="relative mx-auto aspect-[360/200] w-full max-w-[680px] text-ink" data-body-type="{{ $bodyType }}">
+                        <x-dynamic-component :component="'bike-silhouette.'.$bodyType" class="h-full w-full" />
+
+                        {{-- ホットスポット。44px以上のタップ領域。JSなしでも下の一覧へ飛ぶ --}}
+                        @foreach($zones as $zone)
+                            @php $pos = $hotspots[$zone['key']] ?? null; @endphp
+                            @if($pos)
+                                <a href="#zone-{{ $zone['key'] }}" title="{{ $zone['label'] }}"
+                                   class="absolute flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 bg-white shadow-sm transition-transform hover:scale-110
+                                          {{ $zone['verified'] ? 'border-accent' : 'border-base-400' }}"
+                                   style="left: {{ round($pos[0] / 360 * 100, 2) }}%; top: {{ round($pos[1] / 200 * 100, 2) }}%;"
+                                   aria-label="{{ $zone['label'] }}の部品へ">
+                                    <span class="h-3 w-3 rounded-full {{ $zone['verified'] ? 'bg-accent' : 'bg-base-400' }}" aria-hidden="true"></span>
+                                </a>
+                            @endif
+                        @endforeach
+                    </div>
+
+                    <p class="mt-3 text-center text-xs text-muted">
+                        丸をタップすると、その部位の部品一覧へ移動します
+                        <span class="ml-2 inline-flex items-center gap-1">
+                            <span class="inline-block h-2.5 w-2.5 rounded-full bg-accent"></span>適合データあり
+                        </span>
+                    </p>
+                </div>
+
+                {{-- 部位の一覧（JSなしで全部読める。SEOのテキストもここに残る） --}}
+                <div class="mt-6 space-y-3">
+                    @foreach($zones as $zone)
+                        <details id="zone-{{ $zone['key'] }}" class="scroll-mt-20 overflow-hidden rounded-2xl border border-line bg-white" open>
+                            <summary class="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-5 py-3">
+                                <span class="font-display text-base font-bold text-ink">{{ $zone['label'] }}</span>
+                                <span class="flex items-center gap-2">
+                                    @if($zone['verified'])
+                                        <span class="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold text-ink">適合データあり</span>
+                                    @endif
+                                    <i data-lucide="chevron-down" class="h-4 w-4 text-muted"></i>
+                                </span>
+                            </summary>
+
+                            <div class="border-t border-line">
+                                @foreach($zone['items'] as $item)
+                                    <div class="flex flex-col gap-2 border-b border-line px-5 py-4 last:border-b-0 sm:flex-row sm:items-start sm:justify-between">
+                                        <div class="min-w-0">
+                                            <div class="flex flex-wrap items-center gap-2">
+                                                <span class="text-sm font-bold text-ink">{{ $item['label'] }}</span>
+                                                <span class="rounded-full px-2.5 py-0.5 text-[11px] font-bold
+                                                    @if($item['status'] === \App\Services\Bike\PartZoneService::STATUS_FITMENT) bg-accent text-ink
+                                                    @elseif($item['status'] === \App\Services\Bike\PartZoneService::STATUS_SPEC) border border-line text-muted
+                                                    @else bg-base-200 text-muted @endif">
+                                                    {{ $item['badge'] }}
+                                                </span>
+                                            </div>
+
+                                            @if($item['value'] !== '')
+                                                <p class="mt-1 font-numeric text-sm font-bold text-ink">{{ $item['value'] }}</p>
+                                            @endif
+                                            @if($item['note'])
+                                                <p class="mt-1 text-xs leading-relaxed text-muted">{{ $item['note'] }}</p>
+                                            @endif
+                                        </div>
+
+                                        <div class="flex shrink-0 flex-wrap gap-2">
+                                            @foreach($item['links'] as $link)
+                                                <a href="{{ $link['url'] }}"
+                                                   @if($link['external']) target="_blank" rel="noopener sponsored" @endif
+                                                   class="inline-flex min-h-[36px] items-center rounded-full border border-line bg-base-100 px-3 text-xs font-bold text-ink transition-colors hover:border-accent hover:text-accent-text">
+                                                    {{ $link['label'] }}
+                                                </a>
+                                            @endforeach
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </details>
+                    @endforeach
+                </div>
+
+                <p class="mt-4 text-xs leading-loose text-muted">
+                    適合はMotoHubが確認した情報です。購入前に商品ページの適合表もご確認ください。
+                    「要確認」「未登録」「スペック表記」は検索の入口で、適合を保証するものではありません。
+                </p>
+            </section>
+
+            {{-- ===== 確認済みパーツ（model_parts）。0件ならこのセクションごと出ない ===== --}}
+            @if($partsCount > 0)
+                <h2 class="mb-4 font-display text-xl font-black text-ink">MotoHubが確認した品番（{{ number_format($partsCount) }}点）</h2>
+            @endif
 
             @foreach($groups as $group)
                 <section class="mb-8" aria-labelledby="system-{{ $group['key'] }}">

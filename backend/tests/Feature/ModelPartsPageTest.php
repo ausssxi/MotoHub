@@ -48,12 +48,15 @@ function partRow(BikeModel $model, array $attrs = []): ModelPart
     ], $attrs));
 }
 
-it('verified の部品が無ければ404', function () {
+// ★ 2026-12-03 変更：パーツマップ（側面図＋検索リンク）を載せたので、確認済みの部品が無くても
+//   ページ自体は出す。ただし「適合」が1件も無いページは noindex にして量産を防ぐ。
+it('verified の部品が無くてもページは出る。ただし noindex', function () {
     $model = partsModel();
     partRow($model, ['verified_at' => null]); // 未確認の行しか無い
 
     $this->get(route('bikes.model_parts', [$model->manufacturer->slug, $model->slug]))
-        ->assertNotFound();
+        ->assertOk()
+        ->assertSee('name="robots" content="noindex', false);
 });
 
 it('verified の部品があれば200で、品番と部品名が出る', function () {
@@ -66,7 +69,7 @@ it('verified の部品があれば200で、品番と部品名が出る', functio
         ->assertSee('フロートバルブ')
         ->assertSee('13370-31010')
         ->assertSee('キャブレター')           // config/parts_systems.php のラベル
-        ->assertSee('購入前に必ず現車と照合してください');
+        ->assertSee('購入前に商品ページの適合表もご確認ください');
 
     // 価格・在庫はDBに持たない。導線は品番での横断検索（内部リンク）
     $res->assertSee(route('parts.search', ['keyword' => '13370-31010']), false);

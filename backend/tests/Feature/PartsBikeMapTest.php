@@ -1,0 +1,205 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Models\BikeModel;
+use App\Models\Manufacturer;
+use App\Models\ModelFitment;
+use App\Support\MallSearchLink;
+
+// ------------------------------------------------------------------
+// 車種パーツマップ（/bikes/{メーカー}/{車種}/parts の上部）。
+//
+// 「適合」と出すのは model_fitments の verified_at がある行だけ。
+// 無い部品は「未登録」「要確認」として検索リンクに切り替える（推測で適合を作らない）。
+// ------------------------------------------------------------------
+
+function mapModel(array $attrs = []): BikeModel
+{
+    $mfr = Manufacturer::where('slug', 'yamaha')->first()
+        ?? Manufacturer::forceCreate(['name' => 'ヤマハ', 'slug' => 'yamaha']);
+
+    // model_code / tire_size_* は fillable ではないので forceFill で入れる（既存の仕様）
+    return BikeModel::forceCreate(array_merge([
+        'manufacturer_id' => $mfr->id,
+        'name' => 'sr400',
+        'display_name' => 'SR400',
+        'slug' => 'sr400',
+        'displacement' => 399,
+    ], $attrs));
+}
+
+/** Blade は href の & を &amp; に escape するので、比較もescapeしてから行う */
+function mapHref(string $url): string
+{
+    return e($url);
+}
+
+function mapUrl(BikeModel $model): string
+{
+    return route('bikes.model_parts', [$model->manufacturer->slug, $model->slug]);
+}
+
+/** @param array<string,mixed> $attrs */
+function mapFitment(BikeModel $model, string $task, string $partNo, array $attrs = []): ModelFitment
+{
+    return ModelFitment::create(array_merge([
+        'bike_model_id' => $model->id,
+        'task' => $task,
+        'frame_code' => '',
+        'year_range' => '',
+        'recommended_part_no' => $partNo,
+        'verified_at' => '2026-12-01',
+    ], $attrs));
+}
+
+it('確認済みの適合があると「適合」バッジと値が出る', function () {
+    $model = mapModel();
+    mapFitment($model, 'plug', 'BPR6ES');
+
+    $res = $this->get(mapUrl($model))->assertOk();
+
+    $res->assertSee('適合')
+        ->assertSee('BPR6ES')
+        ->assertSee('スパークプラグ');
+});
+
+it('verified_at が無い適合は「適合」として出さず「未登録」にする', function () {
+    $model = mapModel();
+    mapFitment($model, 'plug', 'BPR6ES', ['verified_at' => null]);
+
+    $res = $this->get(mapUrl($model))->assertOk();
+
+    $res->assertDontSee('BPR6ES')
+        ->assertSee('未登録');
+});
+
+it('適合データが無い部品は「未登録」＋検索リンクに切り替わる', function () {
+    $model = mapModel(['model_code' => '2BL-RH16J']);
+
+    $res = $this->get(mapUrl($model))->assertOk();
+    $html = $res->getContent();
+
+    // バッテリーは fitment 定義があるのでデータ無し＝未登録
+    expect($html)->toContain('未登録');
+    // 検索リンク（型式入り）が出る
+    expect($html)->toContain(mapHref(MallSearchLink::amazon('SR400 2BL-RH16J バッテリー')));
+});
+
+it('検索語は「車種名 型式 キーワード」。型式が空なら車種名のみ', function () {
+    $withCode = mapModel(['model_code' => '2BL-RH16J']);
+    $html = $this->get(mapUrl($withCode))->assertOk()->getContent();
+    expect($html)->toContain(mapHref(MallSearchLink::amazon('SR400 2BL-RH16J プラグ')));
+
+    $withCode->forceFill(['model_code' => null])->save();
+    $html2 = $this->get(mapUrl($withCode))->assertOk()->getContent();
+    expect($html2)->toContain(mapHref(MallSearchLink::amazon('SR400 プラグ')))
+        ->and($html2)->not->toContain('2BL-RH16J');
+});
+
+it('型式の「メーカー名・」接頭は検索語で落とす（元データは変えない）', function () {
+    $model = mapModel(['model_code' => 'ホンダ・JBH-AC16']);
+
+    $html = $this->get(mapUrl($model))->assertOk()->getContent();
+
+    expect($html)->toContain(mapHref(MallSearchLink::amazon('SR400 JBH-AC16 プラグ')))
+        ->and($model->fresh()->model_code)->toBe('ホンダ・JBH-AC16');
+});
+
+it('タイヤはスペック表記（要確認）として出し、「適合」にはしない', function () {
+    $model = mapModel(['tire_size_front' => '90/100-18M/C 54S（チューブタイプ）']);
+
+    $res = $this->get(mapUrl($model))->assertOk();
+
+    $res->assertSee('スペック表記（要確認）')
+        ->assertSee('90/100-18');
+});
+
+it('タイヤに確認済みの適合があれば、スペック表記より優先して「適合」で出す', function () {
+    $model = mapModel(['tire_size_front' => '90/100-18M/C 54S']);
+    mapFitment($model, 'tire_front', 'TT100GP 90/100-18');
+
+    $res = $this->get(mapUrl($model))->assertOk();
+
+    $res->assertSee('TT100GP 90/100-18')
+        ->assertSee('適合');
+});
+
+it('body_type が null なら generic の絵を使う', function () {
+    $model = mapModel(['body_type' => null]);
+
+    $this->get(mapUrl($model))->assertOk()->assertSee('data-body-type="generic"', false);
+});
+
+it('body_type に絵があればそのタイプを使い、絵が無いタイプは generic にする', function () {
+    $classic = mapModel(['body_type' => 'classic']);
+    $this->get(mapUrl($classic))->assertOk()->assertSee('data-body-type="classic"', false);
+
+    // sport はまだ絵が無い（config/bike_silhouettes.php の types に入っていない）
+    $sport = mapModel(['name' => 'yzf-r25', 'display_name' => 'YZF-R25', 'slug' => 'yzf-r25', 'body_type' => 'sport']);
+    $this->get(mapUrl($sport))->assertOk()->assertSee('data-body-type="generic"', false);
+});
+
+it('外部リンクには rel="noopener sponsored" と target="_blank" が付く', function () {
+    $model = mapModel();
+
+    $res = $this->get(mapUrl($model))->assertOk();
+
+    $res->assertSee('rel="noopener sponsored"', false)
+        ->assertSee('target="_blank"', false);
+    // MotoHub内の横断検索は内部リンクなので target は付けない
+    $res->assertSee(route('parts.search', ['keyword' => 'SR400 プラグ']), false);
+});
+
+it('適合が1件も無い車種は noindex（薄いページを量産しない）', function () {
+    $model = mapModel();
+
+    $this->get(mapUrl($model))->assertOk()->assertSee('name="robots" content="noindex', false);
+});
+
+it('適合が1件でもあれば index する', function () {
+    $model = mapModel();
+    mapFitment($model, 'battery', 'YTX4L-BS');
+
+    $this->get(mapUrl($model))->assertOk()->assertDontSee('name="robots" content="noindex', false);
+});
+
+it('確認済みパーツ（model_parts）が0件でもページは200で出る', function () {
+    $model = mapModel();
+
+    $this->get(mapUrl($model))
+        ->assertOk()
+        ->assertSee('部位から探す', false)   // sr-only の見出し
+        ->assertSee('エンジン');
+});
+
+it('全部位がJSなしで読めるよう、アコーディオンが開いた状態で出る', function () {
+    $model = mapModel();
+
+    $html = $this->get(mapUrl($model))->assertOk()->getContent();
+
+    foreach (array_keys(config('part_zones')) as $zoneKey) {
+        expect($html)->toContain('id="zone-'.$zoneKey.'"');
+    }
+    expect(substr_count($html, '<details'))->toBe(count(config('part_zones')))
+        ->and(substr_count($html, 'open>'))->toBeGreaterThanOrEqual(count(config('part_zones')));
+});
+
+it('メーカーの車種ピッカーから車種のパーツマップへ行ける', function () {
+    $model = mapModel();
+
+    $this->get(route('parts.bikes', 'yamaha'))
+        ->assertOk()
+        ->assertSee('SR400')
+        ->assertSee(mapUrl($model), false)
+        ->assertSee('name="robots" content="noindex', false); // 内部ナビの受け皿
+});
+
+it('/parts からメーカーのピッカーへ行ける', function () {
+    mapModel();
+
+    $this->get(route('parts.index'))
+        ->assertOk()
+        ->assertSee('車種から探す')
+        ->assertSee(route('parts.bikes', 'yamaha'), false);
+});

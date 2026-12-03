@@ -28,6 +28,24 @@ return [
             'article_url' => env('FITMENTS_OIL_ARTICLE_URL', '/blog/gentsuki-oil-change'), // 既存記事が受け皿
             'trouble_symptom' => null,                             // 予防メンテのため診断接続なし
         ],
+
+        // ↓ パーツマップ（/bikes/{メーカー}/{車種}/parts）で使う task。
+        //   データは内田がCSVで入れるまで空。verified 行が無い車種は従来どおり 404 のまま。
+        'tire_front' => [
+            'label' => 'フロントタイヤ',
+            'article_url' => env('FITMENTS_TIRE_FRONT_ARTICLE_URL', ''),
+            'trouble_symptom' => null,
+        ],
+        'tire_rear' => [
+            'label' => 'リアタイヤ',
+            'article_url' => env('FITMENTS_TIRE_REAR_ARTICLE_URL', ''),
+            'trouble_symptom' => null,
+        ],
+        'chain' => [
+            'label' => 'ドライブチェーン',
+            'article_url' => env('FITMENTS_CHAIN_ARTICLE_URL', ''),
+            'trouble_symptom' => null,
+        ],
     ],
 
     /*

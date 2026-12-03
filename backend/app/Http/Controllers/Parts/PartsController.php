@@ -630,11 +630,9 @@ class PartsController extends Controller
         usort($allItems, fn ($a, $b) => $a['price'] - $b['price']);
         $best = $allItems[0] ?? null;
 
-        // Amazon検索URL（JAN or 品番 or keyword）
+        // Amazon検索URL（JAN or 品番 or keyword）。組み立ては App\Support\MallSearchLink に集約。
         $amazonQuery = $jan ?: $partnum ?: $keyword;
-        $amazonTag = config('services.amazon.associate_tag');
-        $amazonUrl = 'https://www.amazon.co.jp/s?k=' . urlencode($amazonQuery);
-        if ($amazonTag) $amazonUrl .= '&tag=' . urlencode($amazonTag);
+        $amazonUrl = \App\Support\MallSearchLink::amazon($amazonQuery);
 
         // カテゴリ代表画像（キャッシュ済みデータの1件目）
         $categories = config('parts-categories', []);

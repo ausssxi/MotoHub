@@ -51,6 +51,7 @@ final class BikeModel extends Model
         'displacement',
         'manufacturer_id',
         'category_id',
+        'body_type',
         'slug',
         'enriched_content',
         'content_generated_at',
