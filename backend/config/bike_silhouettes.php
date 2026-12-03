@@ -19,14 +19,14 @@ return [
     // タイプ別のホットスポット座標 [x, y]（各SVGの描画に合わせてある）
     'zones' => [
         'classic' => [
-            'front_wheel' => [280, 140],
-            'rear_wheel' => [90, 140],
-            'engine' => [174, 136],
-            'electrical' => [206, 116],
-            'drive' => [124, 140],
-            'exhaust' => [148, 162],
-            'tank' => [202, 96],
-            'seat' => [130, 92],
+            'front_wheel' => [272, 140],
+            'rear_wheel' => [100, 140],
+            'engine' => [178, 130],
+            'electrical' => [136, 116],
+            'drive' => [140, 144],
+            'exhaust' => [118, 158],
+            'tank' => [210, 96],
+            'seat' => [162, 98],
             'light' => [254, 86],
         ],
 
@@ -55,15 +55,15 @@ return [
         ],
 
         'generic' => [
-            'front_wheel' => [280, 140],
-            'rear_wheel' => [90, 140],
-            'engine' => [172, 134],
-            'electrical' => [206, 114],
-            'drive' => [124, 140],
-            'exhaust' => [148, 160],
-            'tank' => [200, 98],
-            'seat' => [134, 94],
-            'light' => [252, 88],
+            'front_wheel' => [272, 140],
+            'rear_wheel' => [100, 140],
+            'engine' => [176, 132],
+            'electrical' => [136, 116],
+            'drive' => [140, 144],
+            'exhaust' => [132, 164],
+            'tank' => [210, 96],
+            'seat' => [162, 98],
+            'light' => [254, 86],
         ],
     ],
 

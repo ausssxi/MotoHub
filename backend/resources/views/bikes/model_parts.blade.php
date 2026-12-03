@@ -82,12 +82,15 @@
                         @foreach($zones as $zone)
                             @php $pos = $hotspots[$zone['key']] ?? null; @endphp
                             @if($pos)
+                                {{-- タップ領域は44px（透明）。見た目の丸は小さくして絵を隠さない --}}
                                 <a href="#zone-{{ $zone['key'] }}" title="{{ $zone['label'] }}"
-                                   class="absolute flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 bg-white shadow-sm transition-transform hover:scale-110
-                                          {{ $zone['verified'] ? 'border-accent' : 'border-base-400' }}"
+                                   class="group absolute flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center"
                                    style="left: {{ round($pos[0] / 360 * 100, 2) }}%; top: {{ round($pos[1] / 200 * 100, 2) }}%;"
                                    aria-label="{{ $zone['label'] }}の部品へ">
-                                    <span class="h-3 w-3 rounded-full {{ $zone['verified'] ? 'bg-accent' : 'bg-base-400' }}" aria-hidden="true"></span>
+                                    <span class="flex h-5 w-5 items-center justify-center rounded-full border-2 bg-white shadow-sm transition-transform group-hover:scale-125
+                                                 {{ $zone['verified'] ? 'border-accent' : 'border-base-400' }}" aria-hidden="true">
+                                        <span class="h-2 w-2 rounded-full {{ $zone['verified'] ? 'bg-accent' : 'bg-base-400' }}"></span>
+                                    </span>
                                 </a>
                             @endif
                         @endforeach

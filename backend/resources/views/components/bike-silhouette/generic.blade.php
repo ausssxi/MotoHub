@@ -1,53 +1,71 @@
 {{--
     汎用（body_type 未設定／絵が無いタイプ）の側面図。MotoHubの自作線画。
-    ★ 分解図・写真のトレース、ロゴは使っていない。色は currentColor のみ。
+    ★ 分解図・写真のトレース、ロゴは使っていない。色は currentColor と白（背景色）のみ。
+    ★ classic と同じ太さ・質感（太いタイヤ＋細いスポーク、タンク/シート/ライトは塗り）。
+      違いは、横置きエンジン・丸みのあるタンク・アップめのマフラーで「現代的な一般形」にしている点。
     ★ viewBox 360x200。座標は config/bike_silhouettes.php の 'generic' と対応。
 --}}
 <svg viewBox="0 0 360 200" fill="none" xmlns="http://www.w3.org/2000/svg"
      class="{{ $attributes->get('class', 'h-full w-full') }}" aria-hidden="true" focusable="false"
      stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
 
-    {{-- ホイール --}}
-    <g stroke-width="4">
-        <circle cx="90" cy="140" r="32"></circle>
-        <circle cx="280" cy="140" r="32"></circle>
+    {{-- ───── ホイール（太いタイヤ＋細いスポーク） ───── --}}
+    @foreach([[100, 140], [272, 140]] as [$cx, $cy])
+        <circle cx="{{ $cx }}" cy="{{ $cy }}" r="34" stroke-width="6"></circle>
+        <circle cx="{{ $cx }}" cy="{{ $cy }}" r="23" stroke-width="2"></circle>
+        <g stroke-width="1.1" opacity="0.8">
+            @foreach([0, 30, 60, 90, 120, 150] as $deg)
+                <line x1="{{ $cx }}" y1="{{ $cy - 23 }}" x2="{{ $cx }}" y2="{{ $cy + 23 }}"
+                      transform="rotate({{ $deg }} {{ $cx }} {{ $cy }})"></line>
+            @endforeach
+        </g>
+        <circle cx="{{ $cx }}" cy="{{ $cy }}" r="5" fill="currentColor" stroke="none"></circle>
+    @endforeach
+
+    {{-- ───── フェンダー ───── --}}
+    <path d="M70 128a34 34 0 0 1 54-20" stroke-width="5"></path>
+    <path d="M242 128a34 34 0 0 1 54-20" stroke-width="5"></path>
+
+    {{-- ───── フレーム ───── --}}
+    <g stroke-width="5">
+        <path d="M100 140l38-34"></path>
+        <path d="M138 106h88"></path>
+        <path d="M224 110l-32 16"></path>
+        <path d="M100 140h56"></path>
     </g>
-    <g stroke-width="1.5" opacity="0.45">
-        <path d="M90 108v64M58 140h64M67 117l46 46M113 117l-46 46"></path>
-        <path d="M280 108v64M248 140h64M257 117l46 46M303 117l-46 46"></path>
-    </g>
-    <g stroke-width="3">
-        <circle cx="90" cy="140" r="9"></circle>
-        <circle cx="280" cy="140" r="9"></circle>
-    </g>
 
-    {{-- フレーム --}}
-    <g stroke-width="4">
-        <path d="M90 140l34-34"></path>          {{-- リアサス〜シートレール --}}
-        <path d="M124 106h108"></path>           {{-- トップチューブ --}}
-        <path d="M228 108l-44 14"></path>        {{-- ダウンチューブ --}}
-        <path d="M90 140h62"></path>             {{-- スイングアーム／チェーンライン --}}
+    {{-- ───── エンジン（横置き・シリンダーは前傾） ───── --}}
+    <path d="M156 116h44v32h-44z" stroke-width="4"></path>
+    <path d="M186 116l14-18 10 6-12 18" stroke-width="4"></path>
+    <g stroke-width="2.2" opacity="0.9">
+        <path d="M190 112l10-13M195 116l10-13"></path>
     </g>
 
-    {{-- タンク（トップチューブの上） --}}
-    <path d="M178 104c8-12 28-15 44-9 7 3 8 9 2 12-12 7-36 7-45 2-2-1-2-3-1-5z" stroke-width="4"></path>
+    {{-- ───── 排気管＋マフラー（やや上がり） ───── --}}
+    <path d="M196 124c10 8 12 18 2 24l-34 12" stroke-width="4"></path>
+    <path d="M164 160l-44 6 1 8 44-6z" fill="currentColor" stroke="currentColor" stroke-width="2" opacity="0.9"></path>
+    <path d="M160 164l-38 5" stroke="#fff" stroke-width="1.6" opacity="0.85"></path>
 
-    {{-- シート（タンクの後ろ） --}}
-    <path d="M122 98h54v8h-52c-4 0-6-2-6-4s2-4 4-4z" stroke-width="4"></path>
+    {{-- ───── サイドカバー ───── --}}
+    <path d="M128 110h28l6 12h-34z" fill="currentColor" stroke="currentColor" stroke-width="2" opacity="0.85"></path>
 
-    {{-- エンジン --}}
-    <path d="M152 118h44v34h-44z" stroke-width="4"></path>
-    <path d="M162 118v-10h24v10" stroke-width="3"></path>
+    {{-- ───── タンク（丸みのある形・塗り） ───── --}}
+    <path d="M190 104c8-14 28-18 42-10 7 4 7 11 0 14-13 6-32 6-40 2-2-1-3-4-2-6z"
+          fill="currentColor" stroke="currentColor" stroke-width="3"></path>
 
-    {{-- マフラー --}}
-    <path d="M196 148l-44 12" stroke-width="4"></path>
-    <path d="M152 160h-26" stroke-width="8" opacity="0.85"></path>
+    {{-- ───── シート（塗り） ───── --}}
+    <path d="M138 96h38v8h-36c-4 0-7-2-7-4s3-4 5-4z" fill="currentColor" stroke="currentColor" stroke-width="3"></path>
+    <path d="M134 104h42" stroke="#fff" stroke-width="1.4" opacity="0.7"></path>
 
-    {{-- フォーク・ハンドル・ライト --}}
-    <g stroke-width="4">
-        <path d="M232 100l48 40"></path>
-        <path d="M238 96l-6-18"></path>
-        <path d="M218 78h32"></path>
+    {{-- ───── フォーク・ハンドル ───── --}}
+    <g stroke-width="5">
+        <path d="M228 104l44 36"></path>
+        <path d="M234 100l42 34" opacity="0.55"></path>
+        <path d="M240 90l-8-16"></path>
+        <path d="M216 72h32"></path>
     </g>
-    <circle cx="252" cy="88" r="10" stroke-width="4"></circle>
+
+    {{-- ───── ヘッドライト ───── --}}
+    <circle cx="254" cy="86" r="11" fill="currentColor" stroke="currentColor" stroke-width="3"></circle>
+    <circle cx="251" cy="83" r="3.2" fill="#fff" stroke="none" opacity="0.9"></circle>
 </svg>
