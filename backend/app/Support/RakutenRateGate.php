@@ -127,10 +127,15 @@ final class RakutenRateGate
      *   Repository::add() は全ストアで使え、file ストアでは LockableFile の flock で排他されるため
      *   （FileStore::add）、php-fpm ワーカー間で原子的に効く。本番は CACHE_STORE=file。
      *   ミューテックスは TTL 1秒。プロセスが握ったまま死んでも1秒で自動的に解放される。
+     *
+     * ■ $maxWaitSeconds を渡したときだけ、Web/CLI の既定（0.5秒／60秒）ではなくその値で待つ。
+     *   画面の裏で動く取得（クリックで開いた行の商品リスト）用。既定の0.5秒では1.1秒間隔の枠を
+     *   一度も取れないが、ページ描画を待たせるわけではないので数秒なら待ってよい。
+     *   渡さない呼び出しの挙動は変わらない。
      */
-    public function acquireSlot(): bool
+    public function acquireSlot(?float $maxWaitSeconds = null): bool
     {
-        $deadline = microtime(true) + $this->maxWaitSeconds();
+        $deadline = microtime(true) + ($maxWaitSeconds ?? $this->maxWaitSeconds());
 
         while (true) {
             $waitUntil = null;

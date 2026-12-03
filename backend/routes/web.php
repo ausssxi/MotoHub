@@ -321,6 +321,14 @@ Route::get('/bikes/{mfrSlug}/{modelSlug}/parts', [\App\Http\Controllers\Bike\Mod
     ->where('mfrSlug', '[a-z][a-z0-9\-]*')
     ->name('bikes.model_parts');
 
+// パーツマップの部品1件ぶんの商品リスト（HTMLの断片）。行を開いたときだけ呼ぶ。
+// ★ 検索語はサーバ側で組むのでURLには載せない（任意の語でモールAPIを叩かせない）。
+// ★ 外部APIを使うので軽くthrottleをかける。
+Route::get('/bikes/{mfrSlug}/{modelSlug}/parts/items/{zone}/{index}', [\App\Http\Controllers\Bike\ModelPartProductsController::class, 'show'])
+    ->where(['mfrSlug' => '[a-z][a-z0-9\-]*', 'zone' => '[a-z_]+', 'index' => '[0-9]{1,2}'])
+    ->middleware('throttle:60,1')
+    ->name('bikes.model_part_items');
+
 Route::get('/bikes/{mfrSlug}/{modelSlug}', [BikeController::class, 'modelDetailBySlug'])
     ->where('mfrSlug', '[a-z][a-z0-9\-]*')
     ->name('bikes.model_detail');

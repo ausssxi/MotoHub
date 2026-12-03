@@ -55,11 +55,15 @@ final class PartZoneService
         foreach (config('part_zones', []) as $key => $zone) {
             $items = [];
 
-            foreach ($zone['items'] ?? [] as $definition) {
+            foreach (array_values($zone['items'] ?? []) as $index => $definition) {
                 $item = $this->buildItem($definition, $model, $modelName, $maker, $fitments);
                 if ($item['status'] === self::STATUS_FITMENT) {
                     $verifiedCount++;
                 }
+                // 商品リストを取りにいくエンドポイントの引数（部位キー＋並び順）。
+                // 検索語をURLに載せないのは、外からの任意語でモールAPIを叩かせないため。
+                $item['zone'] = (string) $key;
+                $item['index'] = $index;
                 $items[] = $item;
             }
 
@@ -77,6 +81,24 @@ final class PartZoneService
             'verified_count' => $verifiedCount,
             'model_code' => $modelCode,
         ];
+    }
+
+    /**
+     * 部品1件ぶんのデータ（部位キー＋並び順で指す）。無ければ null。
+     * 商品リストのエンドポイントから使う。検索語を作るロジックを1か所に保つため、
+     * 表示と同じ経路（forModel）を通している。
+     *
+     * @return array<string, mixed>|null
+     */
+    public function item(BikeModel $model, string $zoneKey, int $index): ?array
+    {
+        foreach ($this->forModel($model)['zones'] as $zone) {
+            if ($zone['key'] === $zoneKey) {
+                return $zone['items'][$index] ?? null;
+            }
+        }
+
+        return null;
     }
 
     /** 側面図のタイプ。未設定・絵が無いタイプは generic。 */
@@ -143,11 +165,13 @@ final class PartZoneService
                 'label' => $label,
                 'status' => self::STATUS_FITMENT,
                 'badge' => '適合',
+                'list_label' => '適合（MotoHub確認済み）',
                 'value' => $value,
                 'note' => $this->fitmentNote($fitment),
                 'query' => $query,
                 'links' => MallSearchLink::all($query),
                 'fallback' => $fallback($query),
+                'highlights' => $this->highlights($value),
             ];
         }
 
@@ -164,11 +188,13 @@ final class PartZoneService
                     'label' => $label,
                     'status' => self::STATUS_SPEC,
                     'badge' => 'スペック表記（要確認）',
+                    'list_label' => 'スペック表記のサイズで検索',
                     'value' => $normalized,
                     'note' => 'メーカー公表スペックの表記です。実車のサイズをご確認ください。',
                     'query' => $query,
                     'links' => MallSearchLink::all($query),
                     'fallback' => $fallback($query),
+                    'highlights' => $this->highlights($normalized),
                 ];
             }
         }
@@ -181,12 +207,28 @@ final class PartZoneService
             'label' => $label,
             'status' => $task !== null ? self::STATUS_UNREGISTERED : self::STATUS_SEARCH,
             'badge' => $task !== null ? '未登録' : '要確認',
+            'list_label' => '検索結果（適合は商品ページで確認してください）',
             'value' => '',
             'note' => null,
             'query' => $query,
             'links' => MallSearchLink::all($query),
             'fallback' => $fallback($query),
+            'highlights' => [],
         ];
+    }
+
+    /**
+     * 商品名の中で目立たせる語（品番・タイヤサイズ）。
+     * 「TT100GP 90/100-18」のように複数の語を持つ値は語ごとに分ける。
+     * 2文字以下は誤爆するので対象にしない。
+     *
+     * @return array<int, string>
+     */
+    private function highlights(string $value): array
+    {
+        $tokens = preg_split('/[\s\x{3000}]+/u', trim($value), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        return array_values(array_filter($tokens, fn (string $t) => mb_strlen($t) >= 3));
     }
 
     /** 表示する値。task ごとに意味が違う（型番・規格型番・製品名）。 */

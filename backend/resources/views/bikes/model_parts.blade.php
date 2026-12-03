@@ -59,11 +59,12 @@
                     {{ $modelLabel }} のパーツ・品番
                 </h1>
                 <p class="mt-3 text-sm leading-loose text-muted">
-                    バイクの絵から部位を選ぶと、その部位の部品と探し方が出ます。
+                    バイクの絵から部位を選び、部品の行を開くと、楽天市場・Yahoo!ショッピングの商品が出ます。
                     「適合」はMotoHubが確認した情報です。<strong class="font-bold text-ink">購入前に商品ページの適合表もご確認ください。</strong>
                 </p>
                 @if($modelCode)
-                    <p class="mt-2 font-numeric text-xs text-muted">型式：{{ $modelCode }}（検索語に使っています）</p>
+                    {{-- 型式は表示だけ。検索語には入れない（入れると0件になりやすい） --}}
+                    <p class="mt-2 font-numeric text-xs text-muted">型式：{{ $modelCode }}</p>
                 @endif
                 @if($lastVerifiedAt)
                     <p class="mt-1 font-numeric text-xs text-muted">品番の最終確認日：{{ \Illuminate\Support\Carbon::parse($lastVerifiedAt)->format('Y/m/d') }}</p>
@@ -119,40 +120,60 @@
                             </summary>
 
                             <div class="border-t border-line">
+                                {{-- 部品の行。開くとその場に商品リストが入る（開いたときだけAPIを呼ぶ） --}}
                                 @foreach($zone['items'] as $item)
-                                    <div class="flex flex-col gap-2 border-b border-line px-5 py-4 last:border-b-0 sm:flex-row sm:items-start sm:justify-between">
-                                        <div class="min-w-0">
-                                            <div class="flex flex-wrap items-center gap-2">
-                                                <span class="text-sm font-bold text-ink">{{ $item['label'] }}</span>
-                                                <span class="rounded-full px-2.5 py-0.5 text-[11px] font-bold
-                                                    @if($item['status'] === \App\Services\Bike\PartZoneService::STATUS_FITMENT) bg-accent text-ink
-                                                    @elseif($item['status'] === \App\Services\Bike\PartZoneService::STATUS_SPEC) border border-line text-muted
-                                                    @else bg-base-200 text-muted @endif">
-                                                    {{ $item['badge'] }}
-                                                </span>
+                                    <details class="border-b border-line last:border-b-0"
+                                             x-data="partProducts('{{ route('bikes.model_part_items', [$model->manufacturer->slug, $model->slug, $item['zone'], $item['index']]) }}')"
+                                             x-on:toggle="if ($el.open) load()">
+                                        <summary class="flex min-h-[56px] cursor-pointer list-none flex-col gap-2 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
+                                            <div class="min-w-0">
+                                                <div class="flex flex-wrap items-center gap-2">
+                                                    <span class="text-sm font-bold text-ink">{{ $item['label'] }}</span>
+                                                    <span class="rounded-full px-2.5 py-0.5 text-[11px] font-bold
+                                                        @if($item['status'] === \App\Services\Bike\PartZoneService::STATUS_FITMENT) bg-accent text-ink
+                                                        @elseif($item['status'] === \App\Services\Bike\PartZoneService::STATUS_SPEC) border border-line text-muted
+                                                        @else bg-base-200 text-muted @endif">
+                                                        {{ $item['badge'] }}
+                                                    </span>
+                                                </div>
+
+                                                @if($item['value'] !== '')
+                                                    <p class="mt-1 font-numeric text-sm font-bold text-ink">{{ $item['value'] }}</p>
+                                                @endif
+                                                @if($item['note'])
+                                                    <p class="mt-1 text-xs leading-relaxed text-muted">{{ $item['note'] }}</p>
+                                                @endif
                                             </div>
 
-                                            @if($item['value'] !== '')
-                                                <p class="mt-1 font-numeric text-sm font-bold text-ink">{{ $item['value'] }}</p>
-                                            @endif
-                                            @if($item['note'])
-                                                <p class="mt-1 text-xs leading-relaxed text-muted">{{ $item['note'] }}</p>
-                                            @endif
+                                            <span class="inline-flex shrink-0 items-center gap-1 self-start rounded-full border border-line bg-base-100 px-3 py-1.5 text-xs font-bold text-ink">
+                                                商品を見る
+                                                <i data-lucide="chevron-down" class="h-3.5 w-3.5 text-muted"></i>
+                                            </span>
+                                        </summary>
+
+                                        {{-- 読み込み中・失敗（JSがあるときだけ出る） --}}
+                                        <div x-show="loading" x-cloak class="border-t border-line bg-base-100 px-5 py-4 text-xs text-muted">
+                                            商品を読み込んでいます…
+                                        </div>
+                                        <div x-show="failed" x-cloak class="border-t border-line bg-base-100 px-5 py-4 text-xs leading-relaxed text-muted">
+                                            商品情報を取得できませんでした。少し待ってから、もう一度開いてみてください。
                                         </div>
 
-                                        <div class="shrink-0">
-                                            <div class="flex flex-wrap gap-2">
+                                        {{-- サーバが返したHTMLの断片（商品リスト）がここに入る --}}
+                                        <div x-html="html"></div>
+
+                                        {{-- 検索リンクはリストの下に小さく残す。JSなしでもここから探せる --}}
+                                        <div class="border-t border-line px-5 py-3">
+                                            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
                                                 @foreach($item['links'] as $link)
                                                     <a href="{{ $link['url'] }}"
                                                        @if($link['external']) target="_blank" rel="noopener sponsored" @endif
-                                                       class="inline-flex min-h-[36px] items-center rounded-full border border-line bg-base-100 px-3 text-xs font-bold text-ink transition-colors hover:border-accent hover:text-accent-text">
+                                                       class="{{ $loop->first ? 'font-bold text-accent-text' : 'text-muted' }} hover:text-accent-text hover:underline">
                                                         {{ $link['label'] }}
                                                     </a>
                                                 @endforeach
                                             </div>
-
-                                            {{-- 検索語と、0件だったときの逃げ道 --}}
-                                            <p class="mt-1.5 text-right text-[11px] leading-relaxed text-muted">
+                                            <p class="mt-1 font-numeric text-[11px] leading-relaxed text-muted">
                                                 検索語：{{ $item['query'] }}
                                                 @if(!empty($item['fallback']))
                                                     <br>0件のときは
@@ -161,7 +182,7 @@
                                                 @endif
                                             </p>
                                         </div>
-                                    </div>
+                                    </details>
                                 @endforeach
                             </div>
                         </details>
@@ -286,6 +307,47 @@
             </div>
         </div>
     </div>
+
+    {{--
+        部品の行を開いたときだけ、その部品の商品リスト（HTMLの断片）を取りにいく。
+        ・ページ表示では1件も呼ばない（1ページに33部品あるのでまとめて叩けない）
+        ・一度読んだ行は再取得しない。失敗した行は閉じて開き直せば再試行する
+        ・組み立て済みのHTMLを差し込むだけ（JS側でマークアップを作らない）
+    --}}
+    <script>
+        document.addEventListener('alpine:init', function () {
+            Alpine.data('partProducts', function (url) {
+                return {
+                    html: '',
+                    loaded: false,
+                    loading: false,
+                    failed: false,
+                    load: function () {
+                        if (this.loaded || this.loading) return;
+                        this.loading = true;
+                        this.failed = false;
+
+                        var self = this;
+                        fetch(url, { headers: { 'X-Requested-With': 'fetch' } })
+                            .then(function (res) {
+                                if (!res.ok) throw new Error('HTTP ' + res.status);
+                                return res.text();
+                            })
+                            .then(function (text) {
+                                self.html = text;
+                                self.loaded = true;
+                            })
+                            .catch(function () {
+                                self.failed = true;
+                            })
+                            .then(function () {
+                                self.loading = false;
+                            });
+                    },
+                };
+            });
+        });
+    </script>
 
     <script type="application/ld+json">{!! json_encode($breadcrumbLd, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
 </x-layout>
