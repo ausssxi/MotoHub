@@ -42,9 +42,9 @@ final class VerifyQueueService
      *
      * @return array{rows: array<int, array<string, mixed>>, matched: int, remaining: int, done: int, total: int, today: int}
      */
-    public function build(string $partType, int $limit = 30, string $search = ''): array
+    public function build(string $partType, int $limit = 30, string $search = '', bool $onlyMakerSpec = false): array
     {
-        $rows = $this->sortedRows($partType, $search);
+        $rows = $this->sortedRows($partType, $search, $onlyMakerSpec);
         $total = $this->targetCount($partType);
         // ★ 残り件数は「画面に出す数」ではなく、確認待ちの全件。
         //   取ってきた行を数えるだけだと、表示件数や検索語で頭打ちになって
@@ -66,9 +66,9 @@ final class VerifyQueueService
      *
      * @return array<int, array<string, mixed>>
      */
-    public function candidates(string $partType, int $limit = 30, string $search = ''): array
+    public function candidates(string $partType, int $limit = 30, string $search = '', bool $onlyMakerSpec = false): array
     {
-        return array_slice($this->sortedRows($partType, $search), 0, $limit);
+        return array_slice($this->sortedRows($partType, $search, $onlyMakerSpec), 0, $limit);
     }
 
     /** 確認待ちの車種数（検索語では動かない）。 */
@@ -82,7 +82,7 @@ final class VerifyQueueService
      *
      * @return array<int, array<string, mixed>>
      */
-    private function sortedRows(string $partType, string $search = ''): array
+    private function sortedRows(string $partType, string $search = '', bool $onlyMakerSpec = false): array
     {
         $config = $this->config($partType);
         $targets = $config['targets'];
@@ -94,6 +94,7 @@ final class VerifyQueueService
             // 適合はまとめて読む（車種ごとに引くとN+1になる）
             ->with(['manufacturer', 'fitments' => fn ($q) => $q->whereNotNull('verified_at')->whereIn('task', $tasks)])
             ->when(trim($search) !== '', fn ($q) => $this->applySearch($q, trim($search)))
+            ->when($onlyMakerSpec, fn ($q) => $this->applyMakerSpecOnly($q))
             ->withCount([
                 'listings as active_listings_count' => fn ($q) => $q->where('is_sold_out', false),
             ])
@@ -318,6 +319,33 @@ final class VerifyQueueService
         }
 
         return $query;
+    }
+
+    /**
+     * メーカー公式の諸元PDFへのリンクを出せる車種だけ
+     * （config/maker_spec_links.php の対応表に載っている車種。今はホンダだけ）。
+     */
+    private function applyMakerSpecOnly(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    {
+        $pairs = [];
+        foreach (config('maker_spec_links', []) as $makerSlug => $maker) {
+            $slugs = array_keys($maker['codes'] ?? []);
+            if ($slugs !== []) {
+                $pairs[(string) $makerSlug] = $slugs;
+            }
+        }
+
+        // 対応表が空なら0件にする（条件なしで全件が通ってしまわないように）
+        if ($pairs === []) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where(function ($q) use ($pairs) {
+            foreach ($pairs as $makerSlug => $slugs) {
+                $q->orWhere(fn ($sub) => $sub->whereIn('slug', $slugs)
+                    ->whereHas('manufacturer', fn ($m) => $m->where('slug', $makerSlug)));
+            }
+        });
     }
 
     /**

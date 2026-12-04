@@ -33,14 +33,23 @@
                 </span>
             </div>
 
-            {{-- 車種名・型式でしぼり込む（進み具合の数は動かない） --}}
-            <div class="mt-3 flex flex-wrap items-center gap-2">
+            {{--
+                車種名・型式でしぼり込む（進み具合の数は動かない）。
+                「ホンダ公式PDFあり」＝ config/maker_spec_links.php の対応表にある車種だけ。
+            --}}
+            <div class="mt-3 flex flex-wrap items-center gap-3">
                 <input type="search" wire:model.live.debounce.400ms="search" autocomplete="off"
                        placeholder="車種名・型式でしぼり込む（例：ハンターカブ / 8BJ-JA55）"
                        class="w-full max-w-md rounded-lg border-gray-300 text-sm dark:bg-gray-900 dark:border-gray-700">
-                @if(trim($this->search) !== '')
+
+                <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+                    <input type="checkbox" wire:model.live="onlyMakerSpec" class="rounded border-gray-300">
+                    ホンダ公式PDFあり
+                </label>
+
+                @if(trim($this->search) !== '' || $this->onlyMakerSpec)
                     <x-filament::button size="sm" color="gray" wire:click="clearSearch">
-                        クリア
+                        検索をクリア
                     </x-filament::button>
                     <span class="text-xs text-gray-500">
                         該当 {{ number_format($this->queue['matched'] ?? 0) }} 車種

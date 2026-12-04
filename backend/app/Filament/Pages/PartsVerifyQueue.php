@@ -42,6 +42,9 @@ final class PartsVerifyQueue extends Page
     /** 車種名・型式での絞り込み */
     public string $search = '';
 
+    /** メーカー公式の諸元PDFを出せる車種だけに絞る */
+    public bool $onlyMakerSpec = false;
+
     /** いま確認している車種（null なら確認画面は閉じている） */
     public ?int $confirmingId = null;
 
@@ -77,7 +80,8 @@ final class PartsVerifyQueue extends Page
 
     public function loadQueue(): void
     {
-        $this->queue = app(VerifyQueueService::class)->build($this->partType, self::PER_PAGE, $this->search);
+        $this->queue = app(VerifyQueueService::class)
+            ->build($this->partType, self::PER_PAGE, $this->search, $this->onlyMakerSpec);
     }
 
     /** 検索語が変わったら引き直す（開いていた確認画面は閉じる）。 */
@@ -88,9 +92,17 @@ final class PartsVerifyQueue extends Page
         $this->loadQueue();
     }
 
+    /** 「公式PDFあり」の切り替え。 */
+    public function updatedOnlyMakerSpec(): void
+    {
+        $this->updatedSearch();
+    }
+
+    /** しぼり込みを全部外す（検索語とチェックの両方）。 */
     public function clearSearch(): void
     {
         $this->search = '';
+        $this->onlyMakerSpec = false;
         $this->updatedSearch();
     }
 
