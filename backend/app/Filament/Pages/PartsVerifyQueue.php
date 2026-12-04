@@ -39,6 +39,9 @@ final class PartsVerifyQueue extends Page
 
     public string $partType = 'tire';
 
+    /** 車種名・型式での絞り込み */
+    public string $search = '';
+
     /** いま確認している車種（null なら確認画面は閉じている） */
     public ?int $confirmingId = null;
 
@@ -74,16 +77,37 @@ final class PartsVerifyQueue extends Page
 
     public function loadQueue(): void
     {
-        $this->queue = app(VerifyQueueService::class)->build($this->partType, self::PER_PAGE);
+        $this->queue = app(VerifyQueueService::class)->build($this->partType, self::PER_PAGE, $this->search);
     }
 
-    /** 確認画面を開く（スペック表記のサイズを初期値に入れる）。 */
+    /** 検索語が変わったら引き直す（開いていた確認画面は閉じる）。 */
+    public function updatedSearch(): void
+    {
+        $this->confirmingId = null;
+        $this->excludingId = null;
+        $this->loadQueue();
+    }
+
+    public function clearSearch(): void
+    {
+        $this->search = '';
+        $this->updatedSearch();
+    }
+
+    /**
+     * 確認画面を開く（スペック表記のサイズを初期値に入れる）。
+     *
+     * ★ 出典は必ず空にする。前の車種の出典が残ったまま次の車種を保存すると、
+     *   その車種を見ていない出典が「確認済み」として残ってしまう。
+     */
     public function startConfirm(int $modelId): void
     {
         $row = $this->row($modelId);
         if ($row === null) {
             return;
         }
+
+        $this->resetForm();
 
         $this->confirmingId = $modelId;
         $this->excludingId = null;
@@ -97,10 +121,24 @@ final class PartsVerifyQueue extends Page
         $this->sizeRear = (string) ($rear['normalized'] ?? '');
     }
 
+    /** 確認フォームを初期値に戻す（車種をまたいで値を持ち越さない）。 */
+    private function resetForm(): void
+    {
+        $this->useFront = true;
+        $this->useRear = true;
+        $this->sizeFront = '';
+        $this->sizeRear = '';
+        $this->source1Name = '';
+        $this->source1Url = '';
+        $this->source2Name = '';
+        $this->source2Url = '';
+    }
+
     public function cancelConfirm(): void
     {
         $this->confirmingId = null;
         $this->excludingId = null;
+        $this->resetForm();
     }
 
     /** 確認OK。出典2つと確認日を残して適合行を作る。 */
@@ -132,8 +170,9 @@ final class PartsVerifyQueue extends Page
 
         Notification::make()->title($created.'件を「適合」にしました')->success()->send();
 
-        // 出典は続けて使うことが多いので残す。次の車種へ進む
+        // ★ 出典は持ち越さない（次の車種は空の欄から入れ直す）
         $this->confirmingId = null;
+        $this->resetForm();
         $this->loadQueue();
         $this->openNext();
     }

@@ -32,10 +32,26 @@
                     Enter で確認画面 ／ → で次の車種
                 </span>
             </div>
+
+            {{-- 車種名・型式でしぼり込む（進み具合の数は動かない） --}}
+            <div class="mt-3 flex flex-wrap items-center gap-2">
+                <input type="search" wire:model.live.debounce.400ms="search" autocomplete="off"
+                       placeholder="車種名・型式でしぼり込む（例：ハンターカブ / 8BJ-JA55）"
+                       class="w-full max-w-md rounded-lg border-gray-300 text-sm dark:bg-gray-900 dark:border-gray-700">
+                @if(trim($this->search) !== '')
+                    <x-filament::button size="sm" color="gray" wire:click="clearSearch">
+                        クリア
+                    </x-filament::button>
+                    <span class="text-xs text-gray-500">
+                        該当 {{ number_format($this->queue['matched'] ?? 0) }} 車種
+                    </span>
+                @endif
+            </div>
         </div>
 
         @forelse($this->queue['rows'] ?? [] as $row)
-            <div @class([
+            {{-- ★ wire:key で車種ごとに別のDOMにする（入力欄が前の車種のまま使い回されないように） --}}
+            <div wire:key="queue-row-{{ $row['id'] }}" @class([
                 'rounded-xl border bg-white p-4 dark:bg-gray-900',
                 'border-primary-500 ring-1 ring-primary-500' => $this->confirmingId === $row['id'],
                 'border-gray-200 dark:border-gray-700' => $this->confirmingId !== $row['id'],
@@ -103,9 +119,14 @@
                     </div>
                 </div>
 
-                {{-- 確認フォーム（出典を2つ入れないと保存できない） --}}
+                {{--
+                    確認フォーム（出典を2つ入れないと保存できない）。
+                    ★ 出典欄は車種ごとに空で開く。前の車種の出典を持ち越さない
+                      （見ていない出典が「確認済み」として残るのを防ぐ）。
+                --}}
                 @if($this->confirmingId === $row['id'])
-                    <div class="mt-4 space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800">
+                    <div wire:key="confirm-form-{{ $row['id'] }}"
+                         class="mt-4 space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800">
                         <p class="text-xs text-gray-500">
                             スペック表を見て、合っていればそのまま、違っていればサイズを直して保存してください。
                             元データ（スクレイプ元）は書き換えません。
@@ -115,30 +136,35 @@
                             <label class="flex items-center gap-2 text-sm">
                                 <input type="checkbox" wire:model="useFront" class="rounded border-gray-300">
                                 <span class="w-12 shrink-0">フロント</span>
-                                <input type="text" wire:model="sizeFront" placeholder="90/100-18"
+                                <input type="text" wire:model="sizeFront" placeholder="90/100-18" autocomplete="off"
                                        class="w-full rounded-lg border-gray-300 font-mono text-sm dark:bg-gray-900">
                             </label>
                             <label class="flex items-center gap-2 text-sm">
                                 <input type="checkbox" wire:model="useRear" class="rounded border-gray-300">
                                 <span class="w-12 shrink-0">リア</span>
-                                <input type="text" wire:model="sizeRear" placeholder="110/90-18"
+                                <input type="text" wire:model="sizeRear" placeholder="110/90-18" autocomplete="off"
                                        class="w-full rounded-lg border-gray-300 font-mono text-sm dark:bg-gray-900">
                             </label>
                         </div>
 
+                        {{-- ★ autocomplete="off"：ブラウザが前の車種の出典を補完してこないように --}}
                         <div class="grid gap-3 sm:grid-cols-2">
                             <div class="space-y-1">
                                 <p class="text-xs font-bold text-gray-700 dark:text-gray-300">出典1（必須）</p>
                                 <input type="text" wire:model="source1Name" placeholder="ヤマハ公式サイト 主要諸元 / 取扱説明書 p.12"
+                                       autocomplete="off" data-1p-ignore data-lpignore="true"
                                        class="w-full rounded-lg border-gray-300 text-sm dark:bg-gray-900">
                                 <input type="url" wire:model="source1Url" placeholder="https://…（あれば）"
+                                       autocomplete="off" data-1p-ignore data-lpignore="true"
                                        class="w-full rounded-lg border-gray-300 text-sm dark:bg-gray-900">
                             </div>
                             <div class="space-y-1">
                                 <p class="text-xs font-bold text-gray-700 dark:text-gray-300">出典2（必須）</p>
                                 <input type="text" wire:model="source2Name" placeholder="サービスマニュアル p.3-5 など"
+                                       autocomplete="off" data-1p-ignore data-lpignore="true"
                                        class="w-full rounded-lg border-gray-300 text-sm dark:bg-gray-900">
                                 <input type="url" wire:model="source2Url" placeholder="https://…（あれば）"
+                                       autocomplete="off" data-1p-ignore data-lpignore="true"
                                        class="w-full rounded-lg border-gray-300 text-sm dark:bg-gray-900">
                             </div>
                         </div>
