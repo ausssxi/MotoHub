@@ -35,6 +35,7 @@ return [
             // 「フロントタイヤ」だと商品名に一致せず0件になりやすいので短くする。
             [
                 'label' => 'フロントタイヤ',
+                'key' => 'tire_front',
                 'kind' => 'spec',
                 'spec' => 'tire_size_front',
                 'fitment_task' => 'tire_front',
@@ -48,6 +49,7 @@ return [
             ],
             [
                 'label' => 'ブレーキパッド（前）',
+                'key' => 'brake_pad_front',
                 'kind' => 'search',
                 'keyword' => 'ブレーキパッド',
                 'query' => 'bike',
@@ -58,6 +60,7 @@ return [
             ],
             [
                 'label' => 'ブレーキディスク（前）',
+                'key' => 'brake_disc_front',
                 'kind' => 'search',
                 'keyword' => 'ブレーキディスク',
                 'query' => 'bike',
@@ -68,6 +71,7 @@ return [
             ],
             [
                 'label' => 'フロントフォークオイルシール',
+                'key' => 'fork_oil_seal',
                 'kind' => 'search',
                 'keyword' => 'フォークオイルシール',
                 'query' => 'bike',
@@ -83,6 +87,7 @@ return [
         'items' => [
             [
                 'label' => 'リアタイヤ',
+                'key' => 'tire_rear',
                 'kind' => 'spec',
                 'spec' => 'tire_size_rear',
                 'fitment_task' => 'tire_rear',
@@ -96,6 +101,7 @@ return [
             [
                 // ドラムの車種はシュー、ディスクの車種はパッド。どちらも拾う
                 'label' => 'ブレーキシュー／パッド（後）',
+                'key' => 'brake_pad_rear',
                 'kind' => 'search',
                 'keyword' => 'ブレーキパッド',
                 'query' => 'bike',
@@ -105,6 +111,7 @@ return [
             ],
             [
                 'label' => 'リアサスペンション',
+                'key' => 'rear_suspension',
                 'kind' => 'search',
                 'keyword' => 'リアサスペンション',
                 'query' => 'bike',
@@ -119,6 +126,7 @@ return [
         'items' => [
             [
                 'label' => 'スパークプラグ',
+                'key' => 'plug',
                 'kind' => 'fitment',
                 'fitment_task' => 'plug',
                 'keyword' => 'プラグ',
@@ -129,6 +137,7 @@ return [
             ],
             [
                 'label' => 'エンジンオイル',
+                'key' => 'engine_oil',
                 'kind' => 'fitment',
                 'fitment_task' => 'oil',
                 'keyword' => 'エンジンオイル',
@@ -138,6 +147,7 @@ return [
             ],
             [
                 'label' => 'オイルフィルター',
+                'key' => 'oil_filter',
                 'kind' => 'search',
                 'keyword' => 'オイルフィルター',
                 'query' => 'bike',
@@ -148,6 +158,7 @@ return [
             ],
             [
                 'label' => 'エアフィルター',
+                'key' => 'air_filter',
                 'kind' => 'search',
                 'keyword' => 'エアフィルター',
                 'query' => 'bike',
@@ -156,6 +167,7 @@ return [
             ],
             [
                 'label' => 'ガスケット',
+                'key' => 'gasket',
                 'kind' => 'search',
                 'keyword' => 'ガスケット',
                 'query' => 'bike',
@@ -170,6 +182,7 @@ return [
         'items' => [
             [
                 'label' => 'バッテリー',
+                'key' => 'battery',
                 'kind' => 'fitment',
                 'fitment_task' => 'battery',
                 'keyword' => 'バッテリー',
@@ -180,6 +193,7 @@ return [
             ],
             [
                 'label' => 'ヒューズ',
+                'key' => 'fuse',
                 'kind' => 'search',
                 'keyword' => 'ヒューズ',
                 'query' => 'bike',
@@ -188,6 +202,7 @@ return [
             ],
             [
                 'label' => 'レギュレーター',
+                'key' => 'regulator',
                 'kind' => 'search',
                 'keyword' => 'レギュレーター',
                 'query' => 'bike',
@@ -196,6 +211,7 @@ return [
             ],
             [
                 'label' => 'ウインカー',
+                'key' => 'winker',
                 'kind' => 'search',
                 'keyword' => 'ウインカー',
                 'query' => 'bike',
@@ -210,6 +226,7 @@ return [
         'items' => [
             [
                 'label' => 'ドライブチェーン',
+                'key' => 'drive_chain',
                 'kind' => 'fitment',
                 'fitment_task' => 'chain',
                 'keyword' => 'ドライブチェーン',
@@ -219,6 +236,7 @@ return [
             ],
             [
                 'label' => 'スプロケット',
+                'key' => 'sprocket',
                 'kind' => 'search',
                 'keyword' => 'スプロケット',
                 'query' => 'bike',
@@ -227,6 +245,7 @@ return [
             ],
             [
                 'label' => 'チェーンルブ・清掃用品',
+                'key' => 'chain_lube',
                 'kind' => 'search',
                 'keyword' => 'チェーンルブ',
                 'query' => 'bike',
@@ -241,6 +260,7 @@ return [
         'items' => [
             [
                 'label' => 'マフラー',
+                'key' => 'muffler',
                 'kind' => 'search',
                 'keyword' => 'マフラー',
                 'query' => 'bike',
@@ -250,6 +270,7 @@ return [
             ],
             [
                 'label' => 'エキゾーストガスケット',
+                'key' => 'exhaust_gasket',
                 'kind' => 'search',
                 'keyword' => 'マフラーガスケット',
                 'query' => 'bike',
@@ -264,6 +285,7 @@ return [
         'items' => [
             [
                 'label' => 'フューエルコック',
+                'key' => 'fuel_cock',
                 'kind' => 'search',
                 'keyword' => 'フューエルコック',
                 'query' => 'bike',
@@ -272,6 +294,7 @@ return [
             ],
             [
                 'label' => 'タンクキャップ',
+                'key' => 'tank_cap',
                 'kind' => 'search',
                 'keyword' => 'タンクキャップ',
                 'query' => 'bike',
@@ -281,6 +304,7 @@ return [
             ],
             [
                 'label' => 'フューエルホース',
+                'key' => 'fuel_hose',
                 'kind' => 'search',
                 'keyword' => 'フューエルホース',
                 'query' => 'bike',
@@ -289,6 +313,7 @@ return [
             ],
             [
                 'label' => 'キャブレター関連',
+                'key' => 'carburetor',
                 'kind' => 'search',
                 'keyword' => 'キャブレター',
                 'query' => 'bike',
@@ -303,6 +328,7 @@ return [
         'items' => [
             [
                 'label' => 'シート',
+                'key' => 'seat',
                 'kind' => 'search',
                 'keyword' => 'シート',
                 'query' => 'bike',
@@ -312,6 +338,7 @@ return [
             ],
             [
                 'label' => 'シートカバー',
+                'key' => 'seat_cover',
                 'kind' => 'search',
                 'keyword' => 'シートカバー',
                 'query' => 'bike',
@@ -320,6 +347,7 @@ return [
             ],
             [
                 'label' => 'グリップ',
+                'key' => 'grip',
                 'kind' => 'search',
                 'keyword' => 'グリップ',
                 'query' => 'bike',
@@ -335,6 +363,7 @@ return [
         'items' => [
             [
                 'label' => 'ヘッドライトバルブ',
+                'key' => 'headlight_bulb',
                 'kind' => 'search',
                 'keyword' => 'ヘッドライトバルブ',
                 'query' => 'bike',
@@ -343,6 +372,7 @@ return [
             ],
             [
                 'label' => 'テールランプ',
+                'key' => 'tail_lamp',
                 'kind' => 'search',
                 'keyword' => 'テールランプ',
                 'query' => 'bike',
@@ -351,6 +381,7 @@ return [
             ],
             [
                 'label' => 'ミラー',
+                'key' => 'mirror',
                 'kind' => 'search',
                 'keyword' => 'ミラー',
                 'query' => 'bike',

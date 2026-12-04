@@ -61,7 +61,12 @@
                                     価格は商品ページで
                                 @endif
                             </span>
+                            {{-- data-part-click … どの部品が押されたかの記録用（リンクの動きは変えない） --}}
                             <a href="{{ $product['url'] }}" target="_blank" rel="noopener sponsored"
+                               data-part-click="{{ $product['mall'] }}"
+                               data-part-zone="{{ $item['zone'] }}"
+                               data-part-key="{{ $item['key'] }}"
+                               data-part-position="{{ $loop->index }}"
                                class="inline-flex min-h-[36px] shrink-0 items-center rounded-full bg-accent px-4 text-xs font-bold text-accent-text transition-opacity hover:opacity-80">
                                 見る
                             </a>

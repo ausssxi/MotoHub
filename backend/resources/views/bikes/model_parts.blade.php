@@ -168,6 +168,9 @@
                                                 @foreach($item['links'] as $link)
                                                     <a href="{{ $link['url'] }}"
                                                        @if($link['external']) target="_blank" rel="noopener sponsored" @endif
+                                                       data-part-click="{{ $link['key'] }}"
+                                                       data-part-zone="{{ $item['zone'] }}"
+                                                       data-part-key="{{ $item['key'] }}"
                                                        class="{{ $loop->first ? 'font-bold text-accent-text' : 'text-muted' }} hover:text-accent-text hover:underline">
                                                         {{ $link['label'] }}
                                                     </a>
@@ -314,7 +317,38 @@
         ・一度読んだ行は再取得しない。失敗した行は閉じて開き直せば再試行する
         ・組み立て済みのHTMLを差し込むだけ（JS側でマークアップを作らない）
     --}}
+    {{--
+        どの部品の「見る」ボタン・検索リンクが押されたかを記録する。
+        ・リンクはそのまま開く（preventDefault しない）。記録は sendBeacon で別送り
+        ・送るのは車種ID・部位・部品・モール・並び順だけ（個人を特定する情報は送らない）
+        ・失敗しても何もしない（リンクの動きに影響させない）
+    --}}
     <script>
+        (function () {
+            var endpoint = @json(route('api.part_click'));
+            var token = @json(csrf_token());
+            var modelId = @json($model->id);
+
+            document.addEventListener('click', function (event) {
+                var link = event.target.closest('a[data-part-click]');
+                if (!link || !navigator.sendBeacon) return;
+
+                try {
+                    var payload = JSON.stringify({
+                        _token: token,
+                        bike_model_id: modelId,
+                        zone_key: link.getAttribute('data-part-zone'),
+                        part_key: link.getAttribute('data-part-key'),
+                        mall: link.getAttribute('data-part-click'),
+                        position: link.getAttribute('data-part-position'),
+                    });
+                    navigator.sendBeacon(endpoint, new Blob([payload], { type: 'application/json' }));
+                } catch (e) {
+                    // 記録できなくてもリンクは普通に開く
+                }
+            }, true);
+        })();
+
         document.addEventListener('alpine:init', function () {
             Alpine.data('partProducts', function (url) {
                 return {

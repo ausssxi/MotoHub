@@ -64,6 +64,8 @@ final class PartZoneService
                 // 検索語をURLに載せないのは、外からの任意語でモールAPIを叩かせないため。
                 $item['zone'] = (string) $key;
                 $item['index'] = $index;
+                // クリック記録・確認待ちリストで使う安定キー（並び順が変わっても同じ部品を指す）
+                $item['key'] = (string) ($definition['key'] ?? ($key.'_'.$index));
                 $items[] = $item;
             }
 

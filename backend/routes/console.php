@@ -209,3 +209,11 @@ $inabaFetch->onFailure(fn () => ScheduledTaskFailureLog::recordEvent($inabaFetch
 Schedule::command('rental-bike:fetch-price')
     ->monthlyOn(2, '05:10')->withoutOverlapping()
     ->appendOutputTo(storage_path('logs/rental_bike.log'));
+
+// パーツクリックの古い記録（90日より前）を日次のまとめへ寄せて削除する。
+//   毎日 04:50: 夜間チェーン（〜04:40）の後、news系（06:00〜）の前の空きスロット。
+//   前景実行・短時間（集計1クエリ＋upsert＋削除）。--apply を付けるのはスケジュールだけで、
+//   手で打つときは既定の dry-run で件数を確かめてから。
+Schedule::command('parts:rollup-clicks --apply')
+    ->dailyAt('04:50')->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/parts.log'));
