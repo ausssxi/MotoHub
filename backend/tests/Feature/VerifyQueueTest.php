@@ -182,6 +182,41 @@ it('進み具合と今日の件数を出せる', function () {
         ->and($after['today'])->toBe(1);
 });
 
+it('ホンダ車には公式の諸元PDFへの候補リンクを出す（対応表にある車種だけ）', function () {
+    $honda = Manufacturer::where('slug', 'honda')->first()
+        ?? Manufacturer::forceCreate(['name' => 'ホンダ', 'slug' => 'honda']);
+
+    // 対応表にある車種
+    $cub = queueModel(['manufacturer_id' => $honda->id, 'slug' => 'super-cub-50', 'display_name' => 'あスーパーカブ50']);
+    // 同じホンダでも対応表に無い車種
+    $old = queueModel(['manufacturer_id' => $honda->id, 'slug' => 'ftr223', 'display_name' => 'いFTR223']);
+    // 他メーカー
+    $yamaha = queueModel(['display_name' => 'うSR400']);
+
+    $rows = collect(app(VerifyQueueService::class)->candidates('tire'))->keyBy('id');
+
+    expect($rows[$cub->id]['maker_spec']['url'])
+        ->toBe('https://www.honda.co.jp/content/dam/site/www/SUPERCUB/cq_img/pdf/SUPERCUB_spec_sp.pdf')
+        ->and($rows[$cub->id]['maker_spec']['label'])->toBe('ホンダ公式の諸元PDF')
+        // 対応表に無い車種・他メーカーは今までの検索リンクのまま
+        ->and($rows[$old->id]['maker_spec'])->toBeNull()
+        ->and($rows[$yamaha->id]['maker_spec'])->toBeNull()
+        ->and($rows[$old->id]['search_url'])->toStartWith('https://www.google.com/search?q=');
+});
+
+it('確認待ちリストの画面に諸元PDFのリンクが出る', function () {
+    $honda = Manufacturer::where('slug', 'honda')->first()
+        ?? Manufacturer::forceCreate(['name' => 'ホンダ', 'slug' => 'honda']);
+    queueModel(['manufacturer_id' => $honda->id, 'slug' => 'cb125r', 'display_name' => 'CB125R']);
+
+    $admin = App\Models\User::factory()->create(['is_admin' => true]);
+
+    $this->actingAs($admin)->get('/admin/parts-verify-queue')
+        ->assertOk()
+        ->assertSee('ホンダ公式の諸元PDF')
+        ->assertSee('https://www.honda.co.jp/content/dam/site/www/CB125R/cq_img/pdf/CB125R_spec_sp.pdf', false);
+});
+
 it('画面に出す件数より多くても、進み具合は全件で数える', function () {
     queueModel();
     queueModel();

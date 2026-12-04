@@ -128,6 +128,7 @@ final class VerifyQueueService
                 'model_code' => (string) ($model->model_code ?? ''),
                 'url' => route('bikes.model_parts', [$model->manufacturer->slug, $model->slug]),
                 'search_url' => $this->searchUrl($model, $config['search_suffix'] ?? ''),
+                'maker_spec' => $this->makerSpecLink($model),
                 'listings' => (int) $model->active_listings_count,
                 'clicks' => (int) ($clicks[$model->id] ?? 0),
                 'snoozed_until' => $snoozed ? $state->snoozed_until->format('Y/m/d') : null,
@@ -337,6 +338,32 @@ final class VerifyQueueService
             ->pluck('c', 'bike_model_id')
             ->map(fn ($v) => (int) $v)
             ->all();
+    }
+
+    /**
+     * メーカー公式の諸元PDFへの候補リンク（config/maker_spec_links.php に載っている車種だけ）。
+     *
+     * ★ リンクを出すだけで、中身は取りに行かない（HTTPアクセスはしない）。
+     * ★ 対応表に無い車種は null。画面は今までどおり検索リンクだけになる。
+     *
+     * @return array{label: string, url: string}|null
+     */
+    private function makerSpecLink(BikeModel $model): ?array
+    {
+        $maker = config('maker_spec_links.'.($model->manufacturer->slug ?? ''));
+        if (! is_array($maker)) {
+            return null;
+        }
+
+        $code = $maker['codes'][(string) $model->slug] ?? null;
+        if ($code === null) {
+            return null;
+        }
+
+        return [
+            'label' => (string) ($maker['label'] ?? 'メーカー公式の諸元'),
+            'url' => str_replace('{code}', rawurlencode((string) $code), (string) $maker['url']),
+        ];
     }
 
     /** メーカー公式の諸元表を探すGoogle検索リンク（リンクを出すだけ。中身は取りに行かない）。 */
