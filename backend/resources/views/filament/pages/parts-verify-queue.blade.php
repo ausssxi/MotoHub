@@ -76,7 +76,13 @@
                         <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
                             <span>掲載 {{ number_format($row['listings']) }}台</span>
                             <span>30日クリック {{ number_format($row['clicks']) }}</span>
-                            {{-- 諸元表を探すリンク。リンクを出すだけで中身は取りに行かない --}}
+                            {{-- 諸元表のリンク。リンクを出すだけで中身は取りに行かない --}}
+                            @if($row['maker_spec'])
+                                <a href="{{ $row['maker_spec']['url'] }}" target="_blank" rel="noopener nofollow"
+                                   class="font-bold text-primary-600 hover:underline dark:text-primary-400">
+                                    {{ $row['maker_spec']['label'] }}
+                                </a>
+                            @endif
                             <a href="{{ $row['search_url'] }}" target="_blank" rel="noopener nofollow"
                                class="font-bold text-primary-600 hover:underline dark:text-primary-400">
                                 メーカー公式の諸元表を探す
