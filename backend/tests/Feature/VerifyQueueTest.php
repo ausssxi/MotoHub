@@ -341,6 +341,58 @@ it('車種名・型式でしぼり込める（進み具合の数は動かない�
         ->and($queue['done'])->toBe(0);
 });
 
+it('「公式PDFあり」で、対応表にある車種だけに絞れる', function () {
+    $honda = Manufacturer::where('slug', 'honda')->first()
+        ?? Manufacturer::forceCreate(['name' => 'ホンダ', 'slug' => 'honda']);
+
+    $cub = queueModel(['manufacturer_id' => $honda->id, 'slug' => 'super-cub-50', 'name' => 'super-cub-50', 'display_name' => 'スーパーカブ50']);
+    $ct = queueModel(['manufacturer_id' => $honda->id, 'slug' => 'ct125', 'name' => 'ct125', 'display_name' => 'ハンターカブ CT125']);
+    queueModel(['manufacturer_id' => $honda->id, 'slug' => 'ftr223', 'name' => 'ftr223', 'display_name' => 'FTR223']);   // 対応表に無い
+    queueModel(['slug' => 'sr400', 'name' => 'sr400', 'display_name' => 'SR400']);                                        // 他メーカー
+
+    $service = app(VerifyQueueService::class);
+
+    $ids = collect($service->candidates('tire', 30, '', true))->pluck('id')->sort()->values()->all();
+    expect($ids)->toBe(collect([$cub->id, $ct->id])->sort()->values()->all())
+        // 全部にPDFリンクが付いている
+        ->and(collect($service->candidates('tire', 30, '', true))->every(fn ($r) => $r['maker_spec'] !== null))->toBeTrue()
+        // 絞らなければ4台
+        ->and($service->candidates('tire', 30))->toHaveCount(4);
+
+    // 検索と併用できる。進み具合の数は全体のまま
+    $queue = $service->build('tire', 30, 'ハンター', true);
+    expect($queue['matched'])->toBe(1)
+        ->and($queue['rows'][0]['id'])->toBe($ct->id)
+        ->and($queue['remaining'])->toBe(4)
+        ->and($queue['total'])->toBe(4);
+});
+
+it('対応表が空なら「公式PDFあり」は0件（全件が通らない）', function () {
+    queueModel();
+    config(['maker_spec_links' => []]);
+
+    expect(app(VerifyQueueService::class)->candidates('tire', 30, '', true))->toHaveCount(0);
+});
+
+it('画面の「ホンダ公式PDFあり」で絞れる', function () {
+    $honda = Manufacturer::where('slug', 'honda')->first()
+        ?? Manufacturer::forceCreate(['name' => 'ホンダ', 'slug' => 'honda']);
+    queueModel(['manufacturer_id' => $honda->id, 'slug' => 'cb125r', 'name' => 'cb125r', 'display_name' => 'CB125R']);
+    queueModel(['manufacturer_id' => $honda->id, 'slug' => 'ftr223', 'name' => 'ftr223', 'display_name' => 'FTR223']);
+
+    $admin = App\Models\User::factory()->create(['is_admin' => true]);
+
+    Livewire\Livewire::actingAs($admin)
+        ->test(App\Filament\Pages\PartsVerifyQueue::class)
+        ->assertSee('ホンダ公式PDFあり')
+        ->assertSee('FTR223')
+        ->set('onlyMakerSpec', true)
+        ->assertSee('CB125R')
+        ->assertDontSee('FTR223')
+        ->call('clearSearch')
+        ->assertSee('FTR223');
+});
+
 it('画面の検索ボックスでしぼり込める', function () {
     queueModel(['display_name' => 'スーパーカブ50']);
     queueModel(['display_name' => 'ハンターカブ CT125']);
