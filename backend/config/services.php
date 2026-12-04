@@ -112,4 +112,17 @@ return [
     'indexnow' => [
         'key' => env('INDEXNOW_KEY'),
     ],
+
+    // eBay Browse API（純正品番コレクター）。取得は Browse API のみで、HTMLは取りに行かない。
+    // ★ env は sandbox / production のどちらか。それ以外を書くと sandbox 扱いにする
+    //   （誤って本番のエンドポイントを叩かないため）。
+    // ★ dev_id は Browse API（OAuth client credentials）には不要。eBayの管理画面に並んでいる
+    //   3つ目の値をなくさないために置いているだけで、コードからは使わない。
+    'ebay' => [
+        'client_id' => env('EBAY_CLIENT_ID'),
+        'client_secret' => env('EBAY_CLIENT_SECRET'),
+        'dev_id' => env('EBAY_DEV_ID'),
+        'env' => env('EBAY_ENV', 'sandbox'),
+        'marketplace' => env('EBAY_MARKETPLACE', 'EBAY_US'),
+    ],
 ];

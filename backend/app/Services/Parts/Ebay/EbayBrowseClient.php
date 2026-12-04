@@ -1,0 +1,213 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Parts\Ebay;
+
+use App\Support\EbayRateGate;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+
+/**
+ * eBay Browse API のクライアント（OAuth client credentials）。
+ *
+ * ★ 叩くのは2つだけ：
+ *     GET /buy/browse/v1/item_summary/search … キーワード＋カテゴリ＋適合で検索
+ *     GET /buy/browse/v1/item/{item_id}      … mpn / brand / localizedAspects を取る
+ * ★ 呼び出しは必ず EbayRateGate を通す（間隔制御と429ブレーカー）。
+ * ★ 応答は「そのまま」返す。何を保存するかの判断は EbayCandidateCollector 側に置く
+ *   （保存してよい項目の線引きを1か所にまとめるため）。
+ */
+final class EbayBrowseClient implements BrowseSource
+{
+    private const PRODUCTION_BASE = 'https://api.ebay.com';
+
+    private const SANDBOX_BASE = 'https://api.sandbox.ebay.com';
+
+    /** アプリトークンのキャッシュキー。環境とIDが変わったら別のキーになる。 */
+    private const TOKEN_KEY_PREFIX = 'ebay:app_token:v1:';
+
+    private const TIMEOUT = 20;
+
+    public function __construct(private readonly EbayRateGate $gate) {}
+
+    /** 認証情報が揃っているか（揃っていなければモックに切り替える）。 */
+    public function hasCredentials(): bool
+    {
+        return trim((string) config('services.ebay.client_id')) !== ''
+            && trim((string) config('services.ebay.client_secret')) !== '';
+    }
+
+    /**
+     * 叩く環境。production と書いてあるときだけ本番、それ以外は sandbox。
+     * ★ 綴り違いや別の値（Dev ID の貼り間違い等）で、うっかり本番を叩かないため。
+     */
+    public function environment(): string
+    {
+        return strtolower(trim((string) config('services.ebay.env'))) === 'production'
+            ? 'production'
+            : 'sandbox';
+    }
+
+    public function label(): string
+    {
+        return 'eBay Browse API（'.$this->environment().'）';
+    }
+
+    public function isLive(): bool
+    {
+        return true;
+    }
+
+    public function search(string $query, ?string $categoryId = null, array $compatibility = [], int $limit = 20, int $offset = 0): array
+    {
+        $params = [
+            'q' => $query,
+            'limit' => max(1, min(200, $limit)),
+            'offset' => max(0, $offset),
+        ];
+
+        if ($categoryId !== null && $categoryId !== '') {
+            $params['category_ids'] = $categoryId;
+        }
+
+        // 適合（Year/Make/Model）。eBayの仕様で category_ids と一緒のときだけ効く
+        $filter = $this->compatibilityFilter($compatibility);
+        if ($filter !== null && isset($params['category_ids'])) {
+            $params['compatibility_filter'] = $filter;
+        }
+
+        $json = $this->get('/buy/browse/v1/item_summary/search', $params, 'search:'.$query);
+
+        return is_array($json['itemSummaries'] ?? null) ? $json['itemSummaries'] : [];
+    }
+
+    public function getItem(string $itemId): ?array
+    {
+        if (trim($itemId) === '') {
+            return null;
+        }
+
+        return $this->get('/buy/browse/v1/item/'.rawurlencode($itemId), [], 'item:'.$itemId);
+    }
+
+    /**
+     * アプリトークン。期限が切れる少し前までキャッシュする。
+     * 取れなければ null（呼び出し側は空を返すだけで、画面もバッチも落とさない）。
+     */
+    public function token(): ?string
+    {
+        if (! $this->hasCredentials()) {
+            return null;
+        }
+
+        $clientId = trim((string) config('services.ebay.client_id'));
+        $secret = trim((string) config('services.ebay.client_secret'));
+        $key = self::TOKEN_KEY_PREFIX.$this->environment().':'.sha1($clientId.'|'.$secret);
+
+        $cached = Cache::get($key);
+        if (is_string($cached) && $cached !== '') {
+            return $cached;
+        }
+
+        if (! $this->gate->acquireSlot()) {
+            return null;
+        }
+
+        $response = Http::asForm()
+            ->withBasicAuth($clientId, $secret)
+            ->timeout(self::TIMEOUT)
+            ->post($this->baseUrl().'/identity/v1/oauth2/token', [
+                'grant_type' => 'client_credentials',
+                'scope' => 'https://api.ebay.com/oauth/api_scope',
+            ]);
+
+        if (! $response->successful()) {
+            $this->gate->logErrorResponse('EbayBrowseClient', $response->status(), 'oauth token', $response->body());
+
+            return null;
+        }
+
+        $token = (string) ($response->json('access_token') ?? '');
+        $expires = (int) ($response->json('expires_in') ?? 0);
+        if ($token === '') {
+            return null;
+        }
+
+        // 期限ぎりぎりで使って失敗しないよう、60秒手前で切る
+        Cache::put($key, $token, max(60, $expires - 60));
+
+        return $token;
+    }
+
+    /**
+     * 適合フィルタ（"Year:1975,Make:Suzuki,Model:GT750"）。材料が足りなければ null。
+     *
+     * @param  array{year?: string, make?: string, model?: string}  $compatibility
+     */
+    private function compatibilityFilter(array $compatibility): ?string
+    {
+        $parts = [];
+        foreach (['Year' => 'year', 'Make' => 'make', 'Model' => 'model'] as $label => $key) {
+            $value = trim((string) ($compatibility[$key] ?? ''));
+            if ($value !== '') {
+                $parts[] = $label.':'.$value;
+            }
+        }
+
+        // Make と Model が揃っていないと、eBay側でフィルタとして成立しない
+        return count($parts) >= 2 ? implode(',', $parts) : null;
+    }
+
+    /**
+     * GET 1本。レートゲート → トークン → 送信。失敗は null。
+     *
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>|null
+     */
+    private function get(string $path, array $params, string $what): ?array
+    {
+        if ($this->gate->isPaused()) {
+            return null;
+        }
+
+        $token = $this->token();
+        if ($token === null) {
+            return null;
+        }
+
+        if (! $this->gate->acquireSlot()) {
+            return null;
+        }
+
+        $response = Http::withToken($token)
+            ->withHeaders([
+                'X-EBAY-C-MARKETPLACE-ID' => (string) config('services.ebay.marketplace', 'EBAY_US'),
+                // 外部サイトへ出すときの作法。連絡先を入れる
+                'User-Agent' => 'MotoHub/1.0 (+https://motohub.jp; info@motohub.jp)',
+            ])
+            ->timeout(self::TIMEOUT)
+            ->get($this->baseUrl().$path, $params);
+
+        if ($response->status() === 429) {
+            $this->gate->pause('EbayBrowseClient', $what);
+
+            return null;
+        }
+
+        if (! $response->successful()) {
+            $this->gate->logErrorResponse('EbayBrowseClient', $response->status(), $what, $response->body());
+
+            return null;
+        }
+
+        $json = $response->json();
+
+        return is_array($json) ? $json : null;
+    }
+
+    private function baseUrl(): string
+    {
+        return $this->environment() === 'production' ? self::PRODUCTION_BASE : self::SANDBOX_BASE;
+    }
+}
