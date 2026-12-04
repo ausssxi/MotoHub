@@ -266,6 +266,97 @@ it('画面の操作（確認OK）で適合行ができ、次の車種が開く',
         ->and(ModelFitment::where('bike_model_id', $first->id)->first()->verified_at->isToday())->toBeTrue();
 });
 
+it('前の車種の出典が次の車種に引き継がれない（回帰）', function () {
+    $a = queueModel(['display_name' => 'あ先に確認する車種']);
+    $b = queueModel(['display_name' => 'い次の車種']);
+
+    $admin = App\Models\User::factory()->create(['is_admin' => true]);
+    $this->actingAs($admin);
+
+    $page = Livewire\Livewire::test(App\Filament\Pages\PartsVerifyQueue::class)
+        ->call('startConfirm', $a->id)
+        ->set('source1Name', 'ホンダ公式 スーパーカブ 主要諸元')
+        ->set('source1Url', 'https://example.com/supercub')
+        ->set('source2Name', 'スーパーカブ 取扱説明書 p.12')
+        ->call('confirm');
+
+    // 保存したら次の車種が開く。出典欄は空
+    $page->assertSet('confirmingId', $b->id)
+        ->assertSet('source1Name', '')
+        ->assertSet('source1Url', '')
+        ->assertSet('source2Name', '')
+        ->assertSet('source2Url', '');
+
+    // 手で別の車種を開き直しても空
+    $page->call('cancelConfirm')
+        ->call('startConfirm', $b->id)
+        ->assertSet('source1Name', '')
+        ->assertSet('source2Name', '');
+
+    // 出典を入れずに保存しようとしても通らない（前の車種の出典が使われない）
+    $page->call('confirm');
+    expect(ModelFitment::where('bike_model_id', $b->id)->count())->toBe(0);
+
+    // A車種の出典はそのまま残っている
+    expect(ModelFitment::where('bike_model_id', $a->id)->first()->source_1_name)
+        ->toBe('ホンダ公式 スーパーカブ 主要諸元');
+});
+
+it('出典欄に autocomplete="off" が付いている', function () {
+    queueModel();
+
+    $admin = App\Models\User::factory()->create(['is_admin' => true]);
+
+    $html = Livewire\Livewire::actingAs($admin)
+        ->test(App\Filament\Pages\PartsVerifyQueue::class)
+        ->call('startConfirm', BikeModel::first()->id)
+        ->html();
+
+    // 出典の4欄＋サイズの2欄
+    expect(substr_count($html, 'autocomplete="off"'))->toBeGreaterThanOrEqual(6);
+});
+
+it('車種名・型式でしぼり込める（進み具合の数は動かない）', function () {
+    // name / slug（英字の車種名）も別々にする。どちらにも検索がかかるため
+    queueModel(['display_name' => 'スーパーカブ50', 'name' => 'super-cub-50', 'slug' => 'super-cub-50', 'model_code' => '2BH-AA09']);
+    queueModel(['display_name' => 'ハンターカブ CT125', 'name' => 'ct125', 'slug' => 'ct125', 'model_code' => '8BJ-JA55']);
+    queueModel(['display_name' => 'SR400', 'name' => 'sr400', 'slug' => 'sr400', 'model_code' => 'RH03J']);
+
+    $service = app(VerifyQueueService::class);
+
+    expect($service->candidates('tire', 30, 'ハンター'))->toHaveCount(1)
+        ->and($service->candidates('tire', 30, '8BJ-JA55'))->toHaveCount(1)
+        ->and($service->candidates('tire', 30, 'カブ'))->toHaveCount(2)
+        ->and($service->candidates('tire', 30, 'ヤマハ SR400'))->toHaveCount(1)
+        ->and($service->candidates('tire', 30, 'ここにない車種'))->toHaveCount(0)
+        // ワイルドカードを入れても全件にならない
+        ->and($service->candidates('tire', 30, '%'))->toHaveCount(0);
+
+    // 絞り込んでも「残り」「対象」は全体のまま
+    $queue = $service->build('tire', 30, 'ハンター');
+    expect($queue['rows'])->toHaveCount(1)
+        ->and($queue['matched'])->toBe(1)
+        ->and($queue['remaining'])->toBe(3)
+        ->and($queue['total'])->toBe(3)
+        ->and($queue['done'])->toBe(0);
+});
+
+it('画面の検索ボックスでしぼり込める', function () {
+    queueModel(['display_name' => 'スーパーカブ50']);
+    queueModel(['display_name' => 'ハンターカブ CT125']);
+
+    $admin = App\Models\User::factory()->create(['is_admin' => true]);
+
+    Livewire\Livewire::actingAs($admin)
+        ->test(App\Filament\Pages\PartsVerifyQueue::class)
+        ->assertSee('スーパーカブ50')
+        ->set('search', 'ハンター')
+        ->assertSee('ハンターカブ CT125')
+        ->assertDontSee('スーパーカブ50')
+        ->call('clearSearch')
+        ->assertSee('スーパーカブ50');
+});
+
 it('画面の操作でも、出典が2つ無いと保存されない', function () {
     $model = queueModel();
 

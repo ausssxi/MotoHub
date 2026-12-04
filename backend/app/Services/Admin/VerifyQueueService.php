@@ -35,21 +35,25 @@ final class VerifyQueueService
     private const CLICK_DAYS = 30;
 
     /**
-     * 画面1枚ぶん（並べた候補＋進み具合）。重いクエリを2回流さないよう1回でまとめる。
+     * 画面1枚ぶん（並べた候補＋進み具合）。
      *
-     * @return array{rows: array<int, array<string, mixed>>, remaining: int, done: int, total: int, today: int}
+     * $search を渡すと車種名・型式で絞り込む。絞り込んでも「残り」「対象」は
+     * 全体の数のまま（進み具合が検索語で動かないように）。
+     *
+     * @return array{rows: array<int, array<string, mixed>>, matched: int, remaining: int, done: int, total: int, today: int}
      */
-    public function build(string $partType, int $limit = 30): array
+    public function build(string $partType, int $limit = 30, string $search = ''): array
     {
-        // ★ 残り件数は「画面に出す数」ではなく、確認待ちの全件。
-        //   取ってきた行を数えるだけだと、表示件数で頭打ちになって
-        //   「確認済み」が実際より多く見える（確認していないものを確認済みに見せない）。
-        $rows = $this->sortedRows($partType);
+        $rows = $this->sortedRows($partType, $search);
         $total = $this->targetCount($partType);
-        $remaining = count($rows);
+        // ★ 残り件数は「画面に出す数」ではなく、確認待ちの全件。
+        //   取ってきた行を数えるだけだと、表示件数や検索語で頭打ちになって
+        //   「確認済み」が実際より多く見える（確認していないものを確認済みに見せない）。
+        $remaining = $this->remainingCount($partType);
 
         return [
             'rows' => array_slice($rows, 0, $limit),
+            'matched' => count($rows),
             'remaining' => $remaining,
             'done' => max(0, $total - $remaining),
             'total' => $total,
@@ -62,17 +66,23 @@ final class VerifyQueueService
      *
      * @return array<int, array<string, mixed>>
      */
-    public function candidates(string $partType, int $limit = 30): array
+    public function candidates(string $partType, int $limit = 30, string $search = ''): array
     {
-        return array_slice($this->sortedRows($partType), 0, $limit);
+        return array_slice($this->sortedRows($partType, $search), 0, $limit);
+    }
+
+    /** 確認待ちの車種数（検索語では動かない）。 */
+    public function remainingCount(string $partType): int
+    {
+        return $this->pendingQuery($partType)->count();
     }
 
     /**
-     * 確認待ちの車種を並び順にすべて返す（件数を数えるのにも使う）。
+     * 確認待ちの車種を並び順にすべて返す。
      *
      * @return array<int, array<string, mixed>>
      */
-    private function sortedRows(string $partType): array
+    private function sortedRows(string $partType, string $search = ''): array
     {
         $config = $this->config($partType);
         $targets = $config['targets'];
@@ -80,26 +90,10 @@ final class VerifyQueueService
 
         $tasks = collect($targets)->pluck('task')->all();
 
-        $models = $this->linkable()
+        $models = $this->pendingQuery($partType)
             // 適合はまとめて読む（車種ごとに引くとN+1になる）
             ->with(['manufacturer', 'fitments' => fn ($q) => $q->whereNotNull('verified_at')->whereIn('task', $tasks)])
-            // スペック表記がどれか1つでもある
-            ->where(function ($q) use ($targets) {
-                foreach ($targets as $target) {
-                    $q->orWhere(fn ($sub) => $sub->whereNotNull($target['spec'])->where($target['spec'], '<>', ''));
-                }
-            })
-            // 全部のスペックに確認済みの適合が付いている車種は出さない
-            ->where(function ($q) use ($targets) {
-                foreach ($targets as $target) {
-                    $q->orWhere(function ($sub) use ($target) {
-                        $sub->whereNotNull($target['spec'])->where($target['spec'], '<>', '')
-                            ->whereDoesntHave('fitments', fn ($f) => $f->where('task', $target['task'])->whereNotNull('verified_at'));
-                    });
-                }
-            })
-            // 「対象外」は出さない
-            ->whereDoesntHave('verifyQueueStates', fn ($q) => $q->where('part_type', $partType)->whereNotNull('excluded_at'))
+            ->when(trim($search) !== '', fn ($q) => $this->applySearch($q, trim($search)))
             ->withCount([
                 'listings as active_listings_count' => fn ($q) => $q->where('is_sold_out', false),
             ])
@@ -274,6 +268,56 @@ final class VerifyQueueService
             ['bike_model_id' => $model->id, 'part_type' => $partType],
             ['excluded_at' => now(), 'exclude_reason' => trim($reason), 'snoozed_until' => null],
         );
+    }
+
+    /**
+     * 確認待ちの車種（＝リストに出す母集団）。一覧と件数で同じ条件を使うために1か所に置く。
+     */
+    private function pendingQuery(string $partType): \Illuminate\Database\Eloquent\Builder
+    {
+        $targets = $this->config($partType)['targets'];
+
+        return $this->linkable()
+            // スペック表記がどれか1つでもある
+            ->where(function ($q) use ($targets) {
+                foreach ($targets as $target) {
+                    $q->orWhere(fn ($sub) => $sub->whereNotNull($target['spec'])->where($target['spec'], '<>', ''));
+                }
+            })
+            // 全部のスペックに確認済みの適合が付いている車種は出さない
+            ->where(function ($q) use ($targets) {
+                foreach ($targets as $target) {
+                    $q->orWhere(function ($sub) use ($target) {
+                        $sub->whereNotNull($target['spec'])->where($target['spec'], '<>', '')
+                            ->whereDoesntHave('fitments', fn ($f) => $f->where('task', $target['task'])->whereNotNull('verified_at'));
+                    });
+                }
+            })
+            // 「対象外」は出さない
+            ->whereDoesntHave('verifyQueueStates', fn ($q) => $q->where('part_type', $partType)->whereNotNull('excluded_at'));
+    }
+
+    /**
+     * 車種名・型式での絞り込み。メーカー名でも引ける（「ホンダ カブ」のように空白区切りでAND）。
+     */
+    private function applySearch(\Illuminate\Database\Eloquent\Builder $query, string $search): \Illuminate\Database\Eloquent\Builder
+    {
+        $words = preg_split('/[\s\x{3000}]+/u', $search, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        foreach (array_slice($words, 0, 5) as $word) {
+            // LIKE のワイルドカードは打ち消す（検索語に % を入れても全件にならないように）
+            $like = '%'.addcslashes($word, '%_\\').'%';
+
+            $query->where(function ($q) use ($like) {
+                $q->where('display_name', 'like', $like)
+                    ->orWhere('name', 'like', $like)
+                    ->orWhere('model_code', 'like', $like)
+                    ->orWhere('slug', 'like', $like)
+                    ->orWhereHas('manufacturer', fn ($m) => $m->where('name', 'like', $like));
+            });
+        }
+
+        return $query;
     }
 
     /**
