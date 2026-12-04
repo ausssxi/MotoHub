@@ -202,6 +202,22 @@ final class BikeModel extends Model
     }
 
     /**
+     * 車種×作業の適合行（確認済みは verified_at あり）
+     */
+    public function fitments(): HasMany
+    {
+        return $this->hasMany(ModelFitment::class);
+    }
+
+    /**
+     * 確認待ちリスト（管理画面）の状態。「あとで」「対象外」
+     */
+    public function verifyQueueStates(): HasMany
+    {
+        return $this->hasMany(VerifyQueueState::class);
+    }
+
+    /**
      * レビューとのリレーション
      * 承認済み(is_approved=true)のレビューのみを新しい順で取得
      */

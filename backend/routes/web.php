@@ -321,6 +321,12 @@ Route::get('/bikes/{mfrSlug}/{modelSlug}/parts', [\App\Http\Controllers\Bike\Mod
     ->where('mfrSlug', '[a-z][a-z0-9\-]*')
     ->name('bikes.model_parts');
 
+// パーツマップのクリック記録（sendBeacon の受け口）。常に204を返す。
+// ★ リンクはそのまま外部へ飛ばし、記録だけ別送りにしている（アフィリエイトのリンクを壊さない）。
+Route::post('/api/part-click', [\App\Http\Controllers\Api\PartClickController::class, 'store'])
+    ->middleware('throttle:120,1')
+    ->name('api.part_click');
+
 // パーツマップの部品1件ぶんの商品リスト（HTMLの断片）。行を開いたときだけ呼ぶ。
 // ★ 検索語はサーバ側で組むのでURLには載せない（任意の語でモールAPIを叩かせない）。
 // ★ 外部APIを使うので軽くthrottleをかける。
