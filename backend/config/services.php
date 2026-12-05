@@ -124,5 +124,8 @@ return [
         'dev_id' => env('EBAY_DEV_ID'),
         'env' => env('EBAY_ENV', 'sandbox'),
         'marketplace' => env('EBAY_MARKETPLACE', 'EBAY_US'),
+        // eBay Partner Network のキャンペーンID。あれば呼び出しに付けて
+        // itemAffiliateWebUrl を受け取る（無ければ通常のURLを使う）。ログには出さない。
+        'epn_campaign_id' => env('EBAY_EPN_CAMPAIGN_ID'),
     ],
 ];

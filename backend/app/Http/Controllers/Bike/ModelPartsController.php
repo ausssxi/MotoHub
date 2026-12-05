@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\BikeModel;
 use App\Models\ModelPart;
 use App\Services\Bike\PartZoneService;
+use App\Services\Parts\EbayPartDisplayService;
 use Illuminate\Contracts\View\View;
 
 /**
@@ -23,7 +24,10 @@ use Illuminate\Contracts\View\View;
  */
 final class ModelPartsController extends Controller
 {
-    public function __construct(private readonly PartZoneService $partZones) {}
+    public function __construct(
+        private readonly PartZoneService $partZones,
+        private readonly EbayPartDisplayService $ebayParts,
+    ) {}
 
     public function show(string $mfrSlug, string $modelSlug): View
     {
@@ -63,6 +67,8 @@ final class ModelPartsController extends Controller
             'bodyType' => $map['body_type'],
             'hotspots' => $this->partZones->hotspots($map['body_type']),
             'modelCode' => $map['model_code'],
+            // eBayで出品中の品番（自動収集）。適合データとは別枠で出す
+            'ebayParts' => $this->ebayParts->forModel($model),
             // 「適合」が1件も無いページは noindex（側面図と検索リンクだけの薄いページを量産しない）
             'hasVerified' => ($map['verified_count'] + $parts->count()) > 0,
         ]);

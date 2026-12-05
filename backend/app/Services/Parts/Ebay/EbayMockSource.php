@@ -21,6 +21,9 @@ final class EbayMockSource implements BrowseSource
     /** @var array<int, array<string, mixed>> */
     private array $items;
 
+    /** 叩いた回数（上限のテスト用） */
+    private int $calls = 0;
+
     /** @param array<int, array<string, mixed>>|null $items 差し替え用（テスト） */
     public function __construct(?array $items = null)
     {
@@ -39,6 +42,8 @@ final class EbayMockSource implements BrowseSource
 
     public function search(string $query, ?string $categoryId = null, array $compatibility = [], int $limit = 20, int $offset = 0): array
     {
+        $this->calls++;
+
         $summaries = array_map(fn (array $item) => [
             'itemId' => $item['itemId'],
             'title' => $item['title'],
@@ -71,13 +76,26 @@ final class EbayMockSource implements BrowseSource
 
     public function getItem(string $itemId): ?array
     {
+        return $this->fetchItem($itemId)['item'];
+    }
+
+    public function fetchItem(string $itemId): array
+    {
+        $this->calls++;
+
         foreach ($this->items as $item) {
             if ((string) $item['itemId'] === $itemId) {
-                return $item;
+                return ['ok' => true, 'status' => 200, 'gone' => false, 'item' => $item];
             }
         }
 
-        return null;
+        // モックに無い＝終了した出品の扱い（テストで消える流れを再現できる）
+        return ['ok' => false, 'status' => 404, 'gone' => true, 'item' => null];
+    }
+
+    public function callsToday(): int
+    {
+        return $this->calls;
     }
 
     /** @return array<int, array<string, mixed>> */
@@ -110,6 +128,7 @@ final class EbayMockSource implements BrowseSource
                 'itemId' => 'v1|1003|0',
                 'title' => 'Float valve for Suzuki two stroke triple',
                 'brand' => 'Suzuki',
+                'itemWebUrl' => 'https://www.ebay.com/itm/1003',
                 'localizedAspects' => [
                     ['type' => 'STRING', 'name' => 'Brand', 'value' => 'Suzuki'],
                     ['type' => 'STRING', 'name' => 'Manufacturer Part Number', 'value' => '13370-31010'],
@@ -126,6 +145,7 @@ final class EbayMockSource implements BrowseSource
                     ['type' => 'STRING', 'name' => 'MPN', 'value' => '32110-31000'],
                 ],
                 'price' => ['value' => '120.00', 'currency' => 'USD'],
+                'itemWebUrl' => 'https://www.ebay.com/itm/1004',
             ],
             // 3) タイトルからしか拾えない（社外ブランド → oem 候補にしない）
             [
@@ -133,6 +153,7 @@ final class EbayMockSource implements BrowseSource
                 'title' => 'NTB brake shoe set 54401-31000 for Suzuki GT750',
                 'brand' => 'NTB',
                 'price' => ['value' => '29.00', 'currency' => 'USD'],
+                'itemWebUrl' => 'https://www.ebay.com/itm/1005',
             ],
             // 4) 品番がどこにも無い（候補にしない）
             [

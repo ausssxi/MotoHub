@@ -63,13 +63,43 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | 根拠（item_id）の保持期間
+    | 表示（eBay API License Agreement 8.1）
     |--------------------------------------------------------------------------
     |
-    | 「どの出品で見たか」を数えた根拠として item_id だけを短期間持つ。
-    | タイトル・価格・URL・画像・出品者は持たない。既定24時間で消す。
+    | 8.1(c)：出品情報は eBay サイトより6時間以上古くしてはいけない。
+    |   checked_at がこの時間より古い出品は画面に出さない（refresh が追いつくまで非表示）。
+    | 8.1(b)(1)：公開されなくなった eBay Content は削除する。
+    |   → 根拠の出品が0件になった品番は行ごと消す（parts:ebay-sync --refresh）。
+    | 8.1(d)：平均販売価格などの統計は事前許可が必要。
+    |   → 価格は「その出品の価格」を出すだけ。平均・最安・相場は出さない。
     |
     */
-    'evidence_ttl_hours' => env('EBAY_EVIDENCE_TTL_HOURS', 24),
+    'display_max_age_hours' => env('EBAY_DISPLAY_MAX_AGE_HOURS', 6),
+
+    // 1つの品番について、画面に出す出品の数（代表のみ。並べすぎない）
+    'display_sources_per_part' => 1,
+
+    // 1車種のページに出す品番の数
+    'display_parts_per_model' => 12,
+
+    /*
+    |--------------------------------------------------------------------------
+    | 自動同期（parts:ebay-sync）
+    |--------------------------------------------------------------------------
+    */
+    'sync' => [
+        // 1晩に回す車種数（アクセスの多い順 → 長く見ていない順）
+        'models_per_night' => env('EBAY_MODELS_PER_NIGHT', 200),
+
+        // 1車種あたり、検索で見る出品の件数と、明細を取りに行く件数
+        'search_limit' => env('EBAY_SYNC_SEARCH_LIMIT', 50),
+        'detail_limit' => env('EBAY_SYNC_DETAIL_LIMIT', 20),
+
+        // 1日のAPI呼び出し上限。超えたらその日は止めて翌日に回す
+        'daily_api_calls' => env('EBAY_DAILY_API_CALLS', 4000),
+
+        // 1回の refresh で見直す出品の上限
+        'refresh_limit' => env('EBAY_REFRESH_LIMIT', 500),
+    ],
 
 ];

@@ -46,6 +46,20 @@ interface BrowseSource
      */
     public function getItem(string $itemId): ?array;
 
+    /**
+     * 出品1件を取りに行き、結果の種類まで返す。
+     *
+     * ★ gone=true は「eBayに無い（終了・削除）」＝表示をやめる合図。
+     *   こちらの都合（429・通信エラー）で取れなかっただけのときは gone=false にして、
+     *   出品を消さずに次回に回す。
+     *
+     * @return array{ok: bool, status: ?int, gone: bool, item: array<string, mixed>|null}
+     */
+    public function fetchItem(string $itemId): array;
+
+    /** 今日叩いたAPIの回数（日次枠の目安）。 */
+    public function callsToday(): int;
+
     /** 画面・ログに出す取得元の名前（「eBay Browse API（production）」「モック」）。 */
     public function label(): string;
 

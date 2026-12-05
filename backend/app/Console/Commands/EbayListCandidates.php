@@ -5,22 +5,23 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Models\BikeModel;
-use App\Models\EbayPartCandidate;
+use App\Models\EbayPart;
 use Illuminate\Console\Command;
 
 /**
- * 集めた候補を見る（読むだけ）。
+ * 集めた品番を見る（読むだけ）。
  *
- *   php artisan parts:ebay-candidates --model=gt750
+ *   php artisan parts:ebay-candidates --model=sr400
  */
 final class EbayListCandidates extends Command
 {
     protected $signature = 'parts:ebay-candidates
         {--model= : 車種slug}
-        {--oem-only : 純正候補（oem）だけ}
-        {--multi-only : 異なる出品3件以上で出たものだけ}';
+        {--oem-only : 純正（oem）だけ}
+        {--multi-only : 異なる出品3件以上で出ているものだけ}
+        {--hidden : 管理画面で隠した品番も出す}';
 
-    protected $description = 'eBay由来の品番候補を一覧する（品番・ブランド・年式・件数）';
+    protected $description = 'eBay由来の品番を一覧する（品番・ブランド・出品数・最終確認）';
 
     public function handle(): int
     {
@@ -40,37 +41,39 @@ final class EbayListCandidates extends Command
 
         $threshold = (int) config('ebay.multi_threshold', 3);
 
-        $candidates = EbayPartCandidate::where('bike_model_id', $model->id)
+        $parts = EbayPart::with(['sources' => fn ($q) => $q->where('is_live', true)->orderByDesc('checked_at')])
+            ->where('bike_model_id', $model->id)
+            ->when(! $this->option('hidden'), fn ($q) => $q->where('is_hidden', false))
             ->when($this->option('oem-only'), fn ($q) => $q->where('kind', 'oem'))
-            ->when($this->option('multi-only'), fn ($q) => $q->where('evidence_count', '>=', $threshold))
-            ->orderByDesc('evidence_count')
-            ->orderBy('part_number')
+            ->when($this->option('multi-only'), fn ($q) => $q->where('live_count', '>=', $threshold))
+            ->orderByDesc('live_count')
+            ->orderBy('mpn_raw')
             ->get();
 
         $this->info('■ '.($model->manufacturer->name ?? '').' '.($model->display_name ?: $model->name));
 
-        if ($candidates->isEmpty()) {
-            $this->warn('候補はまだありません（parts:ebay-collect は既定 dry-run で、保存しません）。');
+        if ($parts->isEmpty()) {
+            $this->warn('品番はまだありません（parts:ebay-sync --collect --apply で集めます）。');
 
             return self::SUCCESS;
         }
 
         $this->table(
-            ['ID', '品番', 'ブランド', '種別', '年式', '出どころ', '出品数', '判定', '最終確認'],
-            $candidates->map(fn (EbayPartCandidate $c) => [
-                $c->id,
-                $c->part_number,
-                $c->brand ?? '-',
-                $c->kind,
-                trim(($c->year_from ?? '').'〜'.($c->year_to ?? ''), '〜') ?: '-',
-                $c->source_field,
-                $c->evidence_count,
-                $c->confidence(),
-                $c->last_seen_at?->format('Y-m-d H:i') ?? '-',
+            ['ID', '品番', 'ブランド', '種別', '出どころ', '出品数', '判定', '最終確認', '表示'],
+            $parts->map(fn (EbayPart $p) => [
+                $p->id,
+                $p->mpn_raw,
+                $p->brand ?? '-',
+                $p->kind,
+                $p->source,
+                $p->live_count,
+                $p->confidence(),
+                $p->sources->first()?->checked_at?->format('Y-m-d H:i') ?? '-',
+                $p->is_hidden ? '非表示' : ($p->freshSources()->exists() ? '表示中' : '（6時間超で非表示）'),
             ])->all(),
         );
 
-        $this->line('※ ここに出るのは候補です。確認したものだけ parts:promote-candidate で model_parts へ移します。');
+        $this->line('※ eBayの出品から自動で集めた品番です。MotoHubは適合を確認していません。');
 
         return self::SUCCESS;
     }

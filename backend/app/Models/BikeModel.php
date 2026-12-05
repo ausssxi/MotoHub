@@ -218,6 +218,22 @@ final class BikeModel extends Model
     }
 
     /**
+     * パーツマップのクリック記録（並び順・収集順の判断に使う）
+     */
+    public function partClicks(): HasMany
+    {
+        return $this->hasMany(PartClick::class);
+    }
+
+    /**
+     * eBayで出品中の品番（自動収集・自動削除）。適合データとは別物
+     */
+    public function ebayParts(): HasMany
+    {
+        return $this->hasMany(EbayPart::class);
+    }
+
+    /**
      * レビューとのリレーション
      * 承認済み(is_approved=true)のレビューのみを新しい順で取得
      */

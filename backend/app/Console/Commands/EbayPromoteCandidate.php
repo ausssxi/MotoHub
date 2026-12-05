@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
-use App\Models\EbayPartCandidate;
+use App\Models\EbayPart;
 use App\Models\ModelPart;
-use App\Services\Parts\EbayCandidateCollector;
+use App\Services\Parts\EbayPartSync;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 
@@ -24,7 +24,7 @@ use Illuminate\Support\Carbon;
 final class EbayPromoteCandidate extends Command
 {
     protected $signature = 'parts:promote-candidate
-        {id : ebay_part_candidates.id}
+        {id : ebay_parts.id}
         {--verified-by= : 確認した人（例 uchida）}
         {--system= : config/parts_systems.php のキー（carburetor / engine ...）}
         {--name-ja= : 部品名（フロートバルブ 等）}
@@ -38,19 +38,19 @@ final class EbayPromoteCandidate extends Command
 
     protected $description = '確認した eBay 候補を model_parts へ昇格させる（既定 dry-run）';
 
-    public function handle(EbayCandidateCollector $collector): int
+    public function handle(EbayPartSync $sync): int
     {
         $apply = (bool) $this->option('apply');
 
-        if ($apply && ! $collector->applyEnabled()) {
+        if ($apply && ! $sync->applyEnabled()) {
             $this->error('--apply は無効です。eBayの規約確認（ステップ0）が済むまで昇格できません。');
 
             return self::FAILURE;
         }
 
-        $candidate = EbayPartCandidate::with('bikeModel.manufacturer')->find((int) $this->argument('id'));
+        $candidate = EbayPart::with('bikeModel.manufacturer')->find((int) $this->argument('id'));
         if ($candidate === null) {
-            $this->error('候補が見つかりません: '.$this->argument('id'));
+            $this->error('品番が見つかりません: '.$this->argument('id'));
 
             return self::FAILURE;
         }
@@ -80,11 +80,12 @@ final class EbayPromoteCandidate extends Command
             'name_ja' => $nameJa,
             'maker' => trim((string) ($this->option('maker') ?: $candidate->brand ?? '')),
             'kind' => trim((string) ($this->option('kind') ?: $candidate->kind)),
-            'part_number' => $candidate->part_number,
-            'part_number_normalized' => ModelPart::normalizePartNumber($candidate->part_number),
+            'part_number' => $candidate->mpn_raw,
+            'part_number_normalized' => ModelPart::normalizePartNumber($candidate->mpn_raw),
             'quantity' => max(1, (int) $this->option('quantity')),
             'frame_code' => '',
-            'year_range' => trim(($candidate->year_from ?? '').'-'.($candidate->year_to ?? ''), '-'),
+            // 年式の限定は人が確かめて入れるもの。eBayの出品からは作らない
+            'year_range' => '',
             'source_1_name' => trim((string) $this->option('source-1')) ?: null,
             'source_2_name' => trim((string) $this->option('source-2')) ?: null,
             'verified_at' => Carbon::today(),

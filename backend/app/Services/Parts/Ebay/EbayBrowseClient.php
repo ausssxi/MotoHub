@@ -124,6 +124,45 @@ final class EbayBrowseClient implements BrowseSource
         ];
     }
 
+    /**
+     * 共通ヘッダー。
+     *
+     * ★ EPN（eBay Partner Network）のキャンペーンIDがあれば X-EBAY-C-ENDUSERCTX に付ける。
+     *   付けると応答に itemAffiliateWebUrl が入る。IDはログにも画面にも出さない。
+     *
+     * @return array<string, string>
+     */
+    private function headers(): array
+    {
+        $headers = [
+            'X-EBAY-C-MARKETPLACE-ID' => (string) config('services.ebay.marketplace', 'EBAY_US'),
+            // 外部サイトへ出すときの作法。連絡先を入れる
+            'User-Agent' => 'MotoHub/1.0 (+https://motohub.jp; info@motohub.jp)',
+        ];
+
+        $campaignId = trim((string) config('services.ebay.epn_campaign_id'));
+        if ($campaignId !== '') {
+            $headers['X-EBAY-C-ENDUSERCTX'] = 'affiliateCampaignId='.$campaignId;
+        }
+
+        return $headers;
+    }
+
+    /** 今日の呼び出し数を数える（日次枠の目安。キーは環境ごと・日ごと）。 */
+    private function countCall(): void
+    {
+        $key = $this->callCounterKey();
+
+        // 無ければ作ってから増やす（明日の 00:00 すぎに自然に消える長さで持つ）
+        Cache::add($key, 0, 60 * 60 * 36);
+        Cache::increment($key);
+    }
+
+    private function callCounterKey(): string
+    {
+        return 'ebay:api_calls:v1:'.$this->environment().':'.now()->format('Y-m-d');
+    }
+
     /** このカテゴリは適合（fitment）に対応していないと分かっているか。 */
     private function fitmentUnsupported(string $categoryId): bool
     {
@@ -172,11 +211,38 @@ final class EbayBrowseClient implements BrowseSource
 
     public function getItem(string $itemId): ?array
     {
+        return $this->fetchItem($itemId)['item'];
+    }
+
+    /**
+     * 出品1件を取りに行き、結果の種類まで返す。
+     *
+     * ★ 「終了した出品」と「こちらの都合で取れなかった」を区別するために要る。
+     *   404 は終了・削除＝表示をやめる合図。429や通信エラーは次回に回す（消さない）。
+     */
+    public function fetchItem(string $itemId): array
+    {
         if (trim($itemId) === '') {
-            return null;
+            return ['ok' => false, 'status' => null, 'gone' => false, 'item' => null];
         }
 
-        return $this->get('/buy/browse/v1/item/'.rawurlencode($itemId), [], 'item:'.$itemId);
+        $this->lastError = null;
+        $item = $this->get('/buy/browse/v1/item/'.rawurlencode($itemId), [], 'item:'.$itemId);
+        $status = $this->lastError['status'] ?? null;
+
+        return [
+            'ok' => $item !== null,
+            'status' => $status,
+            // 404/410＝eBayに無い（終了・削除）。これだけを「終了」と見なす
+            'gone' => in_array($status, [404, 410], true),
+            'item' => $item,
+        ];
+    }
+
+    /** 今日この環境で何回APIを叩いたか（日次枠を焦がさないための目安）。 */
+    public function callsToday(): int
+    {
+        return (int) Cache::get($this->callCounterKey(), 0);
     }
 
     /**
@@ -201,6 +267,8 @@ final class EbayBrowseClient implements BrowseSource
         if (! $this->gate->acquireSlot()) {
             return null;
         }
+
+        $this->countCall();
 
         $response = Http::asForm()
             ->withBasicAuth($clientId, $secret)
@@ -268,12 +336,10 @@ final class EbayBrowseClient implements BrowseSource
             return null;
         }
 
+        $this->countCall();
+
         $response = Http::withToken($token)
-            ->withHeaders([
-                'X-EBAY-C-MARKETPLACE-ID' => (string) config('services.ebay.marketplace', 'EBAY_US'),
-                // 外部サイトへ出すときの作法。連絡先を入れる
-                'User-Agent' => 'MotoHub/1.0 (+https://motohub.jp; info@motohub.jp)',
-            ])
+            ->withHeaders($this->headers())
             ->timeout(self::TIMEOUT)
             ->get($this->baseUrl().$path, $params);
 
