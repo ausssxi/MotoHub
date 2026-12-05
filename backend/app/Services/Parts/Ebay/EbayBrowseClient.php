@@ -79,7 +79,54 @@ final class EbayBrowseClient implements BrowseSource
 
         $json = $this->get('/buy/browse/v1/item_summary/search', $params, 'search:'.$query);
 
-        return is_array($json['itemSummaries'] ?? null) ? $json['itemSummaries'] : [];
+        return [
+            'items' => is_array($json['itemSummaries'] ?? null) ? $json['itemSummaries'] : [],
+            'total' => isset($json['total']) ? (int) $json['total'] : null,
+            'warnings' => is_array($json['warnings'] ?? null) ? $json['warnings'] : [],
+            'params' => $params,
+            // ★ json が null＝呼べていない（認証・レート・通信）。0件とは別物として扱う
+            'ok' => $json !== null,
+        ];
+    }
+
+    /**
+     * 認証と疎通の確認。トークンが取れるかだけを見る（検索はしない）。
+     * ★ キー・トークンは返さない。返すのは eBay のエラー種別と説明だけ。
+     */
+    public function checkConnection(): array
+    {
+        if (! $this->hasCredentials()) {
+            return ['ok' => false, 'status' => null, 'message' => 'EBAY_CLIENT_ID / EBAY_CLIENT_SECRET が設定されていません。'];
+        }
+
+        if ($this->gate->isPaused()) {
+            return ['ok' => false, 'status' => 429, 'message' => $this->gate->pausedReason()];
+        }
+
+        if (! $this->gate->acquireSlot()) {
+            return ['ok' => false, 'status' => null, 'message' => '順番待ちが長すぎるため中止しました。'];
+        }
+
+        $response = Http::asForm()
+            ->withBasicAuth(trim((string) config('services.ebay.client_id')), trim((string) config('services.ebay.client_secret')))
+            ->timeout(self::TIMEOUT)
+            ->post($this->baseUrl().'/identity/v1/oauth2/token', [
+                'grant_type' => 'client_credentials',
+                'scope' => 'https://api.ebay.com/oauth/api_scope',
+            ]);
+
+        if ($response->successful() && (string) ($response->json('access_token') ?? '') !== '') {
+            return ['ok' => true, 'status' => $response->status(), 'message' => 'OK'];
+        }
+
+        $error = trim((string) ($response->json('error') ?? ''));
+        $description = trim((string) ($response->json('error_description') ?? ''));
+
+        return [
+            'ok' => false,
+            'status' => $response->status(),
+            'message' => trim($error.' '.$description) ?: mb_substr($response->body(), 0, 200),
+        ];
     }
 
     public function getItem(string $itemId): ?array

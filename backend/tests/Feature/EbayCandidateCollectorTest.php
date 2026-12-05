@@ -189,6 +189,58 @@ it('古い根拠（item_id）は期限で消える', function () {
         ->and(EbayPartCandidate::where('part_number_normalized', '1337031010')->sole()->evidence_count)->toBe(3);
 });
 
+it('適合つきで0件なら、適合を外して1回だけ引き直す', function () {
+    $model = ebayModel();
+
+    // 1回目（適合つき）は0件、2回目（適合なし）は返す取得口
+    $source = new class implements App\Services\Parts\Ebay\BrowseSource
+    {
+        /** @var array<int, array<string, mixed>> */
+        public array $calls = [];
+
+        public function search(string $query, ?string $categoryId = null, array $compatibility = [], int $limit = 20, int $offset = 0): array
+        {
+            $this->calls[] = $compatibility;
+
+            return [
+                'items' => $compatibility === [] ? (new App\Services\Parts\Ebay\EbayMockSource)->search($query)['items'] : [],
+                'total' => $compatibility === [] ? 6 : 0,
+                'warnings' => [],
+                'params' => ['q' => $query],
+                'ok' => true,
+            ];
+        }
+
+        public function getItem(string $itemId): ?array
+        {
+            return (new App\Services\Parts\Ebay\EbayMockSource)->getItem($itemId);
+        }
+
+        public function label(): string
+        {
+            return 'テスト用';
+        }
+
+        public function isLive(): bool
+        {
+            return false;
+        }
+
+        public function checkConnection(): array
+        {
+            return ['ok' => true, 'status' => null, 'message' => 'OK'];
+        }
+    };
+
+    $result = app(EbayCandidateCollector::class)->collect($model, $source);
+
+    expect($source->calls)->toHaveCount(2)              // 引き直しは1回だけ
+        ->and($source->calls[0])->not->toBe([])          // 1回目は適合つき
+        ->and($source->calls[1])->toBe([])               // 2回目は適合なし
+        ->and($result['retried_without_compatibility'])->toBeTrue()
+        ->and($result['candidates'])->not->toBeEmpty();
+});
+
 it('検索語と適合（Year/Make/Model）を車種から組み立てる', function () {
     $model = ebayModel();
     $collector = app(EbayCandidateCollector::class);

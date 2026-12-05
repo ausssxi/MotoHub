@@ -46,7 +46,25 @@ final class EbayMockSource implements BrowseSource
             'itemWebUrl' => $item['itemWebUrl'] ?? null,
         ], $this->items);
 
-        return array_slice($summaries, $offset, $limit);
+        $items = array_slice($summaries, $offset, $limit);
+
+        return [
+            'items' => $items,
+            'total' => count($summaries),
+            'warnings' => [],
+            'params' => array_filter([
+                'q' => $query,
+                'category_ids' => $categoryId,
+                'limit' => $limit,
+                'offset' => $offset,
+            ], fn ($v) => $v !== null && $v !== ''),
+            'ok' => true,
+        ];
+    }
+
+    public function checkConnection(): array
+    {
+        return ['ok' => true, 'status' => null, 'message' => 'モックなので確認は不要です。'];
     }
 
     public function getItem(string $itemId): ?array

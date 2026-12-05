@@ -55,7 +55,11 @@ final class EbayCandidateCollector
      *     inspected: int,
      *     candidates: array<int, array<string, mixed>>,
      *     skipped_no_part_number: int,
-     *     applied: bool
+     *     applied: bool,
+     *     ok: bool,
+     *     total: ?int,
+     *     warnings: array<int, array<string, mixed>>,
+     *     params: array<string, mixed>
      * }
      */
     public function collect(BikeModel $model, BrowseSource $source, bool $apply = false): array
@@ -65,7 +69,18 @@ final class EbayCandidateCollector
         $searchLimit = (int) config('ebay.search_limit', 20);
         $detailLimit = (int) config('ebay.detail_limit', 10);
 
-        $summaries = $source->search($query, $categoryId, $this->compatibility($model), $searchLimit);
+        $compatibility = $this->compatibility($model);
+        $search = $source->search($query, $categoryId, $compatibility, $searchLimit);
+
+        // ★ 適合（Year/Make/Model）はeBayのカタログ表記と一致しないと0件になる
+        //   （旧車はカタログに載っていないことが多い）。0件なら1回だけ外して引き直す。
+        $retriedWithoutCompatibility = false;
+        if ($search['ok'] && $search['items'] === [] && $compatibility !== []) {
+            $search = $source->search($query, $categoryId, [], $searchLimit);
+            $retriedWithoutCompatibility = true;
+        }
+
+        $summaries = $search['items'];
 
         $rows = [];
         $skipped = 0;
@@ -148,6 +163,12 @@ final class EbayCandidateCollector
             'candidates' => $candidates,
             'skipped_no_part_number' => $skipped,
             'applied' => $applied,
+            // ★ 0件だったときの切り分け用（APIに届いたか・eBayの総件数・警告・送った値）
+            'ok' => $search['ok'],
+            'total' => $search['total'],
+            'warnings' => $search['warnings'],
+            'params' => $search['params'],
+            'retried_without_compatibility' => $retriedWithoutCompatibility,
         ];
     }
 

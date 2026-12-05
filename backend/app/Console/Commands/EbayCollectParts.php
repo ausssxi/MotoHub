@@ -29,6 +29,7 @@ final class EbayCollectParts extends Command
         {--limit=5 : 1車種あたり明細を見る出品の上限}
         {--dry-run : 表示するだけ（既定）}
         {--apply : DBに書き込む（規約確認が済むまで無効）}
+        {--no-category : カテゴリで絞らずに検索する（0件のときの切り分け用）}
         {--mock : キーがあってもモックを使う}';
 
     protected $description = 'eBay Browse API から純正品番の候補を集める（既定 dry-run）';
@@ -59,8 +60,33 @@ final class EbayCollectParts extends Command
             $this->warn('キーが無い（または --mock）ので、モックの応答で動かしています。');
         }
 
+        // ★ 認証を先に確かめる。ここを飛ばすと、認証が通っていないだけなのに
+        //   「出品0件」と見えてしまう（実際に 2026-12-05 にそう誤解した）。
+        $check = $source->checkConnection();
+        if (! $check['ok']) {
+            $this->error('eBayに接続できません'.($check['status'] ? '（HTTP '.$check['status'].'）' : ''));
+            $this->line('  理由: '.$check['message']);
+
+            if (str_contains($check['message'], 'invalid_client')) {
+                $this->line('  → .env の EBAY_CLIENT_ID（App ID）と EBAY_CLIENT_SECRET（Cert ID）を確認してください。');
+                $this->line('    Cert ID は「PRD-…」の形です。UUID（8-4-4-4-12）は Dev ID なので、ここには入りません。');
+                $this->line('    EBAY_ENV は production か sandbox のどちらかです。');
+            }
+
+            return self::FAILURE;
+        }
+
+        if ($source->isLive()) {
+            $this->info('認証OK（アプリトークンを取得できました）');
+        }
+
         // 明細を見る件数は、暴発しないようオプションで上書きする
         config(['ebay.detail_limit' => max(1, (int) $this->option('limit'))]);
+
+        if ($this->option('no-category')) {
+            config(['ebay.category_id' => null]);
+            $this->warn('カテゴリ指定を外して検索します（部品以外も混ざります）。');
+        }
 
         foreach ($models as $model) {
             $this->newLine();
@@ -68,12 +94,30 @@ final class EbayCollectParts extends Command
 
             $result = $collector->collect($model, $source, $apply);
 
-            $this->line('  検索語: '.$result['query']);
-            $this->line('  出品 '.$result['searched'].'件ヒット → 明細 '.$result['inspected'].'件を確認'
+            // ★ 何を送ったかを必ず出す（0件のとき、送った値が原因かどうかを見るため）
+            $this->line('  送信: '.json_encode($result['params'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+
+            if ($result['retried_without_compatibility']) {
+                $this->warn('  適合（Year/Make/Model）付きでは0件だったので、適合を外して引き直しました。');
+            }
+            $this->line('  eBayの総件数(total): '.($result['total'] ?? '-')
+                .' / 受け取り '.$result['searched'].'件 → 明細 '.$result['inspected'].'件を確認'
                 .'（品番なし '.$result['skipped_no_part_number'].'件）');
 
+            foreach ($result['warnings'] as $warning) {
+                $this->warn('  warning: '.trim(($warning['message'] ?? '').' '.($warning['longMessage'] ?? '')));
+            }
+
+            if (! $result['ok']) {
+                $this->error('  eBayから応答を受け取れませんでした（認証・レート制限・通信のいずれか）。storage/logs/laravel.log を見てください。');
+
+                continue;
+            }
+
             if ($result['candidates'] === []) {
-                $this->warn('  品番の候補は取れませんでした。');
+                $this->warn($result['searched'] === 0
+                    ? '  この条件では出品が0件でした（APIは通っています）。--no-category を付けるか、検索語を見直してください。'
+                    : '  出品はありましたが、品番の候補は取れませんでした。');
 
                 continue;
             }

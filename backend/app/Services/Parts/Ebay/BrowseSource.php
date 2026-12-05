@@ -15,12 +15,28 @@ namespace App\Services\Parts\Ebay;
 interface BrowseSource
 {
     /**
-     * キーワード＋カテゴリ＋適合（Year/Make/Model）で検索し、出品の要約を返す。
+     * キーワード＋カテゴリ＋適合（Year/Make/Model）で検索する。
+     *
+     * ★ 0件のとき「APIに届いていない」のか「本当に0件」なのかを切り分けられるよう、
+     *   送ったパラメータと eBay が返した total / warnings も一緒に返す。
      *
      * @param  array{year?: string, make?: string, model?: string}  $compatibility  空なら適合で絞らない
-     * @return array<int, array<string, mixed>> itemSummaries（取れなければ空）
+     * @return array{
+     *     items: array<int, array<string, mixed>>,
+     *     total: ?int,
+     *     warnings: array<int, array<string, mixed>>,
+     *     params: array<string, mixed>,
+     *     ok: bool
+     * }
      */
     public function search(string $query, ?string $categoryId = null, array $compatibility = [], int $limit = 20, int $offset = 0): array;
+
+    /**
+     * 認証と疎通が取れるか。取れなければ理由を返す（モックは常に ok）。
+     *
+     * @return array{ok: bool, status: ?int, message: string}
+     */
+    public function checkConnection(): array;
 
     /**
      * 出品1件の明細（mpn / brand / localizedAspects）。取れなければ null。

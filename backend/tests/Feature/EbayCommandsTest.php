@@ -43,6 +43,73 @@ it('キーが無ければモックで動き、dry-run ではDBが変わらない
     expect(EbayPartCandidate::count())->toBe(0);
 });
 
+it('認証に失敗したら「0件」ではなく、認証エラーとして止まる（回帰）', function () {
+    ebayCommandModel();
+
+    // 本物のクライアントを使わせる。トークンの取得だけ失敗させる
+    config([
+        'services.ebay.client_id' => 'Dummy-App-PRD-xxxxxxxxx-xxxxxxxx',
+        'services.ebay.client_secret' => 'wrong-secret',
+        'services.ebay.env' => 'production',
+    ]);
+    Illuminate\Support\Facades\Http::fake([
+        'api.ebay.com/identity/v1/oauth2/token' => Illuminate\Support\Facades\Http::response(
+            ['error' => 'invalid_client', 'error_description' => 'client authentication failed'], 401
+        ),
+    ]);
+
+    $this->artisan('parts:ebay-collect --models=gt750 --dry-run')
+        ->expectsOutputToContain('eBayに接続できません')
+        ->expectsOutputToContain('invalid_client')
+        // 「出品0件」で終わらせない
+        ->doesntExpectOutputToContain('出品が0件でした')
+        ->assertFailed();
+});
+
+it('認証が通れば、0件は0件として報告する（total と送信内容を出す）', function () {
+    ebayCommandModel();
+
+    config([
+        'services.ebay.client_id' => 'Dummy-App-PRD-xxxxxxxxx-xxxxxxxx',
+        'services.ebay.client_secret' => 'PRD-dummy',
+        'services.ebay.env' => 'production',
+    ]);
+    Illuminate\Support\Facades\Http::fake([
+        'api.ebay.com/identity/v1/oauth2/token' => Illuminate\Support\Facades\Http::response(['access_token' => 'dummy', 'expires_in' => 7200]),
+        'api.ebay.com/buy/browse/v1/item_summary/search*' => Illuminate\Support\Facades\Http::response([
+            'total' => 0,
+            'warnings' => [['message' => 'The compatibility filter was ignored.']],
+        ]),
+    ]);
+
+    $this->artisan('parts:ebay-collect --models=gt750 --dry-run')
+        ->expectsOutputToContain('認証OK')
+        ->expectsOutputToContain('"q":"Suzuki GT750 parts"')
+        ->expectsOutputToContain('eBayの総件数(total): 0')
+        ->expectsOutputToContain('The compatibility filter was ignored.')
+        ->expectsOutputToContain('この条件では出品が0件でした')
+        ->assertSuccessful();
+});
+
+it('--no-category でカテゴリを外して検索できる', function () {
+    ebayCommandModel();
+
+    config([
+        'services.ebay.client_id' => 'Dummy-App-PRD-xxxxxxxxx-xxxxxxxx',
+        'services.ebay.client_secret' => 'PRD-dummy',
+        'services.ebay.env' => 'production',
+    ]);
+    Illuminate\Support\Facades\Http::fake([
+        'api.ebay.com/identity/v1/oauth2/token' => Illuminate\Support\Facades\Http::response(['access_token' => 'dummy', 'expires_in' => 7200]),
+        'api.ebay.com/buy/browse/v1/item_summary/search*' => Illuminate\Support\Facades\Http::response(['total' => 0]),
+    ]);
+
+    $this->artisan('parts:ebay-collect --models=gt750 --dry-run --no-category')
+        ->expectsOutputToContain('カテゴリ指定を外して検索します')
+        ->doesntExpectOutputToContain('category_ids')
+        ->assertSuccessful();
+});
+
 it('--apply は規約確認が済むまで失敗する', function () {
     ebayCommandModel();
 
