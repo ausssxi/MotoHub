@@ -68,6 +68,25 @@ it('mpn・aspects・タイトルの順で品番を取り出す', function () {
     expect($collector->extract(['title' => 'part', 'mpn' => 'Does Not Apply']))->toBeNull();
 });
 
+it('1つの出品に品番が2つ並んでいたら、両方を候補にする', function () {
+    $collector = app(EbayCandidateCollector::class);
+
+    // eBayの実データにあった形（2026-12-05 SR400 の出品）
+    $found = $collector->extractAll([
+        'title' => 'Yamaha SR400 side cover set',
+        'brand' => 'Yamaha',
+        'mpn' => '2RD-83570-10-00, 2RD-83540-20-00',
+    ]);
+
+    expect($found)->toHaveCount(2)
+        ->and($found[0]['part_number'])->toBe('2RD-83570-10-00')
+        ->and($found[1]['part_number'])->toBe('2RD-83540-20-00')
+        ->and($found[1]['source_field'])->toBe('mpn');
+
+    // 区切りが無ければ1つのまま（品番の途中で割らない）
+    expect($collector->extractAll(['mpn' => '3HT-11310-20-00', 'brand' => 'Yamaha']))->toHaveCount(1);
+});
+
 it('異なる出品3件以上で multi、1〜2件で single', function () {
     $model = ebayModel();
 

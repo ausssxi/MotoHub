@@ -59,7 +59,9 @@ final class EbayCandidateCollector
      *     ok: bool,
      *     total: ?int,
      *     warnings: array<int, array<string, mixed>>,
-     *     params: array<string, mixed>
+     *     params: array<string, mixed>,
+     *     error: array{status: int, errors: array<int, string>, ids: array<int, int>}|null,
+     *     retried_without_compatibility: bool
      * }
      */
     public function collect(BikeModel $model, BrowseSource $source, bool $apply = false): array
@@ -72,10 +74,12 @@ final class EbayCandidateCollector
         $compatibility = $this->compatibility($model);
         $search = $source->search($query, $categoryId, $compatibility, $searchLimit);
 
-        // ★ 適合（Year/Make/Model）はeBayのカタログ表記と一致しないと0件になる
-        //   （旧車はカタログに載っていないことが多い）。0件なら1回だけ外して引き直す。
+        // ★ 適合（Year/Make/Model）は、そもそも使えないカテゴリがある
+        //   （カテゴリ6028は「The category ID submitted does not support fitment.」= HTTP 400）。
+        //   また旧車はeBayのカタログに載っておらず0件になりやすい。
+        //   どちらの場合も、適合を外して1回だけ引き直す。
         $retriedWithoutCompatibility = false;
-        if ($search['ok'] && $search['items'] === [] && $compatibility !== []) {
+        if ($compatibility !== [] && (! $search['ok'] || $search['items'] === [])) {
             $search = $source->search($query, $categoryId, [], $searchLimit);
             $retriedWithoutCompatibility = true;
         }
@@ -95,37 +99,40 @@ final class EbayCandidateCollector
             $item = $source->getItem($itemId) ?? $summary;
             $inspected++;
 
-            $found = $this->extract($item);
-            if ($found === null) {
+            // 1つの出品に品番が複数あることがある（mpn欄に「A, B」と並ぶ実例あり）
+            $foundList = $this->extractAll($item);
+            if ($foundList === []) {
                 $skipped++;
 
                 continue;
             }
 
-            $key = $found['normalized'];
-            if (! isset($rows[$key])) {
-                $rows[$key] = [
-                    'part_number' => $found['part_number'],
-                    'part_number_normalized' => $key,
-                    'brand' => $found['brand'],
-                    'kind' => $this->kind($found['brand']),
-                    'source_field' => $found['source_field'],
-                    'item_ids' => [],
-                ];
-            }
+            foreach ($foundList as $found) {
+                $key = $found['normalized'];
+                if (! isset($rows[$key])) {
+                    $rows[$key] = [
+                        'part_number' => $found['part_number'],
+                        'part_number_normalized' => $key,
+                        'brand' => $found['brand'],
+                        'kind' => $this->kind($found['brand']),
+                        'source_field' => $found['source_field'],
+                        'item_ids' => [],
+                    ];
+                }
 
-            // 同じ出品を二度数えない（＝「異なる出品◯件」の◯を正しく出す）
-            $rows[$key]['item_ids'][$itemId] = true;
+                // 同じ出品を二度数えない（＝「異なる出品◯件」の◯を正しく出す）
+                $rows[$key]['item_ids'][$itemId] = true;
 
-            // 品番の出どころは強いほうを残す（mpn > aspects > title）
-            if ($this->rank($found['source_field']) > $this->rank($rows[$key]['source_field'])) {
-                $rows[$key]['source_field'] = $found['source_field'];
-                $rows[$key]['part_number'] = $found['part_number'];
-            }
-            // ブランドは分かったところで埋める
-            if ($rows[$key]['brand'] === null && $found['brand'] !== null) {
-                $rows[$key]['brand'] = $found['brand'];
-                $rows[$key]['kind'] = $this->kind($found['brand']);
+                // 品番の出どころは強いほうを残す（mpn > aspects > title）
+                if ($this->rank($found['source_field']) > $this->rank($rows[$key]['source_field'])) {
+                    $rows[$key]['source_field'] = $found['source_field'];
+                    $rows[$key]['part_number'] = $found['part_number'];
+                }
+                // ブランドは分かったところで埋める
+                if ($rows[$key]['brand'] === null && $found['brand'] !== null) {
+                    $rows[$key]['brand'] = $found['brand'];
+                    $rows[$key]['kind'] = $this->kind($found['brand']);
+                }
             }
         }
 
@@ -168,7 +175,9 @@ final class EbayCandidateCollector
             'total' => $search['total'],
             'warnings' => $search['warnings'],
             'params' => $search['params'],
+            'error' => $search['error'] ?? null,
             'retried_without_compatibility' => $retriedWithoutCompatibility,
+            'compatibility_skipped' => (bool) ($search['compatibility_skipped'] ?? false),
         ];
     }
 
@@ -179,25 +188,43 @@ final class EbayCandidateCollector
     }
 
     /**
-     * 出品1件から品番を取り出す。取れなければ null。
+     * 出品1件から品番を取り出す（先頭の1つ）。取れなければ null。
      *
      * @param  array<string, mixed>  $item
      * @return array{part_number: string, normalized: string, brand: ?string, source_field: string}|null
      */
     public function extract(array $item): ?array
     {
+        return $this->extractAll($item)[0] ?? null;
+    }
+
+    /**
+     * 出品1件から品番を全部取り出す。
+     *
+     * ★ 1つの出品が複数の品番を持つことがある（「2RD-83570-10-00, 2RD-83540-20-00」のように
+     *   mpn欄に2つ入っている実例あり。2026-12-05 にeBayの実データで確認）。
+     *   区切り文字で分けて、それぞれを別の候補として数える。
+     *
+     * @param  array<string, mixed>  $item
+     * @return array<int, array{part_number: string, normalized: string, brand: ?string, source_field: string}>
+     */
+    public function extractAll(array $item): array
+    {
         $brand = $this->brand($item);
 
         // ① APIの構造化項目
-        $mpn = trim((string) ($item['mpn'] ?? ''));
-        if ($this->usable($mpn)) {
-            return $this->found($mpn, $brand, 'mpn');
+        $found = $this->fromValue((string) ($item['mpn'] ?? ''), $brand, 'mpn');
+        if ($found !== []) {
+            return $found;
         }
 
         // ② localizedAspects の Manufacturer Part Number / MPN
         $aspect = $this->aspect($item, ['manufacturer part number', 'mpn', 'oem part number']);
-        if ($aspect !== null && $this->usable($aspect)) {
-            return $this->found($aspect, $brand, 'aspects');
+        if ($aspect !== null) {
+            $found = $this->fromValue($aspect, $brand, 'aspects');
+            if ($found !== []) {
+                return $found;
+            }
         }
 
         // ③ タイトルから正規表現（純正品番の形 → 既存の抽出器の順。AIは使わない）
@@ -205,16 +232,46 @@ final class EbayCandidateCollector
 
         foreach (self::OEM_TITLE_PATTERNS as $pattern) {
             if (preg_match($pattern, $title, $m) === 1 && $this->usable($m[1])) {
-                return $this->found($m[1], $brand, 'title');
+                return [$this->found($m[1], $brand, 'title')];
             }
         }
 
         $fromTitle = PartsCodeExtractor::extractPartNumber($title);
         if ($fromTitle !== null && $this->usable($fromTitle)) {
-            return $this->found($fromTitle, $brand, 'title');
+            return [$this->found($fromTitle, $brand, 'title')];
         }
 
-        return null;
+        return [];
+    }
+
+    /**
+     * 「2RD-83570-10-00, 2RD-83540-20-00」のような欄を、品番ごとに分ける。
+     * 使えない値（Does Not Apply 等）は落とす。
+     *
+     * @return array<int, array{part_number: string, normalized: string, brand: ?string, source_field: string}>
+     */
+    private function fromValue(string $value, ?string $brand, string $sourceField): array
+    {
+        $out = [];
+        $seen = [];
+
+        // 区切りはカンマ・読点・セミコロン・スラッシュ・縦棒・改行だけ（空白では割らない）
+        foreach (preg_split('/[,、;；\/|\r\n]+/u', $value) ?: [] as $piece) {
+            $piece = trim($piece);
+            if ($piece === '' || ! $this->usable($piece)) {
+                continue;
+            }
+
+            $found = $this->found($piece, $brand, $sourceField);
+            if (isset($seen[$found['normalized']])) {
+                continue;
+            }
+
+            $seen[$found['normalized']] = true;
+            $out[] = $found;
+        }
+
+        return $out;
     }
 
     /**

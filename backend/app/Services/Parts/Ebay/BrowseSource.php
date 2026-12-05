@@ -26,7 +26,8 @@ interface BrowseSource
      *     total: ?int,
      *     warnings: array<int, array<string, mixed>>,
      *     params: array<string, mixed>,
-     *     ok: bool
+     *     ok: bool,
+     *     error: array{status: int, errors: array<int, string>, ids: array<int, int>}|null
      * }
      */
     public function search(string $query, ?string $categoryId = null, array $compatibility = [], int $limit = 20, int $offset = 0): array;

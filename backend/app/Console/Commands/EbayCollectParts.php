@@ -98,7 +98,9 @@ final class EbayCollectParts extends Command
             $this->line('  送信: '.json_encode($result['params'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
 
             if ($result['retried_without_compatibility']) {
-                $this->warn('  適合（Year/Make/Model）付きでは0件だったので、適合を外して引き直しました。');
+                $this->warn('  適合（Year/Make/Model）付きでは取れなかったので、適合を外して引き直しました。');
+            } elseif ($result['compatibility_skipped']) {
+                $this->line('  ※ このカテゴリは適合（fitment）に対応していないため、適合フィルタは付けていません。');
             }
             $this->line('  eBayの総件数(total): '.($result['total'] ?? '-')
                 .' / 受け取り '.$result['searched'].'件 → 明細 '.$result['inspected'].'件を確認'
@@ -109,7 +111,11 @@ final class EbayCollectParts extends Command
             }
 
             if (! $result['ok']) {
-                $this->error('  eBayから応答を受け取れませんでした（認証・レート制限・通信のいずれか）。storage/logs/laravel.log を見てください。');
+                // ★ ログを見に行かなくて済むよう、eBayのエラーをそのまま画面に出す
+                $this->error('  eBayがエラーを返しました'.(isset($result['error']['status']) ? '（HTTP '.$result['error']['status'].'）' : '').'。');
+                foreach ($result['error']['errors'] ?? ['内容を取得できませんでした（通信エラーの可能性）。'] as $message) {
+                    $this->line('    '.$message);
+                }
 
                 continue;
             }

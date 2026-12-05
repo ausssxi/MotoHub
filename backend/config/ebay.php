@@ -32,6 +32,12 @@ return [
 
     // eBay US の「eBay Motors > Parts & Accessories > Motorcycle Parts」。
     // 検索を部品カテゴリに閉じ込めるために必ず付ける（車両本体やグッズを拾わないため）。
+    //
+    // ★ このカテゴリは適合（fitment）に対応していない。compatibility_filter を付けると
+    //   HTTP 400「The category ID submitted does not support fitment.」（errorId 12506）が返る
+    //   （2026-12-05 に実際に確認）。コレクターは400を受けたら適合を外して引き直し、
+    //   そのカテゴリでは24時間ほど適合フィルタを付けないよう覚える。
+    //   適合で絞りたい場合は、fitment に対応する末端カテゴリのIDをここに入れること。
     'category_id' => env('EBAY_CATEGORY_ID', '6028'),
 
     // 1車種あたりに見る出品の件数。多く見ても精度は上がらず、APIを余計に叩くだけなので控えめに。

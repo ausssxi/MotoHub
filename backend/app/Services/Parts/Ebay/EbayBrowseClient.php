@@ -29,6 +29,24 @@ final class EbayBrowseClient implements BrowseSource
 
     private const TIMEOUT = 20;
 
+    /**
+     * 「このカテゴリは適合（fitment）に対応していない」と言われたら覚えておくキー。
+     * 毎回ムダに400を食わないよう、しばらく適合フィルタを付けない。
+     */
+    private const NO_FITMENT_KEY_PREFIX = 'ebay:no_fitment:v1:';
+
+    private const NO_FITMENT_TTL = 86400;
+
+    /** eBayが適合非対応のカテゴリに返すエラー番号 */
+    private const ERROR_NO_FITMENT = 12506;
+
+    /**
+     * 直近のエラー（画面に出すため。ログを見に行かなくて済むように）。
+     *
+     * @var array{status: int, errors: array<int, string>, ids: array<int, int>}|null
+     */
+    private ?array $lastError = null;
+
     public function __construct(private readonly EbayRateGate $gate) {}
 
     /** 認証情報が揃っているか（揃っていなければモックに切り替える）。 */
@@ -71,22 +89,45 @@ final class EbayBrowseClient implements BrowseSource
             $params['category_ids'] = $categoryId;
         }
 
-        // 適合（Year/Make/Model）。eBayの仕様で category_ids と一緒のときだけ効く
+        // 適合（Year/Make/Model）。eBayの仕様で category_ids と一緒のときだけ効く。
+        // ★ 「適合に対応していないカテゴリ」と分かっているあいだは付けない（400になるだけなので）
         $filter = $this->compatibilityFilter($compatibility);
+        $skippedCompatibility = false;
         if ($filter !== null && isset($params['category_ids'])) {
-            $params['compatibility_filter'] = $filter;
+            if ($this->fitmentUnsupported((string) $params['category_ids'])) {
+                $skippedCompatibility = true;
+            } else {
+                $params['compatibility_filter'] = $filter;
+            }
         }
 
+        $this->lastError = null;
         $json = $this->get('/buy/browse/v1/item_summary/search', $params, 'search:'.$query);
+
+        // 「このカテゴリは適合に対応していない」と言われたら覚えておく
+        if ($json === null
+            && isset($params['compatibility_filter'], $params['category_ids'])
+            && in_array(self::ERROR_NO_FITMENT, $this->lastError['ids'] ?? [], true)) {
+            Cache::put(self::NO_FITMENT_KEY_PREFIX.$params['category_ids'], true, self::NO_FITMENT_TTL);
+        }
 
         return [
             'items' => is_array($json['itemSummaries'] ?? null) ? $json['itemSummaries'] : [],
             'total' => isset($json['total']) ? (int) $json['total'] : null,
             'warnings' => is_array($json['warnings'] ?? null) ? $json['warnings'] : [],
             'params' => $params,
-            // ★ json が null＝呼べていない（認証・レート・通信）。0件とは別物として扱う
+            // ★ json が null＝呼べていない（認証・レート・通信・400）。0件とは別物として扱う
             'ok' => $json !== null,
+            'error' => $this->lastError,
+            // 適合に対応していないカテゴリと分かっているので、最初から付けなかった
+            'compatibility_skipped' => $skippedCompatibility,
         ];
+    }
+
+    /** このカテゴリは適合（fitment）に対応していないと分かっているか。 */
+    private function fitmentUnsupported(string $categoryId): bool
+    {
+        return (bool) Cache::get(self::NO_FITMENT_KEY_PREFIX.$categoryId, false);
     }
 
     /**
@@ -238,12 +279,15 @@ final class EbayBrowseClient implements BrowseSource
 
         if ($response->status() === 429) {
             $this->gate->pause('EbayBrowseClient', $what);
+            $this->lastError = ['status' => 429, 'errors' => [$this->gate->pausedReason()], 'ids' => []];
 
             return null;
         }
 
         if (! $response->successful()) {
             $this->gate->logErrorResponse('EbayBrowseClient', $response->status(), $what, $response->body());
+            // ★ 画面にも出せるよう、eBayの errors[] を取り出して持っておく
+            $this->lastError = $this->parseError($response->status(), $response->json(), $response->body());
 
             return null;
         }
@@ -251,6 +295,31 @@ final class EbayBrowseClient implements BrowseSource
         $json = $response->json();
 
         return is_array($json) ? $json : null;
+    }
+
+    /**
+     * eBayのエラー応答を、画面に出せる形にする。
+     * 例: {"errors":[{"errorId":12506,"message":"The category ID submitted does not support fitment."}]}
+     *
+     * @param  mixed  $json
+     * @return array{status: int, errors: array<int, string>, ids: array<int, int>}
+     */
+    private function parseError(int $status, $json, string $body): array
+    {
+        $messages = [];
+        $ids = [];
+
+        foreach ((is_array($json) ? $json['errors'] ?? [] : []) as $error) {
+            $ids[] = (int) ($error['errorId'] ?? 0);
+            $messages[] = trim('['.($error['errorId'] ?? '-').'] '
+                .($error['message'] ?? '').' '.($error['longMessage'] ?? ''));
+        }
+
+        if ($messages === []) {
+            $messages[] = mb_substr($body, 0, 200);
+        }
+
+        return ['status' => $status, 'errors' => $messages, 'ids' => $ids];
     }
 
     private function baseUrl(): string

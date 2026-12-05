@@ -91,6 +91,77 @@ it('認証が通れば、0件は0件として報告する（total と送信内�
         ->assertSuccessful();
 });
 
+it('適合非対応カテゴリの400は、適合を外して引き直す（回帰）', function () {
+    ebayCommandModel();
+
+    config([
+        'services.ebay.client_id' => 'Dummy-App-PRD-xxxxxxxxx-xxxxxxxx',
+        'services.ebay.client_secret' => 'PRD-dummy',
+        'services.ebay.env' => 'production',
+    ]);
+
+    // 1回目（compatibility_filter つき）は 400、2回目（適合なし）は1件返す
+    Illuminate\Support\Facades\Http::fake(function ($request) {
+        if (str_contains($request->url(), 'oauth2/token')) {
+            return Illuminate\Support\Facades\Http::response(['access_token' => 'dummy', 'expires_in' => 7200]);
+        }
+
+        if (str_contains($request->url(), 'compatibility_filter')) {
+            return Illuminate\Support\Facades\Http::response([
+                'errors' => [[
+                    'errorId' => 12506,
+                    'domain' => 'API_BROWSE',
+                    'category' => 'REQUEST',
+                    'message' => 'The category ID submitted does not support fitment.',
+                ]],
+            ], 400);
+        }
+
+        // 出品の明細（mpn がある）
+        if (str_contains($request->url(), '/buy/browse/v1/item/')) {
+            return Illuminate\Support\Facades\Http::response([
+                'itemId' => 'v1|9001|0',
+                'title' => 'Yamaha SR400 piston',
+                'brand' => 'Yamaha',
+                'mpn' => '1JR-11631-00',
+            ]);
+        }
+
+        return Illuminate\Support\Facades\Http::response([
+            'total' => 1,
+            'itemSummaries' => [['itemId' => 'v1|9001|0', 'title' => 'Yamaha SR400 piston 1JR-11631-00']],
+        ]);
+    });
+
+    $this->artisan('parts:ebay-collect --models=gt750 --limit=2 --dry-run')
+        ->expectsOutputToContain('適合を外して引き直しました')
+        ->expectsOutputToContain('1JR-11631-00')
+        ->assertSuccessful();
+});
+
+it('eBayのエラーは画面に出す（ログを見に行かせない）', function () {
+    ebayCommandModel();
+
+    config([
+        'services.ebay.client_id' => 'Dummy-App-PRD-xxxxxxxxx-xxxxxxxx',
+        'services.ebay.client_secret' => 'PRD-dummy',
+        'services.ebay.env' => 'production',
+    ]);
+
+    Illuminate\Support\Facades\Http::fake([
+        'api.ebay.com/identity/v1/oauth2/token' => Illuminate\Support\Facades\Http::response(['access_token' => 'dummy', 'expires_in' => 7200]),
+        'api.ebay.com/buy/browse/v1/item_summary/search*' => Illuminate\Support\Facades\Http::response([
+            'errors' => [['errorId' => 12001, 'message' => 'The request is invalid.', 'longMessage' => 'Check the parameters.']],
+        ], 400),
+    ]);
+
+    // ★ expectsOutputToContain は1行につき1つしか消費しないので、1行ぶんをまとめて見る
+    $this->artisan('parts:ebay-collect --models=gt750 --dry-run --no-category')
+        ->expectsOutputToContain('eBayがエラーを返しました（HTTP 400）')
+        ->expectsOutputToContain('[12001] The request is invalid. Check the parameters.')
+        ->assertSuccessful();
+});
+
 it('--no-category でカテゴリを外して検索できる', function () {
     ebayCommandModel();
 

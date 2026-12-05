@@ -59,6 +59,8 @@ final class EbayMockSource implements BrowseSource
                 'offset' => $offset,
             ], fn ($v) => $v !== null && $v !== ''),
             'ok' => true,
+            'error' => null,
+            'compatibility_skipped' => false,
         ];
     }
 
