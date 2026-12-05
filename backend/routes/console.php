@@ -217,3 +217,18 @@ Schedule::command('rental-bike:fetch-price')
 Schedule::command('parts:rollup-clicks --apply')
     ->dailyAt('04:50')->withoutOverlapping()
     ->appendOutputTo(storage_path('logs/parts.log'));
+
+// eBayの品番を集める（毎晩1回）。1晩の車種数とAPI上限は config/ebay.php。
+//   03:40: 夜間の収集チェーン（〜03:00 Webike）とカブり過ぎない時間に置く。
+//   ★ EBAY_APPLY_ENABLED=false のあいだは dry-run として素通りする（書き込まない）。
+Schedule::command('parts:ebay-sync --collect --apply')
+    ->dailyAt('03:40')->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/ebay.log'));
+
+// 出品の生死を見直す（6時間ごと）。規約対応の要。
+//   eBay API License Agreement 8.1(c)：出品情報を6時間以上古くしない
+//   8.1(b)(1)：公開されなくなったものは削除する
+//   → 終了した出品を外し、根拠が0件になった品番を消す。止まると表示側も自然に消える。
+Schedule::command('parts:ebay-sync --refresh --apply')
+    ->everySixHours()->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/ebay.log'));

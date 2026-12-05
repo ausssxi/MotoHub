@@ -1,0 +1,465 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Parts;
+
+use App\Models\BikeModel;
+use App\Models\EbayPart;
+use App\Models\EbayPartSource;
+use App\Models\EbaySyncRun;
+use App\Models\EbaySyncState;
+use App\Services\Parts\Ebay\BrowseSource;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * eBayの品番を自動で集め、出品が終わったら自動で消す。
+ *
+ * ■ なぜ「消す」のが要るか
+ *   eBay API License Agreement 8.1(b)(1)：公開されなくなった eBay Content はアプリから削除する。
+ *   8.1(c)：出品情報は eBay サイトより6時間以上古くしない。
+ *   だから collect（集める）と refresh（見直す）は対で動かす。refresh が止まると、
+ *   表示側が「6時間以内に確認した出品」しか出さないので、自然に表示が消える。
+ *
+ * ■ 書き込みのゲート
+ *   config('ebay.apply_enabled') が false のあいだは、--apply を付けても書き込まない（dry-run）。
+ *   スケジュールから叩いてもエラーにはせず、dry-run として素通りさせる。
+ */
+final class EbayPartSync
+{
+    /** まとめ取り（getItems）で一度に確認する出品の数。eBayの上限が20件 */
+    private const ITEMS_PER_CALL = 20;
+
+    public function __construct(private readonly EbayPartExtractor $extractor) {}
+
+    public function applyEnabled(): bool
+    {
+        return (bool) config('ebay.apply_enabled', false);
+    }
+
+    /**
+     * 集める。アクセスの多い順 → 長く見ていない順に、1晩ぶんの車種を回す。
+     *
+     * @param  array<int, string>  $slugs  指定があればその車種だけ
+     * @return array<string, mixed>
+     */
+    public function collect(BrowseSource $source, bool $apply = false, ?int $modelsLimit = null, array $slugs = []): array
+    {
+        $apply = $apply && $this->applyEnabled();
+        $startedAt = Carbon::now();
+        $callsAtStart = $source->callsToday();
+        $budget = (int) config('ebay.sync.daily_api_calls', 4000);
+
+        $models = $slugs !== [] ? $this->modelsBySlug($slugs) : $this->modelsForTonight($modelsLimit);
+
+        $perModel = [];
+        $newParts = 0;
+        $stoppedByBudget = false;
+
+        foreach ($models as $model) {
+            if ($source->callsToday() >= $budget) {
+                $stoppedByBudget = true;
+                break;
+            }
+
+            $result = $this->collectModel($model, $source, $apply);
+            $perModel[] = $result;
+            $newParts += $result['new_parts'];
+        }
+
+        $run = [
+            'kind' => 'collect',
+            'dry_run' => ! $apply,
+            'models' => count($perModel),
+            'new_parts' => $newParts,
+            'removed_parts' => 0,
+            'ended_sources' => 0,
+            'api_calls' => max(0, $source->callsToday() - $callsAtStart),
+            'note' => $stoppedByBudget ? '1日のAPI呼び出し上限に達したため途中で止めました。' : null,
+            'started_at' => $startedAt,
+            'finished_at' => Carbon::now(),
+        ];
+
+        if ($apply) {
+            EbaySyncRun::create($run);
+        }
+
+        return $run + ['per_model' => $perModel, 'stopped_by_budget' => $stoppedByBudget];
+    }
+
+    /**
+     * 1車種ぶん集める。
+     *
+     * @return array<string, mixed>
+     */
+    public function collectModel(BikeModel $model, BrowseSource $source, bool $apply = false): array
+    {
+        $apply = $apply && $this->applyEnabled();
+
+        $query = $this->extractor->query($model);
+        $categoryId = (string) config('ebay.category_id', '6028') ?: null;
+        $searchLimit = (int) config('ebay.sync.search_limit', 50);
+        $detailLimit = (int) config('ebay.sync.detail_limit', 20);
+
+        $compatibility = $this->extractor->compatibility($model);
+        $search = $source->search($query, $categoryId, $compatibility, $searchLimit);
+
+        // 適合（Year/Make/Model）は、そもそも使えないカテゴリがある（6028はHTTP 400）。
+        // 旧車はeBayのカタログに無く0件にもなりやすい。どちらも適合を外して1回だけ引き直す。
+        $retried = false;
+        if ($compatibility !== [] && (! $search['ok'] || $search['items'] === [])) {
+            $search = $source->search($query, $categoryId, [], $searchLimit);
+            $retried = true;
+        }
+
+        $rows = [];
+        $inspected = 0;
+        $skipped = 0;
+
+        foreach (array_slice($search['items'], 0, $detailLimit) as $summary) {
+            $itemId = (string) ($summary['itemId'] ?? '');
+            if ($itemId === '') {
+                continue;
+            }
+
+            $fetched = $source->fetchItem($itemId);
+            $item = $fetched['item'] ?? $summary;
+            $inspected++;
+
+            // 1つの出品に品番が複数あることがある（mpn欄に「A, B」と並ぶ実例あり）
+            $foundList = $this->extractor->extractAll($item);
+            if ($foundList === []) {
+                $skipped++;   // 品番がない出品は保存しない
+
+                continue;
+            }
+
+            $sourceRow = $this->extractor->sourceRow($item, $summary);
+
+            foreach ($foundList as $found) {
+                $key = $found['normalized'];
+
+                $rows[$key] ??= [
+                    'mpn' => $key,
+                    'mpn_raw' => $found['part_number'],
+                    'brand' => $found['brand'],
+                    'kind' => $this->extractor->kind($found['brand']),
+                    'source' => $found['source_field'],
+                    'sources' => [],
+                ];
+
+                // 品番の出どころは強いほうを残す（mpn > aspects > title）
+                if ($this->extractor->rank($found['source_field']) > $this->extractor->rank($rows[$key]['source'])) {
+                    $rows[$key]['source'] = $found['source_field'];
+                    $rows[$key]['mpn_raw'] = $found['part_number'];
+                }
+                if ($rows[$key]['brand'] === null && $found['brand'] !== null) {
+                    $rows[$key]['brand'] = $found['brand'];
+                    $rows[$key]['kind'] = $this->extractor->kind($found['brand']);
+                }
+
+                $rows[$key]['sources'][$sourceRow['item_id']] = $sourceRow;
+            }
+        }
+
+        $parts = array_values(array_map(function (array $row) {
+            $row['live_count'] = count($row['sources']);
+
+            return $row;
+        }, $rows));
+
+        // 根拠の多い順 → 品番順（見せる順番を安定させる）
+        usort($parts, fn (array $a, array $b) => [$b['live_count'], $a['mpn']] <=> [$a['live_count'], $b['mpn']]);
+
+        $newParts = 0;
+        if ($apply) {
+            $newParts = $this->save($model, $parts);
+        }
+
+        return [
+            'model' => $model,
+            'query' => $query,
+            'params' => $search['params'],
+            'ok' => $search['ok'],
+            'total' => $search['total'],
+            'warnings' => $search['warnings'],
+            'error' => $search['error'] ?? null,
+            'retried_without_compatibility' => $retried,
+            'compatibility_skipped' => (bool) ($search['compatibility_skipped'] ?? false),
+            'searched' => count($search['items']),
+            'inspected' => $inspected,
+            'skipped_no_part_number' => $skipped,
+            'parts' => $parts,
+            'new_parts' => $newParts,
+            'applied' => $apply,
+        ];
+    }
+
+    /**
+     * 見直す（規約対応の要）。
+     * 6時間以上確認していない出品をeBayで確かめ、終わっていたら表示から外し、
+     * 根拠が0件になった品番は消す。
+     *
+     * @return array<string, mixed>
+     */
+    public function refresh(BrowseSource $source, bool $apply = false, ?int $limit = null): array
+    {
+        $apply = $apply && $this->applyEnabled();
+        $startedAt = Carbon::now();
+        $callsAtStart = $source->callsToday();
+        $budget = (int) config('ebay.sync.daily_api_calls', 4000);
+        $limit ??= (int) config('ebay.sync.refresh_limit', 500);
+
+        $stale = EbayPartSource::query()
+            ->where('is_live', true)
+            ->where(fn ($q) => $q->whereNull('checked_at')->orWhere('checked_at', '<', EbayPart::freshSince()))
+            ->orderBy('checked_at')
+            ->limit(max(1, $limit))
+            ->get();
+
+        $ended = 0;
+        $checked = 0;
+        $stoppedByBudget = false;
+
+        // ★ 20件ずつまとめて確認する（getItems）。1件ずつ取るより呼び出し数が1/20で済むので、
+        //   同じ枠でより多くの出品を「6時間以内に確認した」状態に保てる。
+        foreach ($stale->chunk(self::ITEMS_PER_CALL) as $chunk) {
+            if ($source->callsToday() >= $budget) {
+                $stoppedByBudget = true;
+                break;
+            }
+
+            $result = $source->fetchItems($chunk->pluck('item_id')->all());
+
+            // ★ まとめ取りが使えないキーセット（403）なら、1件ずつに落として続ける。
+            //   eBayの承認が下りれば、何も変えずにまとめ取りへ戻る。
+            if (! $result['ok'] && ($result['denied'] ?? false)) {
+                foreach ($chunk as $row) {
+                    if ($source->callsToday() >= $budget) {
+                        $stoppedByBudget = true;
+                        break 2;
+                    }
+
+                    $checked++;
+                    $ended += $this->refreshOne($row, $source, $apply);
+                }
+
+                continue;
+            }
+
+            // 呼び出しそのものが失敗（429・通信エラー）。何も判断せず次回に回す
+            if (! $result['ok']) {
+                continue;
+            }
+
+            $gone = array_flip($result['gone']);
+            $unknown = array_flip($result['unknown']);
+
+            foreach ($chunk as $row) {
+                $checked++;
+
+                if (isset($result['items'][$row->item_id])) {
+                    $this->touchSource($row, $result['items'][$row->item_id], $apply);
+
+                    continue;
+                }
+
+                if (isset($gone[$row->item_id])) {
+                    $ended++;
+                    if ($apply) {
+                        $row->update(['is_live' => false, 'checked_at' => Carbon::now()]);
+                    }
+
+                    continue;
+                }
+
+                // まとめ取りで判断がつかなかったものだけ、1件ずつ確かめ直す
+                if (isset($unknown[$row->item_id])) {
+                    $ended += $this->refreshOne($row, $source, $apply);
+                }
+            }
+        }
+
+        $removed = $apply ? $this->removeDeadParts() : $this->countDeadParts();
+
+        $run = [
+            'kind' => 'refresh',
+            'dry_run' => ! $apply,
+            'models' => 0,
+            'new_parts' => 0,
+            'removed_parts' => $removed,
+            'ended_sources' => $ended,
+            'api_calls' => max(0, $source->callsToday() - $callsAtStart),
+            'note' => $stoppedByBudget ? '1日のAPI呼び出し上限に達したため途中で止めました。' : null,
+            'started_at' => $startedAt,
+            'finished_at' => Carbon::now(),
+        ];
+
+        if ($apply) {
+            EbaySyncRun::create($run);
+        }
+
+        return $run + ['checked' => $checked, 'stale' => $stale->count(), 'stopped_by_budget' => $stoppedByBudget];
+    }
+
+    /**
+     * 出品1件を確かめる。終了していたら表示から外して 1 を返す。
+     *
+     * ★ 404/410（eBayに無い）だけを「終了」と見なす。
+     *   429や通信エラーで消すと、生きている出品まで消えてしまう。
+     */
+    private function refreshOne(EbayPartSource $row, BrowseSource $source, bool $apply): int
+    {
+        $fetched = $source->fetchItem($row->item_id);
+
+        if ($fetched['gone']) {
+            if ($apply) {
+                $row->update(['is_live' => false, 'checked_at' => Carbon::now()]);
+            }
+
+            return 1;
+        }
+
+        if ($fetched['ok']) {
+            $this->touchSource($row, $fetched['item'], $apply);
+        }
+
+        return 0;
+    }
+
+    /** 出品が生きていた。表示用の項目と確認時刻を更新する。 */
+    private function touchSource(EbayPartSource $row, array $item, bool $apply): void
+    {
+        if (! $apply) {
+            return;
+        }
+
+        $fresh = $this->extractor->sourceRow($item);
+
+        $row->update([
+            'title' => $fresh['title'] ?? $row->title,
+            'image_url' => $fresh['image_url'] ?? $row->image_url,
+            'item_web_url' => $fresh['item_web_url'] ?? $row->item_web_url,
+            'item_affiliate_web_url' => $fresh['item_affiliate_web_url'] ?? $row->item_affiliate_web_url,
+            'price_value' => $fresh['price_value'],
+            'price_currency' => $fresh['price_currency'],
+            'item_end_date' => $fresh['item_end_date'],
+            'checked_at' => Carbon::now(),
+        ]);
+    }
+
+    /**
+     * 今晩回す車種。アクセスの多い順 → 掲載台数の多い順 → 長く見ていない順。
+     *
+     * @return Collection<int, BikeModel>
+     */
+    public function modelsForTonight(?int $limit = null): Collection
+    {
+        $limit ??= (int) config('ebay.sync.models_per_night', 200);
+        $clickSince = Carbon::now()->subDays(30);
+
+        return BikeModel::query()
+            ->with('manufacturer')
+            ->whereNotNull('bike_models.slug')->where('bike_models.slug', '<>', '')
+            ->whereHas('manufacturer', fn ($q) => $q->whereNotNull('slug')->where('slug', '<>', ''))
+            ->leftJoin('ebay_sync_states', 'ebay_sync_states.bike_model_id', '=', 'bike_models.id')
+            // ★ select は withCount より先に。あとから select すると withCount の列が消える
+            ->select('bike_models.*')
+            ->withCount([
+                'partClicks as recent_click_count' => fn ($q) => $q->where('created_at', '>=', $clickSince),
+                'listings as active_listings_count' => fn ($q) => $q->where('is_sold_out', false),
+            ])
+            // 一度も見ていない車種が先。そのあとは長く見ていない順
+            ->orderByRaw('ebay_sync_states.last_collected_at IS NULL DESC')
+            ->orderByDesc('recent_click_count')
+            ->orderByDesc('active_listings_count')
+            ->orderByRaw('ebay_sync_states.last_collected_at ASC')
+            ->limit(max(1, $limit))
+            ->get();
+    }
+
+    /** @param array<int, string> $slugs */
+    private function modelsBySlug(array $slugs): Collection
+    {
+        return BikeModel::with('manufacturer')->whereIn('slug', $slugs)->get();
+    }
+
+    /**
+     * 品番と根拠を保存する。新しく増えた品番の数を返す。
+     *
+     * @param  array<int, array<string, mixed>>  $parts
+     */
+    private function save(BikeModel $model, array $parts): int
+    {
+        $now = Carbon::now();
+        $new = 0;
+
+        DB::transaction(function () use ($model, $parts, $now, &$new) {
+            foreach ($parts as $part) {
+                $row = EbayPart::firstOrNew([
+                    'bike_model_id' => $model->id,
+                    'mpn' => $part['mpn'],
+                ]);
+
+                if (! $row->exists) {
+                    $new++;
+                    $row->first_seen_at = $now;
+                }
+
+                $row->mpn_raw = $part['mpn_raw'];
+                $row->brand = $part['brand'];
+                $row->kind = $part['kind'];
+                $row->source = $part['source'];
+                $row->last_seen_at = $now;
+                $row->save();
+
+                foreach ($part['sources'] as $source) {
+                    EbayPartSource::updateOrCreate(
+                        ['ebay_part_id' => $row->id, 'item_id' => $source['item_id']],
+                        $source + ['is_live' => true, 'checked_at' => $now],
+                    );
+                }
+
+                $row->live_count = $row->sources()->where('is_live', true)->count();
+                $row->save();
+            }
+
+            EbaySyncState::updateOrCreate(
+                ['bike_model_id' => $model->id],
+                ['last_collected_at' => $now, 'last_found_parts' => count($parts)],
+            );
+        });
+
+        return $new;
+    }
+
+    /**
+     * 根拠の出品が1件も出品中でない品番を消す（規約 8.1(b)(1)）。
+     * 消した品番の数を返す。
+     */
+    public function removeDeadParts(): int
+    {
+        $dead = EbayPart::query()
+            ->whereDoesntHave('sources', fn ($q) => $q->where('is_live', true))
+            ->pluck('id');
+
+        if ($dead->isEmpty()) {
+            return 0;
+        }
+
+        // 根拠（ebay_part_sources）は外部キーのcascadeで一緒に消える
+        EbayPart::whereIn('id', $dead)->delete();
+
+        return $dead->count();
+    }
+
+    /** dry-run 用。消される予定の品番の数。 */
+    public function countDeadParts(): int
+    {
+        return EbayPart::query()
+            ->whereDoesntHave('sources', fn ($q) => $q->where('is_live', true))
+            ->count();
+    }
+}

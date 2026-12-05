@@ -298,6 +298,11 @@
                 </section>
             @endforeach
 
+            {{-- eBayで出品中の品番（自動収集）。データが無い車種はセクションごと出さない --}}
+            @if(!empty($ebayParts))
+                @include('bikes.partials.ebay_parts', ['ebayParts' => $ebayParts])
+            @endif
+
             <div class="mt-10 flex flex-wrap gap-3">
                 <a href="{{ route('bikes.model_detail', [$model->manufacturer->slug, $model->slug]) }}"
                    class="inline-flex min-h-[44px] items-center rounded-full border border-line bg-white px-5 text-sm font-bold text-ink transition-colors hover:border-accent">

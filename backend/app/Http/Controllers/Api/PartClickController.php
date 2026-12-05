@@ -35,7 +35,12 @@ final class PartClickController extends Controller
         $knownPart = collect($zones[$zoneKey]['items'] ?? [])
             ->contains(fn (array $item) => ($item['key'] ?? null) === $partKey);
 
-        if ($bikeModelId <= 0 || ! $knownPart || ! in_array($mall, ['rakuten', 'yahoo', 'amazon', 'motohub'], true)) {
+        // パーツマップの部位以外で数えるもの。いまは「eBayで出品中の品番」の1種類だけ
+        if ($zoneKey === 'ebay' && $partKey === 'ebay_part') {
+            $knownPart = true;
+        }
+
+        if ($bikeModelId <= 0 || ! $knownPart || ! in_array($mall, ['rakuten', 'yahoo', 'amazon', 'motohub', 'ebay'], true)) {
             return response()->noContent();
         }
 
