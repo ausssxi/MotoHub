@@ -93,6 +93,33 @@ final class EbayMockSource implements BrowseSource
         return ['ok' => false, 'status' => 404, 'gone' => true, 'item' => null];
     }
 
+    /** まとめ取り（本物と同じく1回の呼び出しとして数える）。 */
+    public function fetchItems(array $itemIds): array
+    {
+        $this->calls++;
+
+        $items = [];
+        $gone = [];
+
+        foreach (array_slice($itemIds, 0, 20) as $itemId) {
+            $found = null;
+            foreach ($this->items as $item) {
+                if ((string) $item['itemId'] === $itemId) {
+                    $found = $item;
+                    break;
+                }
+            }
+
+            if ($found !== null) {
+                $items[$itemId] = $found;
+            } else {
+                $gone[] = $itemId;
+            }
+        }
+
+        return ['ok' => true, 'items' => $items, 'gone' => $gone, 'unknown' => [], 'denied' => false, 'status' => 200];
+    }
+
     public function callsToday(): int
     {
         return $this->calls;

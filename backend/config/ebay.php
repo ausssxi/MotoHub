@@ -87,19 +87,35 @@ return [
     | 自動同期（parts:ebay-sync）
     |--------------------------------------------------------------------------
     */
+    /*
+    | 1日の呼び出し数の見積り（eBayのProduction既定枠は5,000回/日）
+    |
+    |   collect … 100車種 ×（検索1 + 明細20）≒ 1,950回／晩   ※実測 19.5回/車種
+    |   refresh … 1出品につき1日4回（6時間ごと）確認する
+    |               ・1件ずつ（いまのキーセット）: 600件 × 4回 = 2,400回／日
+    |               ・まとめ取り（getItems・20件/回）: 600 ÷ 20 × 4回 = 120回／日
+    |   合計 ≒ 4,350回／日（上限 4,500・eBayの枠 5,000 に収まる）
+    |
+    | ★ まとめ取り（getItems）は 2026-12-05 時点のキーセットでは 403 Access denied だった。
+    |   使えるときは自動でまとめ取り、使えないときは自動で1件ずつに落ちる。
+    |   eBayの承認が下りたら EBAY_REFRESH_LIMIT を上げてよい（2,000なら呼び出しは400回／日）。
+    |
+    | ★ 表示を保てる出品数は refresh の能力で決まる＝ refresh_limit がそのまま上限。
+    */
     'sync' => [
         // 1晩に回す車種数（アクセスの多い順 → 長く見ていない順）
-        'models_per_night' => env('EBAY_MODELS_PER_NIGHT', 200),
+        'models_per_night' => env('EBAY_MODELS_PER_NIGHT', 100),
 
         // 1車種あたり、検索で見る出品の件数と、明細を取りに行く件数
         'search_limit' => env('EBAY_SYNC_SEARCH_LIMIT', 50),
         'detail_limit' => env('EBAY_SYNC_DETAIL_LIMIT', 20),
 
         // 1日のAPI呼び出し上限。超えたらその日は止めて翌日に回す
-        'daily_api_calls' => env('EBAY_DAILY_API_CALLS', 4000),
+        'daily_api_calls' => env('EBAY_DAILY_API_CALLS', 4500),
 
-        // 1回の refresh で見直す出品の上限
-        'refresh_limit' => env('EBAY_REFRESH_LIMIT', 500),
+        // 1回の refresh で見直す出品の上限（＝常時表示できる出品数の上限）
+        // まとめ取りが使えるようになったら、ここを増やしてよい
+        'refresh_limit' => env('EBAY_REFRESH_LIMIT', 600),
     ],
 
 ];

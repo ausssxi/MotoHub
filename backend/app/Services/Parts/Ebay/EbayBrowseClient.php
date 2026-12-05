@@ -7,6 +7,7 @@ namespace App\Services\Parts\Ebay;
 use App\Support\EbayRateGate;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 /**
  * eBay Browse API のクライアント（OAuth client credentials）。
@@ -39,6 +40,20 @@ final class EbayBrowseClient implements BrowseSource
 
     /** eBayが適合非対応のカテゴリに返すエラー番号 */
     private const ERROR_NO_FITMENT = 12506;
+
+    /** getItems が一度に受け付ける出品の数（eBayの仕様） */
+    private const MAX_ITEMS_PER_CALL = 20;
+
+    /**
+     * まとめ取り（getItems）が使えないキーセットだと分かったら覚えておくキー。
+     * 2026-12-05 時点の本番キーは 403 Access denied（errorId 1100）だった。
+     */
+    private const NO_BULK_KEY_PREFIX = 'ebay:no_bulk_items:v1:';
+
+    private const NO_BULK_TTL = 86400;
+
+    /** 「その出品は無い」を表すエラー番号（終了・削除） */
+    private const ITEM_NOT_FOUND_ERRORS = [11000, 11001];
 
     /**
      * 直近のエラー（画面に出すため。ログを見に行かなくて済むように）。
@@ -237,6 +252,101 @@ final class EbayBrowseClient implements BrowseSource
             'gone' => in_array($status, [404, 410], true),
             'item' => $item,
         ];
+    }
+
+    /**
+     * 出品を最大20件まとめて取りに行く（GET /buy/browse/v1/item/?item_ids=...）。
+     *
+     * ★ eBayの仕様で一度に指定できるのは20件まで。
+     * ★ 「無い」と言われた出品だけを gone に入れる。判断がつかないものは unknown にして、
+     *   呼び出し側で1件ずつ確かめ直す（まとめ取りの取りこぼしで消してしまわないため）。
+     */
+    public function fetchItems(array $itemIds): array
+    {
+        $itemIds = array_values(array_unique(array_filter(array_map('trim', $itemIds))));
+        $itemIds = array_slice($itemIds, 0, self::MAX_ITEMS_PER_CALL);
+
+        if ($itemIds === []) {
+            return ['ok' => true, 'items' => [], 'gone' => [], 'unknown' => [], 'denied' => false, 'status' => null];
+        }
+
+        // ★ まとめ取りが使えないキーセットだと分かっているあいだは、呼ばずに諦める
+        //   （毎回403を1回食うのは無駄なので）。呼び出し側が1件ずつに切り替える。
+        if ($this->bulkDenied()) {
+            return ['ok' => false, 'items' => [], 'gone' => [], 'unknown' => $itemIds, 'denied' => true, 'status' => 403];
+        }
+
+        $this->lastError = null;
+        $json = $this->get('/buy/browse/v1/item', ['item_ids' => implode(',', $itemIds)], 'items:'.count($itemIds).'件');
+
+        if ($json === null) {
+            $status = $this->lastError['status'] ?? null;
+
+            // 403（Access denied / errorId 1100）＝ このアプリに getItems の権限が無い。
+            // eBayの承認が下りるまでは1件ずつ取るしかないので、覚えておく。
+            $denied = $status === 403;
+            if ($denied) {
+                Cache::put(self::NO_BULK_KEY_PREFIX.$this->environment(), true, self::NO_BULK_TTL);
+                Log::info('EbayBrowseClient getItems（まとめ取り）が使えないため、1件ずつ確認に切り替えます', [
+                    'status' => $status,
+                ]);
+            }
+
+            return [
+                'ok' => false,
+                'items' => [],
+                'gone' => [],
+                'unknown' => $itemIds,
+                'denied' => $denied,
+                'status' => $status,
+            ];
+        }
+
+        $items = [];
+        foreach ($json['items'] ?? [] as $item) {
+            if (is_array($item) && isset($item['itemId'])) {
+                $items[(string) $item['itemId']] = $item;
+            }
+        }
+
+        // eBayは取れなかった出品を warnings で返す。「無い」と明言されたものだけ gone にする
+        $gone = [];
+        foreach ($json['warnings'] ?? [] as $warning) {
+            $notFound = in_array((int) ($warning['errorId'] ?? 0), self::ITEM_NOT_FOUND_ERRORS, true)
+                || str_contains(strtolower((string) ($warning['message'] ?? '')), 'not found');
+
+            if (! $notFound) {
+                continue;
+            }
+
+            foreach ($warning['parameters'] ?? [] as $parameter) {
+                if (in_array(strtolower((string) ($parameter['name'] ?? '')), ['item_id', 'item_ids'], true)) {
+                    foreach (explode(',', (string) ($parameter['value'] ?? '')) as $id) {
+                        $id = trim($id);
+                        if ($id !== '') {
+                            $gone[] = $id;
+                        }
+                    }
+                }
+            }
+        }
+
+        $unknown = array_values(array_diff($itemIds, array_keys($items), $gone));
+
+        return [
+            'ok' => true,
+            'items' => $items,
+            'gone' => array_values(array_intersect($itemIds, $gone)),
+            'unknown' => $unknown,
+            'denied' => false,
+            'status' => 200,
+        ];
+    }
+
+    /** まとめ取り（getItems）が使えないと分かっているか。 */
+    public function bulkDenied(): bool
+    {
+        return (bool) Cache::get(self::NO_BULK_KEY_PREFIX.$this->environment(), false);
     }
 
     /** 今日この環境で何回APIを叩いたか（日次枠を焦がさないための目安）。 */

@@ -57,6 +57,24 @@ interface BrowseSource
      */
     public function fetchItem(string $itemId): array;
 
+    /**
+     * 出品を最大20件まとめて取りに行く（Browse API の getItems）。
+     *
+     * ★ 見直し（refresh）はこれを使う。1件ずつ取るより呼び出し数が1/20で済むので、
+     *   同じ枠でより多くの出品を「6時間以内に確認した」状態に保てる。
+     *
+     * 返り値:
+     *   ok      … 呼び出し自体が成功したか（false なら何も判断しない＝消さない）
+     *   items   … item_id => 出品の明細
+     *   gone    … eBayが「無い」と言った item_id（終了・削除）
+     *   unknown … items にも gone にも入らなかった item_id（1件ずつ確かめ直す）
+     *   denied  … このキーセットではまとめ取りが使えない（403）。1件ずつに切り替える合図
+     *
+     * @param  array<int, string>  $itemIds
+     * @return array{ok: bool, items: array<string, array<string, mixed>>, gone: array<int, string>, unknown: array<int, string>, denied: bool, status: ?int}
+     */
+    public function fetchItems(array $itemIds): array;
+
     /** 今日叩いたAPIの回数（日次枠の目安）。 */
     public function callsToday(): int;
 

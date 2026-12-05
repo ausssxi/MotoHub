@@ -29,6 +29,9 @@ use Illuminate\Support\Facades\DB;
  */
 final class EbayPartSync
 {
+    /** まとめ取り（getItems）で一度に確認する出品の数。eBayの上限が20件 */
+    private const ITEMS_PER_CALL = 20;
+
     public function __construct(private readonly EbayPartExtractor $extractor) {}
 
     public function applyEnabled(): bool
@@ -220,42 +223,62 @@ final class EbayPartSync
         $checked = 0;
         $stoppedByBudget = false;
 
-        foreach ($stale as $row) {
+        // ★ 20件ずつまとめて確認する（getItems）。1件ずつ取るより呼び出し数が1/20で済むので、
+        //   同じ枠でより多くの出品を「6時間以内に確認した」状態に保てる。
+        foreach ($stale->chunk(self::ITEMS_PER_CALL) as $chunk) {
             if ($source->callsToday() >= $budget) {
                 $stoppedByBudget = true;
                 break;
             }
 
-            $fetched = $source->fetchItem($row->item_id);
-            $checked++;
+            $result = $source->fetchItems($chunk->pluck('item_id')->all());
 
-            // ★ 404/410（eBayに無い）だけを「終了」と見なす。
-            //   429や通信エラーで消すと、生きている出品まで消えてしまう
-            if ($fetched['gone']) {
-                $ended++;
-                if ($apply) {
-                    $row->update(['is_live' => false, 'checked_at' => Carbon::now()]);
+            // ★ まとめ取りが使えないキーセット（403）なら、1件ずつに落として続ける。
+            //   eBayの承認が下りれば、何も変えずにまとめ取りへ戻る。
+            if (! $result['ok'] && ($result['denied'] ?? false)) {
+                foreach ($chunk as $row) {
+                    if ($source->callsToday() >= $budget) {
+                        $stoppedByBudget = true;
+                        break 2;
+                    }
+
+                    $checked++;
+                    $ended += $this->refreshOne($row, $source, $apply);
                 }
 
                 continue;
             }
 
-            if (! $fetched['ok']) {
-                continue;   // こちらの都合で取れなかった。次回に回す
+            // 呼び出しそのものが失敗（429・通信エラー）。何も判断せず次回に回す
+            if (! $result['ok']) {
+                continue;
             }
 
-            if ($apply) {
-                $fresh = $this->extractor->sourceRow($fetched['item']);
-                $row->update([
-                    'title' => $fresh['title'] ?? $row->title,
-                    'image_url' => $fresh['image_url'] ?? $row->image_url,
-                    'item_web_url' => $fresh['item_web_url'] ?? $row->item_web_url,
-                    'item_affiliate_web_url' => $fresh['item_affiliate_web_url'] ?? $row->item_affiliate_web_url,
-                    'price_value' => $fresh['price_value'],
-                    'price_currency' => $fresh['price_currency'],
-                    'item_end_date' => $fresh['item_end_date'],
-                    'checked_at' => Carbon::now(),
-                ]);
+            $gone = array_flip($result['gone']);
+            $unknown = array_flip($result['unknown']);
+
+            foreach ($chunk as $row) {
+                $checked++;
+
+                if (isset($result['items'][$row->item_id])) {
+                    $this->touchSource($row, $result['items'][$row->item_id], $apply);
+
+                    continue;
+                }
+
+                if (isset($gone[$row->item_id])) {
+                    $ended++;
+                    if ($apply) {
+                        $row->update(['is_live' => false, 'checked_at' => Carbon::now()]);
+                    }
+
+                    continue;
+                }
+
+                // まとめ取りで判断がつかなかったものだけ、1件ずつ確かめ直す
+                if (isset($unknown[$row->item_id])) {
+                    $ended += $this->refreshOne($row, $source, $apply);
+                }
             }
         }
 
@@ -279,6 +302,52 @@ final class EbayPartSync
         }
 
         return $run + ['checked' => $checked, 'stale' => $stale->count(), 'stopped_by_budget' => $stoppedByBudget];
+    }
+
+    /**
+     * 出品1件を確かめる。終了していたら表示から外して 1 を返す。
+     *
+     * ★ 404/410（eBayに無い）だけを「終了」と見なす。
+     *   429や通信エラーで消すと、生きている出品まで消えてしまう。
+     */
+    private function refreshOne(EbayPartSource $row, BrowseSource $source, bool $apply): int
+    {
+        $fetched = $source->fetchItem($row->item_id);
+
+        if ($fetched['gone']) {
+            if ($apply) {
+                $row->update(['is_live' => false, 'checked_at' => Carbon::now()]);
+            }
+
+            return 1;
+        }
+
+        if ($fetched['ok']) {
+            $this->touchSource($row, $fetched['item'], $apply);
+        }
+
+        return 0;
+    }
+
+    /** 出品が生きていた。表示用の項目と確認時刻を更新する。 */
+    private function touchSource(EbayPartSource $row, array $item, bool $apply): void
+    {
+        if (! $apply) {
+            return;
+        }
+
+        $fresh = $this->extractor->sourceRow($item);
+
+        $row->update([
+            'title' => $fresh['title'] ?? $row->title,
+            'image_url' => $fresh['image_url'] ?? $row->image_url,
+            'item_web_url' => $fresh['item_web_url'] ?? $row->item_web_url,
+            'item_affiliate_web_url' => $fresh['item_affiliate_web_url'] ?? $row->item_affiliate_web_url,
+            'price_value' => $fresh['price_value'],
+            'price_currency' => $fresh['price_currency'],
+            'item_end_date' => $fresh['item_end_date'],
+            'checked_at' => Carbon::now(),
+        ]);
     }
 
     /**

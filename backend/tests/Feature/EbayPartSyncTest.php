@@ -132,6 +132,12 @@ it('こちらの都合で取れなかった出品は消さない（429・通信�
             return ['ok' => false, 'status' => 429, 'gone' => false, 'item' => null];
         }
 
+        public function fetchItems(array $itemIds): array
+        {
+            // まとめ取りそのものが失敗（429）。何も判断しない
+            return ['ok' => false, 'items' => [], 'gone' => [], 'unknown' => array_values($itemIds), 'status' => 429];
+        }
+
         public function callsToday(): int
         {
             return 0;
@@ -194,6 +200,166 @@ it('価格の統計を持たない。出品者の列も無い', function () {
 
     $dumped = json_encode(EbayPartSource::all()->toArray(), JSON_UNESCAPED_UNICODE);
     expect($dumped)->not->toContain('mock_seller_a');
+});
+
+it('refresh は出品を20件ずつまとめて確認する（呼び出し数を1/20にする）', function () {
+    $model = syncModel();
+    app(EbayPartSync::class)->collectModel($model, new EbayMockSource, true);
+
+    // 確認対象を25件に増やす（2回の呼び出しで済むはず）
+    $part = EbayPart::where('mpn', '1337031010')->sole();
+    for ($i = 0; $i < 22; $i++) {
+        EbayPartSource::create([
+            'ebay_part_id' => $part->id,
+            'item_id' => 'v1|2'.str_pad((string) $i, 3, '0', STR_PAD_LEFT).'|0',
+            'item_web_url' => 'https://www.ebay.com/itm/2'.$i,
+            'is_live' => true,
+            'checked_at' => now()->subHours(7),
+        ]);
+    }
+    EbayPartSource::query()->update(['checked_at' => now()->subHours(7)]);
+
+    $stale = EbayPartSource::where('is_live', true)->count();
+    expect($stale)->toBe(27);
+
+    $source = new EbayMockSource;
+    $result = app(EbayPartSync::class)->refresh($source, true);
+
+    expect($result['checked'])->toBe(27)
+        // 27件 → まとめ取り2回（20件＋7件）。
+        // モックに無い22件は gone として返るので、1件ずつの確かめ直しは起きない
+        ->and($source->callsToday())->toBe(2)
+        ->and($result['ended_sources'])->toBe(22)
+        ->and($result['api_calls'])->toBe(2);
+});
+
+it('まとめ取りが使えないキーセット（403）なら、1件ずつに落として続ける', function () {
+    $model = syncModel();
+    app(EbayPartSync::class)->collectModel($model, new EbayMockSource, true);
+    EbayPartSource::query()->update(['checked_at' => now()->subHours(7)]);
+
+    // getItems は 403（権限なし）。1件ずつなら答える取得口
+    $source = new class implements App\Services\Parts\Ebay\BrowseSource
+    {
+        public int $singleCalls = 0;
+
+        public int $bulkCalls = 0;
+
+        public function search(string $query, ?string $categoryId = null, array $compatibility = [], int $limit = 20, int $offset = 0): array
+        {
+            return ['items' => [], 'total' => 0, 'warnings' => [], 'params' => [], 'ok' => true, 'error' => null];
+        }
+
+        public function getItem(string $itemId): ?array
+        {
+            return $this->fetchItem($itemId)['item'];
+        }
+
+        public function fetchItem(string $itemId): array
+        {
+            $this->singleCalls++;
+
+            // モックの出品（v1|100x|0）は生きている。それ以外は終了
+            return str_starts_with($itemId, 'v1|100')
+                ? ['ok' => true, 'status' => 200, 'gone' => false, 'item' => ['itemId' => $itemId, 'title' => '生きている出品']]
+                : ['ok' => false, 'status' => 404, 'gone' => true, 'item' => null];
+        }
+
+        public function fetchItems(array $itemIds): array
+        {
+            $this->bulkCalls++;
+
+            return ['ok' => false, 'items' => [], 'gone' => [], 'unknown' => array_values($itemIds), 'denied' => true, 'status' => 403];
+        }
+
+        public function callsToday(): int
+        {
+            return $this->singleCalls + $this->bulkCalls;
+        }
+
+        public function label(): string
+        {
+            return 'テスト用（まとめ取り不可）';
+        }
+
+        public function isLive(): bool
+        {
+            return false;
+        }
+
+        public function checkConnection(): array
+        {
+            return ['ok' => true, 'status' => null, 'message' => 'OK'];
+        }
+    };
+
+    $result = app(EbayPartSync::class)->refresh($source, true);
+
+    expect($result['checked'])->toBe(5)          // 1件ずつでも全部見ている
+        ->and($source->singleCalls)->toBe(5)
+        ->and($result['ended_sources'])->toBe(0)
+        ->and(EbayPart::count())->toBe(3);        // 生きているので消さない
+});
+
+it('まとめ取りで判断がつかない出品は、1件ずつ確かめ直してから消す', function () {
+    $model = syncModel();
+    app(EbayPartSync::class)->collectModel($model, new EbayMockSource, true);
+    EbayPartSource::query()->update(['checked_at' => now()->subHours(7)]);
+
+    // まとめ取りでは「分からない」と返し、1件ずつなら生きていると答える取得口
+    $source = new class implements App\Services\Parts\Ebay\BrowseSource
+    {
+        public int $singleCalls = 0;
+
+        public function search(string $query, ?string $categoryId = null, array $compatibility = [], int $limit = 20, int $offset = 0): array
+        {
+            return ['items' => [], 'total' => 0, 'warnings' => [], 'params' => [], 'ok' => true, 'error' => null];
+        }
+
+        public function getItem(string $itemId): ?array
+        {
+            return $this->fetchItem($itemId)['item'];
+        }
+
+        public function fetchItem(string $itemId): array
+        {
+            $this->singleCalls++;
+
+            return ['ok' => true, 'status' => 200, 'gone' => false, 'item' => ['itemId' => $itemId, 'title' => '生きている出品']];
+        }
+
+        public function fetchItems(array $itemIds): array
+        {
+            return ['ok' => true, 'items' => [], 'gone' => [], 'unknown' => array_values($itemIds), 'status' => 200];
+        }
+
+        public function callsToday(): int
+        {
+            return 0;
+        }
+
+        public function label(): string
+        {
+            return 'テスト用（まとめ取りで分からない）';
+        }
+
+        public function isLive(): bool
+        {
+            return false;
+        }
+
+        public function checkConnection(): array
+        {
+            return ['ok' => true, 'status' => null, 'message' => 'OK'];
+        }
+    };
+
+    $before = EbayPart::count();
+    $result = app(EbayPartSync::class)->refresh($source, true);
+
+    expect($source->singleCalls)->toBe(5)        // 分からなかった5件だけ1件ずつ確認
+        ->and($result['ended_sources'])->toBe(0) // 生きていたので消さない
+        ->and(EbayPart::count())->toBe($before);
 });
 
 it('1日のAPI呼び出し上限を超えたら止める', function () {

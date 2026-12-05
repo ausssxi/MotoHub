@@ -43,6 +43,22 @@ final class EbayPartExtractor
     ];
 
     /**
+     * 日本メーカーの純正品番の形（値そのものの判定用）。
+     *
+     * ★ ブランドが Unbranded / 空の出品は、出品者の管理番号を MPN 欄に入れていることが多い
+     *   （実データ：「MC6176518」）。そういう値を品番として出すと嘘になるので、
+     *   ブランドが分からない出品は「純正品番の形」をしているものだけ残す。
+     */
+    private const OEM_NUMBER_PATTERNS = [
+        '/^\d{5}-[A-Z0-9]{3}-[A-Z0-9]{3,4}$/i',          // ホンダ 77300-GT0-M00 / 45107-MA3-006
+        '/^\d{5}-\d{3,5}$/',                              // スズキ 13370-31010 / ヤマハ 93399-99932
+        '/^[0-9A-Z]{3}-[0-9A-Z]{4,5}(-[0-9A-Z]{2}){1,2}$/i', // ヤマハ 5YR-H5540-00 / 2RD-83540-20-00
+    ];
+
+    /** ブランド名として意味を持たない表記（実質「不明」） */
+    private const UNKNOWN_BRANDS = ['unbranded', 'generic', 'none', 'n/a', 'na', 'no brand', 'nobrand', 'unbranded/generic'];
+
+    /**
      * 出品1件から品番を取り出す（先頭の1つ）。取れなければ null。
      *
      * @param  array<string, mixed>  $item
@@ -91,8 +107,11 @@ final class EbayPartExtractor
             }
         }
 
+        // 既存の抽出器はいろいろな形を拾うので、ブランドが分からない出品では
+        // 純正品番の形のものだけ通す（出品者の管理番号を品番にしない）
         $fromTitle = PartsCodeExtractor::extractPartNumber($title);
-        if ($fromTitle !== null && $this->usable($fromTitle)) {
+        if ($fromTitle !== null && $this->usable($fromTitle)
+            && ($this->brandKnown($brand) || $this->looksLikeOemNumber($fromTitle))) {
             return [$this->found($fromTitle, $brand, 'title')];
         }
 
@@ -195,6 +214,26 @@ final class EbayPartExtractor
         return in_array(strtolower(trim((string) $brand)), $oem, true) ? 'oem' : 'aftermarket';
     }
 
+    /** ブランドが分かっているか（Unbranded・空は「分からない」）。 */
+    public function brandKnown(?string $brand): bool
+    {
+        $brand = strtolower(trim((string) $brand));
+
+        return $brand !== '' && ! in_array($brand, self::UNKNOWN_BRANDS, true);
+    }
+
+    /** 日本メーカーの純正品番の形をしているか。 */
+    public function looksLikeOemNumber(string $value): bool
+    {
+        foreach (self::OEM_NUMBER_PATTERNS as $pattern) {
+            if (preg_match($pattern, trim($value)) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** 品番の出どころの強さ（mpn > aspects > title）。 */
     public function rank(string $sourceField): int
     {
@@ -257,9 +296,17 @@ final class EbayPartExtractor
         $seen = [];
 
         // 区切りはカンマ・読点・セミコロン・スラッシュ・縦棒・改行だけ（空白では割らない）
+        $brandKnown = $this->brandKnown($brand);
+
         foreach (preg_split('/[,、;；\/|\r\n]+/u', $value) ?: [] as $piece) {
             $piece = trim($piece);
             if ($piece === '' || ! $this->usable($piece)) {
+                continue;
+            }
+
+            // ブランドが分からない出品は、純正品番の形のものだけ残す
+            // （出品者の管理番号を品番として出さないため）
+            if (! $brandKnown && ! $this->looksLikeOemNumber($piece)) {
                 continue;
             }
 

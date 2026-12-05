@@ -123,6 +123,34 @@ it('表示に使う項目だけを取り出す（出品者・説明文は取り�
         ->and($dumped)->not->toContain('feedbackScore');
 });
 
+it('ブランドが分からない出品は、純正品番の形のものだけ残す', function () {
+    $extractor = app(EbayPartExtractor::class);
+
+    // 出品者の管理番号（実データ：ビーノの MC6176518）は品番にしない
+    foreach (['MC6176518', 'ABC12345', '12345678', 'X-99'] as $sellerCode) {
+        foreach (['Unbranded', '', 'Generic', 'no brand'] as $brand) {
+            expect($extractor->extractAll(['mpn' => $sellerCode, 'brand' => $brand, 'title' => 'part']))
+                ->toBe([], '「'.$sellerCode.'」（ブランド '.($brand ?: '空').'）を品番にしてはいけない');
+        }
+    }
+
+    // 純正品番の形ならブランドが分からなくても残す
+    foreach (['5YR-H5540-00', '77300-GT0-M00', '13370-31010', '2RD-83540-20-00', '93399-99932'] as $oem) {
+        expect($extractor->extractAll(['mpn' => $oem, 'brand' => 'Unbranded']))
+            ->toHaveCount(1, '「'.$oem.'」は純正品番の形なので残す');
+    }
+
+    // ブランドが分かっていれば、社外の管理番号もそのまま残す
+    expect($extractor->extractAll(['mpn' => 'MC6176518', 'brand' => 'Parts Unlimited']))->toHaveCount(1)
+        ->and($extractor->extractAll(['mpn' => '0705-0406', 'brand' => 'Parts Unlimited']))->toHaveCount(1);
+
+    expect($extractor->brandKnown('Unbranded'))->toBeFalse()
+        ->and($extractor->brandKnown(null))->toBeFalse()
+        ->and($extractor->brandKnown('Yamaha'))->toBeTrue()
+        ->and($extractor->looksLikeOemNumber('5YR-H5540-00'))->toBeTrue()
+        ->and($extractor->looksLikeOemNumber('MC6176518'))->toBeFalse();
+});
+
 it('検索語と適合（Year/Make/Model）を車種から組み立てる', function () {
     $model = extractorModel();
     $extractor = app(EbayPartExtractor::class);
