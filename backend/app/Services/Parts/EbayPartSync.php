@@ -129,7 +129,14 @@ final class EbayPartSync
         $rows = [];
         $inspected = 0;
         $skipped = 0;
-        $dropped = ['no_model_name' => 0, 'other_displacement' => 0, 'too_many_models' => 0, 'foreign_maker' => 0];
+        $ownFrameCode = $this->classifier->frameCodeOf($model->model_code);
+        $dropped = [
+            'no_model_name' => 0,
+            'other_displacement' => 0,
+            'other_generation' => 0,
+            'too_many_models' => 0,
+            'foreign_maker' => 0,
+        ];
 
         foreach (array_slice($search['items'], 0, $detailLimit) as $summary) {
             $itemId = (string) ($summary['itemId'] ?? '');
@@ -157,12 +164,22 @@ final class EbayPartSync
                 continue;
             }
 
+            // ★ 1c. この車種ページの型式と違う型式「だけ」が書かれた出品は、別の世代のもの
+            if ($this->classifier->titleIsForOtherGeneration($title, $ownFrameCode, $aliases)) {
+                $dropped['other_generation']++;
+
+                continue;
+            }
+
             // ★ 2. 別の車種名・型式が並びすぎている出品は、どの車種のものか決められないので入れない
             if ($this->classifier->mentionsTooManyModels($title, $aliases)) {
                 $dropped['too_many_models']++;
 
                 continue;
             }
+
+            // 出品タイトルに書かれていた型式（画面に「JA59向け」と出す）
+            $frameCodes = $this->classifier->frameCodesInTitle($title, $aliases, $ownFrameCode);
 
             // 1つの出品に品番が複数あることがある（mpn欄に「A, B」と並ぶ実例あり）
             $foundList = $this->extractor->extractAll($item);
@@ -191,8 +208,12 @@ final class EbayPartSync
                     'brand' => $found['brand'],
                     'category' => $category,
                     'source' => $found['source_field'],
+                    'frame_codes' => [],
                     'sources' => [],
                 ];
+
+                // 型式は出品ごとに書かれたり書かれなかったりするので、出てきたものを足していく
+                $rows[$key]['frame_codes'] = array_values(array_unique(array_merge($rows[$key]['frame_codes'], $frameCodes)));
 
                 // 品番の出どころは強いほうを残す（mpn > aspects > title）
                 if ($this->extractor->rank($found['source_field']) > $this->extractor->rank($rows[$key]['source'])) {
@@ -266,7 +287,13 @@ final class EbayPartSync
             'searched' => 0,
             'inspected' => 0,
             'skipped_no_part_number' => 0,
-            'dropped' => ['no_model_name' => 0, 'other_displacement' => 0, 'too_many_models' => 0, 'foreign_maker' => 0],
+            'dropped' => [
+                'no_model_name' => 0,
+                'other_displacement' => 0,
+                'other_generation' => 0,
+                'too_many_models' => 0,
+                'foreign_maker' => 0,
+            ],
             'parts' => [],
             'new_parts' => 0,
             'applied' => false,
@@ -496,6 +523,8 @@ final class EbayPartSync
                 $row->brand = $part['brand'];
                 $row->category = $part['category'];
                 $row->source = $part['source'];
+                // 型式は消さずに足していく（書いてある出品・書いていない出品が混ざるため）
+                $row->frame_codes = array_values(array_unique(array_merge((array) $row->frame_codes, $part['frame_codes'])));
                 $row->last_seen_at = $now;
                 $row->save();
 

@@ -125,6 +125,119 @@ final class EbayPartClassifier
     }
 
     /**
+     * タイトルに書かれている型式を拾う（JA59 / RG95J / RH16J / 1JR など）。
+     *
+     * ★ 2つの形を見る：
+     *     - 英字始まり（JA59 / MC49 / RG95J / ZR902A）… 日本の車体記号
+     *     - 数字始まり（1JR / 2RD / 5YR）… ヤマハの型式。ただし品番の頭
+     *       （「1JR-11631-00」）はただの品番なので拾わない
+     * ★ 拾えなければ空。画面では「型式の記載なし」と出す。
+     *
+     * @return array<int, string>
+     */
+    public function frameCodesInTitle(string $title, array $aliases = [], ?string $ownFrameCode = null): array
+    {
+        $codes = [];
+
+        // 英字2〜3＋数字2〜3（＋英字1）。前後が英数字でないこと
+        if (preg_match_all('/(?<![A-Za-z0-9-])([A-Z]{2,3}\d{2,3}[A-Z]?)(?![A-Za-z0-9-])/', $title, $m) > 0) {
+            foreach ($m[1] as $code) {
+                $codes[strtoupper($code)] = true;
+            }
+        }
+
+        // ヤマハの型式（1JR / 2RD）。
+        // ★ 「1WD-WE63A-00」のような品番の頭は型式ではないので、後ろにハイフンが続くものは除く
+        if (preg_match_all('/(?<![A-Za-z0-9-])(\d[A-Z]{2})(?![-A-Za-z0-9])/', $title, $m) > 0) {
+            foreach ($m[1] as $code) {
+                $codes[strtoupper($code)] = true;
+            }
+        }
+
+        // ★ 車名（SR400 / GB350 など）は型式ではない。別名に当たるものは落とす。
+        //   ただしその車種自身の型式（別名にも入っている RH16J など）は残す。
+        $own = $ownFrameCode === null ? null : strtoupper(trim($ownFrameCode));
+        $ownShape = $own === null ? null : $this->codeShape($own);
+
+        return array_values(array_filter(
+            array_keys($codes),
+            function (string $code) use ($aliases, $own, $ownShape) {
+                if ($code === $own) {
+                    return true;
+                }
+
+                if ($this->titleMentionsModel($code, $aliases)) {
+                    return false;
+                }
+
+                // ヤマハの型式（1JR / 2RD）は書き方が違うので、形の比較はしない
+                if (preg_match('/^\d[A-Z]{2}$/', $code) === 1) {
+                    return true;
+                }
+
+                // ★ 「SR400C」「CMX250C」のような車名の変種を型式と間違えないよう、
+                //   その車種の型式と同じ形のものだけを型式として扱う
+                //   （JA59 と JA44 は同じ形。JA59 と SR400C は違う形）。
+                return $ownShape === null || $this->codeShape($code) === $ownShape;
+            },
+        ));
+    }
+
+    /**
+     * その車種ページの型式と違う型式「だけ」が書かれた出品か。
+     *
+     * ★ 型式が書かれていない出品は捨てない（多くの出品は書いていない）。
+     * ★ 数字始まり（1JR 等）は品番の頭と紛らわしいので、この判定には使わない。
+     */
+    public function titleIsForOtherGeneration(string $title, ?string $ownFrameCode, array $aliases = []): bool
+    {
+        if ($ownFrameCode === null || trim($ownFrameCode) === '') {
+            return false;
+        }
+
+        $codes = array_filter(
+            $this->frameCodesInTitle($title, $aliases, $ownFrameCode),
+            fn (string $code) => preg_match('/^[A-Z]{2,3}\d{2,3}[A-Z]?$/', $code) === 1,
+        );
+
+        if ($codes === []) {
+            return false;
+        }
+
+        return ! in_array(strtoupper(trim($ownFrameCode)), $codes, true);
+    }
+
+    /**
+     * 型式の「形」。英字の数・数字の数・末尾の英字の有無で表す。
+     * JA59 → 2-2-0、RH16J → 2-2-1、ZR902A → 2-3-1、SR400C → 2-3-1。
+     */
+    private function codeShape(string $code): string
+    {
+        if (preg_match('/^([A-Z]+)(\d+)([A-Z]?)$/', strtoupper(trim($code)), $m) !== 1) {
+            return 'other';
+        }
+
+        return strlen($m[1]).'-'.strlen($m[2]).'-'.($m[3] === '' ? '0' : '1');
+    }
+
+    /**
+     * bike_models.model_code から車体記号を取り出す（ホンダ・8BJ-JA59 → JA59）。
+     * 取り出せなければ null。
+     */
+    public function frameCodeOf(?string $modelCode): ?string
+    {
+        $value = trim((string) preg_replace('/^.*・/u', '', (string) $modelCode));
+        if ($value === '' || $value === '-') {
+            return null;
+        }
+
+        $parts = preg_split('/[-\s]+/', $value) ?: [];
+        $last = strtoupper(trim((string) end($parts)));
+
+        return preg_match('/^[A-Z]{1,3}\d{2,3}[A-Z]?$/', $last) === 1 ? $last : null;
+    }
+
+    /**
      * 2. タイトルに出てくる「別の車種名・型式らしき語」の数。
      *
      * 「CB400 CB750 CBR600 VFR750」のように並ぶ出品は、どの車種のものか決められない。

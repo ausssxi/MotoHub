@@ -24,6 +24,7 @@ final class EbayPart extends Model
     protected $casts = [
         'live_count' => 'integer',
         'is_hidden' => 'boolean',
+        'frame_codes' => 'array',
         'first_seen_at' => 'datetime',
         'last_seen_at' => 'datetime',
     ];
@@ -58,6 +59,17 @@ final class EbayPart extends Model
     public static function freshSince(): Carbon
     {
         return Carbon::now()->subHours((int) config('ebay.display_max_age_hours', 6));
+    }
+
+    /**
+     * 「JA59向け」のように出す型式のラベル。
+     * 出品に型式が書かれていなければ「型式の記載なし」。
+     */
+    public function frameCodeLabel(): string
+    {
+        $codes = array_values(array_filter((array) $this->frame_codes));
+
+        return $codes === [] ? '型式の記載なし' : implode(' / ', array_slice($codes, 0, 3)).'向け';
     }
 
     /** 純正か（表示の枠分けに使う）。 */
