@@ -73,6 +73,7 @@ final class EbayRecheckParts extends Command
             //   「車種名がある」「排気量が食い違わない」「別の型式でない」
             //   「車種名が並びすぎていない」ものを探す
             $ownFrameCode = $classifier->frameCodeOf($model?->model_code);
+            $years = $model ? $classifier->modelYears($model) : ['start' => null, 'end' => null];
             $goodTitle = null;
             $frameCodes = [];
 
@@ -84,6 +85,7 @@ final class EbayRecheckParts extends Command
                 if ($classifier->titleMentionsModel($title, $aliases)
                     && ! $classifier->titleHasConflictingDisplacement($title, $aliases, $model?->displacement)
                     && ! $classifier->titleIsForOtherGeneration($title, $ownFrameCode, $aliases)
+                    && ! $classifier->titleIsForOtherYears($title, $years['start'], $years['end'])
                     && ! $classifier->mentionsTooManyModels($title, $aliases)) {
                     $goodTitle ??= $title;
                     $frameCodes = array_merge($frameCodes, $classifier->frameCodesInTitle($title, $aliases, $ownFrameCode));
@@ -91,7 +93,7 @@ final class EbayRecheckParts extends Command
             }
 
             if ($goodTitle === null) {
-                $remove[] = [$part, '車種名が無い／排気量ちがい／別の型式／車種名が多すぎる'];
+                $remove[] = [$part, '車種名が無い／排気量ちがい／別の型式／年式ちがい／車種名が多すぎる'];
 
                 continue;
             }

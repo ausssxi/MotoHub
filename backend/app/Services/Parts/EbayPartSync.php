@@ -130,10 +130,12 @@ final class EbayPartSync
         $inspected = 0;
         $skipped = 0;
         $ownFrameCode = $this->classifier->frameCodeOf($model->model_code);
+        $years = $this->classifier->modelYears($model);
         $dropped = [
             'no_model_name' => 0,
             'other_displacement' => 0,
             'other_generation' => 0,
+            'other_years' => 0,
             'too_many_models' => 0,
             'foreign_maker' => 0,
         ];
@@ -167,6 +169,13 @@ final class EbayPartSync
             // ★ 1c. この車種ページの型式と違う型式「だけ」が書かれた出品は、別の世代のもの
             if ($this->classifier->titleIsForOtherGeneration($title, $ownFrameCode, $aliases)) {
                 $dropped['other_generation']++;
+
+                continue;
+            }
+
+            // ★ 1d. 年式がその車種の販売年とまったく重ならない出品は、旧世代のもの
+            if ($this->classifier->titleIsForOtherYears($title, $years['start'], $years['end'])) {
+                $dropped['other_years']++;
 
                 continue;
             }
@@ -291,6 +300,7 @@ final class EbayPartSync
                 'no_model_name' => 0,
                 'other_displacement' => 0,
                 'other_generation' => 0,
+                'other_years' => 0,
                 'too_many_models' => 0,
                 'foreign_maker' => 0,
             ],

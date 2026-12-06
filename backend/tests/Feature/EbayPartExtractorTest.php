@@ -73,8 +73,29 @@ it('品番でない文字列をMPN欄から拾わない（実データで見つ�
     }
 
     // 本物の品番は通る
-    foreach (['1WD-WF01A-00', '13370-31010', '45107-MA3-006', '0640-1694', 'FOCYA03MCXXX105001A019'] as $real) {
+    foreach (['1WD-WF01A-00', '13370-31010', '45107-MA3-006', '0640-1694', 'FOCYA03MCXXX105001A019', 'BS8-E1603-00'] as $real) {
         expect($extractor->extractAll(['mpn' => $real, 'brand' => 'Yamaha']))->toHaveCount(1);
+    }
+});
+
+it('車種名・型式そのものは品番にしない', function () {
+    $extractor = app(EbayPartExtractor::class);
+
+    // 2026-12-06 の本番データで、品番として入ってしまっていた値
+    foreach (['CMX250C', 'SR400C', 'CB400', 'PCX150', 'JA59', 'MC49', 'ZR902A'] as $modelName) {
+        expect($extractor->extractAll(['mpn' => $modelName, 'brand' => 'Honda', 'title' => 'part']))
+            ->toBe([], '「'.$modelName.'」は車種名・型式であって品番ではない');
+    }
+
+    // 区切りのある品番・長い英数字の品番は通る
+    foreach (['K28-5531', '0705-0406', 'HCT125U0001'] as $real) {
+        expect($extractor->extractAll(['mpn' => $real, 'brand' => 'Parts Unlimited']))->toHaveCount(1);
+    }
+
+    // ★ 「英字＋数字」でも、本物の社外品番は残す（数字が排気量でも型式の形でもない）
+    foreach (['TBW1333', 'KJ1500', 'KJ2000'] as $real) {
+        expect($extractor->extractAll(['mpn' => $real, 'brand' => 'TB Parts']))
+            ->toHaveCount(1, '「'.$real.'」は社外の品番なので残す');
     }
 });
 

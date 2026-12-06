@@ -88,7 +88,8 @@ final class EbayBuildAliases extends Command
 
         $show = max(0, (int) $this->option('show'));
         foreach (array_slice($models->all(), 0, $show) as $model) {
-            $aliases = $built[$model->slug] ?? [];
+            $entry = $built[$model->slug] ?? [];
+            $aliases = $entry['aliases'] ?? $entry;
             $this->line(str_pad((string) $model->slug, 24).' 掲載'.str_pad((string) $model->active_listings_count, 5, ' ', STR_PAD_LEFT)
                 .'  '.($aliases === [] ? '（別名なし＝収集しない）' : implode(' / ', $aliases)));
         }
@@ -168,7 +169,9 @@ final class EbayBuildAliases extends Command
 
         $removed = [];
 
-        foreach ($aliases as $slug => $list) {
+        foreach ($aliases as $slug => $entry) {
+            // 別名だけの行と、start_year などを持つ行の両方に対応する
+            $list = $entry['aliases'] ?? $entry;
             $model = $models[$slug] ?? null;
             $own = $this->frameCode((string) ($model->model_code ?? ''));
 
@@ -205,7 +208,7 @@ final class EbayBuildAliases extends Command
                 $kept[] = $alias;
             }
 
-            $aliases[$slug] = $kept;
+            $aliases[$slug] = isset($entry['aliases']) ? ['aliases' => $kept] + $entry : $kept;
         }
 
         $this->warn('別世代の型式として外した別名: '.count($removed).'件');
@@ -213,7 +216,7 @@ final class EbayBuildAliases extends Command
             $this->line('  '.$line);
         }
 
-        return array_filter($aliases, fn (array $list) => $list !== []);
+        return array_filter($aliases, fn (array $entry) => ($entry['aliases'] ?? $entry) !== []);
     }
 
     /** 比較用に英数字だけの大文字にする（Super Cub 110 → SUPERCUB110）。 */
@@ -281,8 +284,23 @@ final class EbayBuildAliases extends Command
         ksort($aliases);
 
         $lines = [];
-        foreach ($aliases as $slug => $list) {
+        foreach ($aliases as $slug => $entry) {
+            // 別名だけの行と、start_year などを持つ行の両方を書ける
+            $list = $entry['aliases'] ?? $entry;
             $values = implode(', ', array_map(fn (string $a) => "'".str_replace("'", "\\'", $a)."'", $list));
+
+            if (isset($entry['aliases'])) {
+                $extra = '';
+                foreach (['start_year', 'end_year'] as $key) {
+                    if (isset($entry[$key])) {
+                        $extra .= ", '".$key."' => ".(int) $entry[$key];
+                    }
+                }
+                $lines[] = "    '".$slug."' => ['aliases' => [".$values.']'.$extra.'],';
+
+                continue;
+            }
+
             $lines[] = "    '".$slug."' => [".$values.'],';
         }
 

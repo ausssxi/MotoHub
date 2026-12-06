@@ -30,6 +30,15 @@ final class EbayPartExtractor
     private const MAX_PART_NUMBER_LENGTH = 32;
 
     /**
+     * よくある排気量。「CMX250C」「SR400C」のような車種名を品番と間違えないために使う。
+     * ★ 1500 / 2000 は入れない（KJ1500 のように回転数を品番に使う社外品があるため）。
+     */
+    private const DISPLACEMENTS = [
+        50, 70, 80, 90, 100, 110, 125, 150, 155, 160, 200, 250, 300, 350,
+        400, 450, 500, 600, 650, 750, 800, 900, 1000, 1100, 1200, 1300,
+    ];
+
+    /**
      * 日本メーカーの純正品番の形（タイトルから拾うとき用）。
      *
      * ★ 既存の PartsCodeExtractor は楽天の商品名向けで、
@@ -346,6 +355,19 @@ final class EbayPartExtractor
         // 数字が1つも無いものは品番ではない（「various」「parts」など）
         if (preg_match('/\d/', $value) !== 1) {
             return false;
+        }
+
+        // ★ 車種名・型式そのもの（CMX250C / SR400C / CB400 / JA59）は品番ではない。
+        //   2026-12-06 の本番データで、品番として入ってしまっていた。
+        //   ただし「英字＋数字」の社外品番（TBW1333 / KJ1500）は本物なので残す。
+        //   見分けは「数字が排気量」か「型式の形」かで付ける。
+        if (preg_match('/^([A-Za-z]{1,4})(\d{2,4})([A-Za-z]{0,2})$/', $value, $m) === 1) {
+            $isDisplacement = in_array((int) $m[2], self::DISPLACEMENTS, true);
+            $isFrameCodeShape = preg_match('/^[A-Za-z]{2,3}\d{2,3}[A-Za-z]?$/', $value) === 1;
+
+            if ($isDisplacement || $isFrameCodeShape) {
+                return false;
+            }
         }
 
         $normalized = EbayPart::normalize($value);
