@@ -6,6 +6,7 @@
       （eBay API License Agreement 8.1(c)）。古いものは自動で消える。
     ★ 価格はその出品の価格をそのまま出すだけ。平均・最安・相場は出さない（8.1(d)）。
     ★ 出品者名は持っていない。
+    ★ 枠は「純正部品」→「社外パーツ」→「純正品番（ブランド不明）」の順。
     ★ 外部リンクは target="_blank" rel="noopener sponsored"。
       data-part-click でクリックを記録する（モールは ebay）。
 --}}
@@ -17,61 +18,65 @@
         購入前に商品ページで適合をご確認ください。
     </p>
 
-    <ul class="mt-4 space-y-2">
-        @foreach($ebayParts as $part)
-            @php($source = $part['sources'][0] ?? null)
-            <li class="rounded-xl border border-line bg-white p-4">
-                <div class="flex flex-wrap items-start gap-3">
-                    @if($source && $source['image_url'])
-                        <div class="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-base-100">
-                            {{-- 画像はeBayのURLをそのまま参照する（保存しない） --}}
-                            <img src="{{ $source['image_url'] }}" alt="" class="h-full w-full object-contain"
-                                 loading="lazy" decoding="async" referrerpolicy="no-referrer">
+    @foreach($ebayParts as $section)
+        <h3 class="mt-6 text-sm font-bold text-ink">{{ $section['label'] }}</h3>
+
+        @if($section['note'])
+            <p class="mt-1 text-[11px] leading-relaxed text-muted">{{ $section['note'] }}</p>
+        @endif
+
+        <ul class="mt-3 space-y-2">
+            @foreach($section['parts'] as $part)
+                @php($source = $part['sources'][0] ?? null)
+                <li class="rounded-xl border border-line bg-white p-4">
+                    <div class="flex flex-wrap items-start gap-3">
+                        @if($source && $source['image_url'])
+                            <div class="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-base-100">
+                                {{-- 画像はeBayのURLをそのまま参照する（保存しない） --}}
+                                <img src="{{ $source['image_url'] }}" alt="" class="h-full w-full object-contain"
+                                     loading="lazy" decoding="async" referrerpolicy="no-referrer">
+                            </div>
+                        @endif
+
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="font-numeric text-sm font-bold text-ink">{{ $part['mpn'] }}</span>
+
+                                @if($part['brand'])
+                                    <span class="text-xs text-muted">{{ $part['brand'] }}</span>
+                                @endif
+
+                                <span class="font-numeric text-[11px] text-muted">出品 {{ $part['listing_count'] }}件</span>
+                            </div>
+
+                            @if($source && $source['title'])
+                                <p class="mt-1 line-clamp-2 text-xs leading-relaxed text-muted">{{ $source['title'] }}</p>
+                            @endif
                         </div>
-                    @endif
 
-                    <div class="min-w-0 flex-1">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <span class="font-numeric text-sm font-bold text-ink">{{ $part['mpn'] }}</span>
-
-                            @if($part['brand'])
-                                <span class="text-xs text-muted">{{ $part['brand'] }}</span>
+                        <div class="flex shrink-0 flex-col items-end gap-1">
+                            @if($source && $source['price'])
+                                {{-- その出品の価格。平均・相場ではない --}}
+                                <span class="font-numeric text-sm font-bold text-ink">{{ $source['price'] }}</span>
                             @endif
 
-                            <span class="rounded-full px-2 py-0.5 text-[11px] font-bold {{ $part['is_oem'] ? 'bg-base-100 text-ink' : 'bg-base-100 text-muted' }}">
-                                {{ $part['is_oem'] ? '純正' : '社外' }}
-                            </span>
-
-                            <span class="font-numeric text-[11px] text-muted">出品 {{ $part['listing_count'] }}件</span>
+                            @if($source && $source['url'])
+                                <a href="{{ $source['url'] }}" target="_blank" rel="noopener sponsored"
+                                   data-part-click="ebay"
+                                   data-part-zone="ebay"
+                                   data-part-key="ebay_part"
+                                   class="inline-flex min-h-[36px] shrink-0 items-center rounded-full bg-accent px-4 text-xs font-bold text-accent-text transition-opacity hover:opacity-80">
+                                    eBayで見る
+                                </a>
+                            @endif
                         </div>
-
-                        @if($source && $source['title'])
-                            <p class="mt-1 line-clamp-2 text-xs leading-relaxed text-muted">{{ $source['title'] }}</p>
-                        @endif
                     </div>
+                </li>
+            @endforeach
+        </ul>
+    @endforeach
 
-                    <div class="flex shrink-0 flex-col items-end gap-1">
-                        @if($source && $source['price'])
-                            {{-- その出品の価格。平均・相場ではない --}}
-                            <span class="font-numeric text-sm font-bold text-ink">{{ $source['price'] }}</span>
-                        @endif
-
-                        @if($source && $source['url'])
-                            <a href="{{ $source['url'] }}" target="_blank" rel="noopener sponsored"
-                               data-part-click="ebay"
-                               data-part-zone="ebay"
-                               data-part-key="ebay_part"
-                               class="inline-flex min-h-[36px] shrink-0 items-center rounded-full bg-accent px-4 text-xs font-bold text-accent-text transition-opacity hover:opacity-80">
-                                eBayで見る
-                            </a>
-                        @endif
-                    </div>
-                </div>
-            </li>
-        @endforeach
-    </ul>
-
-    <p class="mt-2 text-[11px] leading-relaxed text-muted">
+    <p class="mt-3 text-[11px] leading-relaxed text-muted">
         出品が終わると自動で消えます。価格・在庫はeBayの商品ページでご確認ください。
     </p>
 </section>

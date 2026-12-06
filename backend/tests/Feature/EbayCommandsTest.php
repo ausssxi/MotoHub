@@ -19,6 +19,11 @@ use Illuminate\Support\Facades\Http;
 //   parts:promote-candidate … 確認したものを model_parts へ（既定 dry-run）
 // ------------------------------------------------------------------
 
+beforeEach(function () {
+    // テスト用の別名表（本物の config/ebay_model_aliases.php には旧車のGT750は入っていない）
+    config(['ebay_model_aliases' => ['gt750' => ['GT750']]]);
+});
+
 function commandModel(): BikeModel
 {
     $mfr = Manufacturer::where('slug', 'suzuki')->first()
@@ -90,21 +95,21 @@ it('適合非対応カテゴリの400は、適合を外して引き直す（回�
         if (str_contains($request->url(), '/buy/browse/v1/item/')) {
             return Http::response([
                 'itemId' => 'v1|9001|0',
-                'title' => 'Yamaha SR400 piston',
-                'brand' => 'Yamaha',
-                'mpn' => '1JR-11631-00',
+                'title' => 'Suzuki GT750 piston',
+                'brand' => 'Suzuki',
+                'mpn' => '12110-31000',
             ]);
         }
 
         return Http::response([
             'total' => 1,
-            'itemSummaries' => [['itemId' => 'v1|9001|0', 'title' => 'Yamaha SR400 piston 1JR-11631-00']],
+            'itemSummaries' => [['itemId' => 'v1|9001|0', 'title' => 'Suzuki GT750 piston 12110-31000']],
         ]);
     });
 
     $this->artisan('parts:ebay-collect --models=gt750 --limit=2')
         ->expectsOutputToContain('適合を外して引き直しました')
-        ->expectsOutputToContain('1JR-11631-00')
+        ->expectsOutputToContain('12110-31000')
         ->assertSuccessful();
 });
 
@@ -205,7 +210,7 @@ it('集めた品番を一覧できる', function () {
 
     app(EbayPartSync::class)->collectModel($model, new EbayMockSource, true);
 
-    $this->artisan('parts:ebay-candidates --model=gt750 --oem-only --multi-only')
+    $this->artisan('parts:ebay-candidates --model=gt750 --genuine-only --multi-only')
         ->expectsOutputToContain('13370-31010')
         ->assertSuccessful();
 });

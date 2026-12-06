@@ -153,7 +153,7 @@ final class EbayMockSource implements BrowseSource
             // 2) mpn が無く、localizedAspects に入っている（同じ品番の3件目）
             [
                 'itemId' => 'v1|1003|0',
-                'title' => 'Float valve for Suzuki two stroke triple',
+                'title' => 'Float valve for Suzuki GT750 two stroke triple',
                 'brand' => 'Suzuki',
                 'itemWebUrl' => 'https://www.ebay.com/itm/1003',
                 'localizedAspects' => [

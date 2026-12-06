@@ -114,7 +114,12 @@ final class EbayParts extends Page
                 : null,
             'mpn' => $part->mpn_raw,
             'brand' => $part->brand,
-            'kind' => $part->kind,
+            'category' => $part->category,
+            'category_label' => match ($part->category) {
+                'genuine' => '純正',
+                'genuine_format' => '純正品番（ブランド不明）',
+                default => '社外',
+            },
             'live_count' => $part->live_count,
             'fresh_count' => (int) $part->fresh_sources_count,
             'last_seen_at' => $part->last_seen_at?->format('Y/m/d H:i'),

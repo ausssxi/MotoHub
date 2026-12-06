@@ -1,0 +1,133 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Models\BikeModel;
+use App\Models\Manufacturer;
+use App\Services\Parts\EbayPartClassifier;
+
+// ------------------------------------------------------------------
+// 「その車種のものか」で絞り込み、純正／社外／純正品番（ブランド不明）に分ける。
+//
+// ★ 方針は「少なくても正しいものだけを保存する」。迷ったら入れない。
+// ------------------------------------------------------------------
+
+function classifierModel(string $slug, string $makerSlug = 'honda'): BikeModel
+{
+    $mfr = Manufacturer::where('slug', $makerSlug)->first()
+        ?? Manufacturer::forceCreate(['name' => ucfirst($makerSlug), 'slug' => $makerSlug]);
+
+    return BikeModel::forceCreate([
+        'manufacturer_id' => $mfr->id,
+        'name' => strtoupper($slug),
+        'display_name' => strtoupper($slug),
+        'slug' => $slug,
+        'displacement' => 110,
+    ]);
+}
+
+it('タイトルに車種名が出てこない出品は取り込まない', function () {
+    $classifier = app(EbayPartClassifier::class);
+    $aliases = ['Super Cub 110', 'C110', 'JA44', 'JA59'];
+
+    // 表記ゆれは吸収する
+    expect($classifier->titleMentionsModel('Honda Super Cub 110 Front Brake Shoe', $aliases))->toBeTrue()
+        ->and($classifier->titleMentionsModel('HONDA SUPERCUB110 JA44 genuine', $aliases))->toBeTrue()
+        ->and($classifier->titleMentionsModel('honda super-cub-110 seat', $aliases))->toBeTrue()
+        ->and($classifier->titleMentionsModel('Honda C110 chain cover', $aliases))->toBeTrue()
+        // 車種名が無いものは取り込まない
+        ->and($classifier->titleMentionsModel('Honda Motorcycle Brake Shoe Set', $aliases))->toBeFalse()
+        ->and($classifier->titleMentionsModel('Yamaha JOG Front Fender', $aliases))->toBeFalse();
+
+    // 語の切れ目を見るので、別の型式には当たらない
+    expect($classifier->titleMentionsModel('Honda NC110 cover', ['C110']))->toBeFalse()
+        ->and($classifier->titleMentionsModel('Honda JA449 part', ['JA44']))->toBeFalse()
+        // 「PCX」は「PCX150」に当たらない（排気量が違う別の車種）
+        ->and($classifier->titleMentionsModel('Battery for Honda PCX150', ['PCX']))->toBeFalse();
+
+    // ★ 英字と数字の間が空いていても当たる（eBayのタイトルは表記がまちまち）
+    expect($classifier->titleMentionsModel('2015-2017 Yamaha SR 400 Petcock Rebuild Kit', ['SR400']))->toBeTrue()
+        ->and($classifier->titleMentionsModel('Yamaha SR-400 seat', ['SR400']))->toBeTrue()
+        ->and($classifier->titleMentionsModel('Yamaha SR400 seat', ['SR400']))->toBeTrue();
+});
+
+it('別の車種名・型式が4つ以上並ぶ出品は取り込まない', function () {
+    $classifier = app(EbayPartClassifier::class);
+    $aliases = ['CB400', 'NC42'];
+
+    $many = 'Brake Lever for CB400 CB750 CBR600 VFR750 XJR1300 universal';
+    expect($classifier->otherModelTokens($many, $aliases))->toContain('CB750', 'CBR600', 'VFR750', 'XJR1300')
+        ->and($classifier->otherModelTokens($many, $aliases))->not->toContain('CB400')
+        ->and($classifier->mentionsTooManyModels($many, $aliases))->toBeTrue();
+
+    // 1〜2車種なら取り込む（年式は車種名として数えない）
+    $few = 'Honda CB400 Super Four 2015-2020 clutch cable NC42';
+    expect($classifier->mentionsTooManyModels($few, $aliases))->toBeFalse();
+});
+
+it('別メーカーだけが使う形の品番は取り込まない', function () {
+    $classifier = app(EbayPartClassifier::class);
+
+    // ホンダ車に、ヤマハだけが使う形（3-5-2）の品番
+    expect($classifier->isForeignMakerNumber('1WD-WF01A-00', 'honda'))->toBeTrue()
+        // ヤマハ車なら当然そのまま
+        ->and($classifier->isForeignMakerNumber('1WD-WF01A-00', 'yamaha'))->toBeFalse()
+        // ヤマハ車に、ホンダだけが使う形（5-3-3）
+        ->and($classifier->isForeignMakerNumber('45107-MA3-006', 'yamaha'))->toBeTrue()
+        ->and($classifier->isForeignMakerNumber('45107-MA3-006', 'honda'))->toBeFalse();
+
+    // 5桁-5桁は複数メーカーが使うので、取り違いとは言えない（捨てない）
+    expect($classifier->isForeignMakerNumber('13370-31010', 'honda'))->toBeFalse()
+        ->and($classifier->isForeignMakerNumber('93399-99932', 'suzuki'))->toBeFalse();
+});
+
+it('純正・社外・純正品番（ブランド不明）に分ける', function () {
+    $classifier = app(EbayPartClassifier::class);
+
+    // 純正：Brandがメーカー＋そのメーカーの純正品番の形＋社外名なし
+    expect($classifier->category('77300-GT0-M00', 'Honda', 'Honda Super Cub 110 genuine cover', 'honda'))
+        ->toBe(EbayPartClassifier::GENUINE)
+        ->and($classifier->category('77300-GT0-M00', 'Genuine Honda Parts', 'Honda Super Cub 110 cover', 'honda'))
+        ->toBe(EbayPartClassifier::GENUINE);
+
+    // 社外：タイトルかBrandに社外メーカー名がある
+    expect($classifier->category('09-05-0033', 'Takegawa', 'SP Takegawa Super Cub 110 camshaft', 'honda'))
+        ->toBe(EbayPartClassifier::AFTERMARKET)
+        ->and($classifier->category('77300-GT0-M00', 'Honda', 'Kitaco Super Cub 110 cover (fits 77300-GT0-M00)', 'honda'))
+        ->toBe(EbayPartClassifier::AFTERMARKET)
+        // ブランドが分かっていて純正の形でもない
+        ->and($classifier->category('MC6176518', 'GRANDE-PARTS', 'Super Cub 110 cover', 'honda'))
+        ->toBe(EbayPartClassifier::AFTERMARKET);
+
+    // 純正品番（ブランド不明）：Unbranded／空 で、品番が純正の形
+    expect($classifier->category('5YR-H5540-00', 'Unbranded', 'Yamaha Vino headlight 5YR-H5540-00', 'yamaha'))
+        ->toBe(EbayPartClassifier::GENUINE_FORMAT)
+        ->and($classifier->category('77300-GT0-M00', null, 'Super Cub 110 cover', 'honda'))
+        ->toBe(EbayPartClassifier::GENUINE_FORMAT)
+        // ブランド不明で純正の形でもないものは社外（最後の受け皿）
+        ->and($classifier->category('MC6176518', 'Unbranded', 'Super Cub 110 cover', 'honda'))
+        ->toBe(EbayPartClassifier::AFTERMARKET);
+});
+
+it('別名表に無い車種は収集しない', function () {
+    $classifier = app(EbayPartClassifier::class);
+
+    config(['ebay_model_aliases' => ['super-cub-110' => ['Super Cub 110']]]);
+
+    $known = classifierModel('super-cub-110');
+    $unknown = classifierModel('unknown-model');
+
+    expect($classifier->isCollectable($known))->toBeTrue()
+        ->and($classifier->isCollectable($unknown))->toBeFalse()
+        ->and($classifier->aliases($known))->toBe(['Super Cub 110']);
+});
+
+it('別名表は上位車種ぶんが入っている', function () {
+    $aliases = config('ebay_model_aliases');
+
+    expect($aliases)->toBeArray()
+        ->and(count($aliases))->toBeGreaterThanOrEqual(150)
+        // 手で足した略称も入っている
+        ->and($aliases['super-cub-110'] ?? [])->toContain('C110', 'JA44')
+        ->and($aliases['ct125'] ?? [])->toContain('CT125', 'Hunter Cub');
+});

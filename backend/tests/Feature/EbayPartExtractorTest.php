@@ -175,12 +175,3 @@ it('日本語名しか無い車種は、英字の名前かslugを使う（eBay�
     $model->slug = 'super-cub-50';
     expect($extractor->modelKeyword($model))->toBe('super cub 50');
 });
-
-it('ブランドで純正（oem）とそれ以外を分ける', function () {
-    $extractor = app(EbayPartExtractor::class);
-
-    expect($extractor->kind('Suzuki'))->toBe('oem')
-        ->and($extractor->kind('yamaha'))->toBe('oem')
-        ->and($extractor->kind('NTB'))->toBe('aftermarket')
-        ->and($extractor->kind(null))->toBe('aftermarket');
-});
