@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Models\BikeModel;
 use App\Models\EbayPart;
+use App\Models\EbayPartSource;
 use App\Services\Parts\EbayPartClassifier;
 use App\Services\Parts\EbayPartExtractor;
 use Illuminate\Console\Command;
@@ -43,6 +44,13 @@ final class EbayRecheckParts extends Command
         $withFrameCode = 0;
         $recategorized = 0;
         $byCategory = [];
+
+        // ★ まとめ売りの判定材料：1つの出品が3つ以上の品番の根拠になっていれば、まとめ売り
+        //   （収集時は出品1件から取れた品番の数で見るが、見直しでは保存済みの関係から数える）
+        $partsPerItem = EbayPartSource::query()
+            ->selectRaw('item_id, COUNT(DISTINCT ebay_part_id) as parts')
+            ->groupBy('item_id')
+            ->pluck('parts', 'item_id');
 
         foreach ($parts as $part) {
             $model = $part->bikeModel;
@@ -90,6 +98,7 @@ final class EbayRecheckParts extends Command
                     $classifier->titleIsForOtherGeneration($title, $ownFrameCode, $aliases) => '別の型式',
                     $classifier->titleIsForOtherYears($title, $years['start'], $years['end'], $aliases) => '年式ちがい',
                     $classifier->mentionsTooManyModels($title, $aliases) => '車種名が多すぎる',
+                    $classifier->isBundleListing($title, (int) ($partsPerItem[$source->item_id] ?? 0)) => 'まとめ売り',
                     default => null,
                 };
 
