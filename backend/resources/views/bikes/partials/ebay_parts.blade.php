@@ -46,6 +46,13 @@
                                     <span class="text-xs text-muted">{{ $part['brand'] }}</span>
                                 @endif
 
+                                {{-- どの型式向けか（出品タイトルに書かれていたもの）。無ければ「型式の記載なし」 --}}
+                                <span @class([
+                                    'rounded-full px-2 py-0.5 text-[11px]',
+                                    'bg-base-100 font-bold text-ink' => $part['has_frame_code'],
+                                    'text-muted' => ! $part['has_frame_code'],
+                                ])>{{ $part['frame_code_label'] }}</span>
+
                                 <span class="font-numeric text-[11px] text-muted">出品 {{ $part['listing_count'] }}件</span>
                             </div>
 

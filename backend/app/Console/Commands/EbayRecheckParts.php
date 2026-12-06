@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Models\EbayPart;
 use App\Services\Parts\EbayPartClassifier;
+use App\Services\Parts\EbayPartExtractor;
 use Illuminate\Console\Command;
 
 /**
@@ -29,7 +30,7 @@ final class EbayRecheckParts extends Command
 
     protected $description = '既存のeBay品番を、いまの取り込み規則で見直す（既定 dry-run）';
 
-    public function handle(EbayPartClassifier $classifier): int
+    public function handle(EbayPartClassifier $classifier, EbayPartExtractor $extractor): int
     {
         $apply = (bool) $this->option('apply');
 
@@ -38,6 +39,7 @@ final class EbayRecheckParts extends Command
         $this->info('見直し前: 品番 '.$parts->count().'件 / 車種 '.$parts->pluck('bike_model_id')->unique()->count().'件');
 
         $remove = [];
+        $withFrameCode = 0;
         $recategorized = 0;
         $byCategory = [];
 
@@ -53,6 +55,13 @@ final class EbayRecheckParts extends Command
                 continue;
             }
 
+            // 0. そもそも品番の形をしていないもの（取り込み規則が厳しくなる前に入った行）
+            if (! $extractor->isSinglePartNumber($part->mpn_raw)) {
+                $remove[] = [$part, '品番の形をしていない'];
+
+                continue;
+            }
+
             // 4. 別メーカーだけが使う形の品番
             if ($classifier->isForeignMakerNumber($part->mpn_raw, $makerSlug)) {
                 $remove[] = [$part, '別メーカーの品番の形'];
@@ -61,8 +70,12 @@ final class EbayRecheckParts extends Command
             }
 
             // 2・3. 根拠になる出品のうち、
-            //   「車種名がある」「排気量が食い違わない」「車種名が並びすぎていない」ものを探す
+            //   「車種名がある」「排気量が食い違わない」「別の型式でない」
+            //   「車種名が並びすぎていない」ものを探す
+            $ownFrameCode = $classifier->frameCodeOf($model?->model_code);
             $goodTitle = null;
+            $frameCodes = [];
+
             foreach ($part->sources as $source) {
                 $title = (string) $source->title;
                 if ($title === '') {
@@ -70,16 +83,26 @@ final class EbayRecheckParts extends Command
                 }
                 if ($classifier->titleMentionsModel($title, $aliases)
                     && ! $classifier->titleHasConflictingDisplacement($title, $aliases, $model?->displacement)
+                    && ! $classifier->titleIsForOtherGeneration($title, $ownFrameCode, $aliases)
                     && ! $classifier->mentionsTooManyModels($title, $aliases)) {
-                    $goodTitle = $title;
-                    break;
+                    $goodTitle ??= $title;
+                    $frameCodes = array_merge($frameCodes, $classifier->frameCodesInTitle($title, $aliases, $ownFrameCode));
                 }
             }
 
             if ($goodTitle === null) {
-                $remove[] = [$part, '車種名が無い／排気量ちがい／車種名が多すぎる'];
+                $remove[] = [$part, '車種名が無い／排気量ちがい／別の型式／車種名が多すぎる'];
 
                 continue;
+            }
+
+            // 残すものに、出品タイトルから拾った型式を入れ直す
+            $frameCodes = array_values(array_unique($frameCodes));
+            if ($apply && $frameCodes !== (array) $part->frame_codes) {
+                $part->update(['frame_codes' => $frameCodes]);
+            }
+            if ($frameCodes !== []) {
+                $withFrameCode++;
             }
 
             // 残すものに分類を付け直す
@@ -108,6 +131,7 @@ final class EbayRecheckParts extends Command
             $this->line('  '.str_pad($label, 26).($byCategory[$key] ?? 0).'件');
         }
         $this->line('  分類を付け直した品番: '.$recategorized.'件');
+        $this->line('  型式が分かった品番: '.$withFrameCode.'件');
 
         if (! $apply) {
             $this->newLine();

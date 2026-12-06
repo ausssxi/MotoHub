@@ -287,10 +287,10 @@ final class EbayPartExtractor
         $out = [];
         $seen = [];
 
-        // 区切りはカンマ・読点・セミコロン・スラッシュ・縦棒・改行だけ（空白では割らない）
+        // 区切りはカンマ（全角も）・読点・セミコロン・スラッシュ・縦棒・改行だけ（空白では割らない）
         $brandKnown = $this->brandKnown($brand);
 
-        foreach (preg_split('/[,、;；\/|\r\n]+/u', $value) ?: [] as $piece) {
+        foreach (preg_split('/[,，、;；\/／|｜\r\n]+/u', $value) ?: [] as $piece) {
             $piece = trim($piece);
             if ($piece === '' || ! $this->usable($piece)) {
                 continue;
@@ -325,7 +325,16 @@ final class EbayPartExtractor
      *     - 数字が1つも無い
      *     - 短すぎる／長すぎる
      */
-    private function usable(string $value): bool
+    /**
+     * 1つの品番として保存できる形か（区切り文字で複数が繋がっていないか）。
+     * 「0451080，650144，634245」のように複数が1つの行に入ってしまった古い行を見つけるのに使う。
+     */
+    public function isSinglePartNumber(string $value): bool
+    {
+        return $this->usable($value) && preg_match('/[,，、;；\/／|｜\r\n]/u', $value) !== 1;
+    }
+
+    public function usable(string $value): bool
     {
         $value = trim($value);
 

@@ -88,6 +88,47 @@ it('別の車種名・型式が4つ以上並ぶ出品は取り込まない', fun
     expect($classifier->mentionsTooManyModels($few, $aliases))->toBeFalse();
 });
 
+it('タイトルから型式を拾う（品番の頭は型式として拾わない）', function () {
+    $classifier = app(EbayPartClassifier::class);
+
+    $sr400 = ['SR400', 'RH16J'];
+
+    expect($classifier->frameCodesInTitle('Honda Super Cub 110 JA59 genuine seat', ['Super Cub 110'], 'JA59'))->toBe(['JA59'])
+        ->and($classifier->frameCodesInTitle('Yamaha SR400 RH16J cylinder', $sr400, 'RH16J'))->toBe(['RH16J'])
+        ->and($classifier->frameCodesInTitle('Kawasaki Z900RS ZR902A tank', ['Z900RS'], 'ZR902A'))->toBe(['ZR902A'])
+        // ヤマハの型式（数字始まり）も拾う
+        ->and($classifier->frameCodesInTitle('Yamaha SR400 1JR model carburetor', $sr400, 'RH16J'))->toBe(['1JR'])
+        // ★ 品番の頭（1JR-11631-00）は品番であって型式ではない
+        ->and($classifier->frameCodesInTitle('Yamaha piston 1JR-11631-00', $sr400, 'RH16J'))->toBe([])
+        // ★ 車名（SR400）は型式ではないので拾わない
+        ->and($classifier->frameCodesInTitle('Yamaha SR400 seat cover', $sr400, 'RH16J'))->toBe([])
+        // 別の世代の型式はそのまま拾う（捨てる判断に使う）
+        ->and($classifier->frameCodesInTitle('Honda Super Cub 110 JA44 seat', ['Super Cub 110'], 'JA59'))->toBe(['JA44'])
+        // ★ 車名の変種（SR400C / CMX250C）は型式と形が違うので、型式として扱わない
+        ->and($classifier->frameCodesInTitle('2015 Yamaha SR400C SR400 meter', $sr400, 'RH16J'))->toBe([])
+        ->and($classifier->frameCodesInTitle('Honda Rebel 250 CMX250C carb', ['Rebel 250'], 'MC49'))->toBe([]);
+});
+
+it('その車種ページの型式と違う型式だけが書かれた出品は取り込まない', function () {
+    $classifier = app(EbayPartClassifier::class);
+
+    // スーパーカブ110（JA59）のページに、JA44 だけが書かれた出品
+    expect($classifier->titleIsForOtherGeneration('Honda Super Cub 110 JA44 seat', 'JA59'))->toBeTrue()
+        // 自分の型式が書かれていれば取り込む（他の型式も併記されていてよい）
+        ->and($classifier->titleIsForOtherGeneration('Honda Super Cub 110 JA44 JA59 seat', 'JA59'))->toBeFalse()
+        ->and($classifier->titleIsForOtherGeneration('Honda Super Cub 110 JA59 seat', 'JA59'))->toBeFalse()
+        // 型式が書かれていない出品は捨てない（多くの出品は書いていない）
+        ->and($classifier->titleIsForOtherGeneration('Honda Super Cub 110 seat', 'JA59'))->toBeFalse()
+        // こちらの型式が分からなければ判断しない
+        ->and($classifier->titleIsForOtherGeneration('Honda Super Cub 110 JA44 seat', null))->toBeFalse();
+
+    // 型式は bike_models.model_code から取り出す
+    expect($classifier->frameCodeOf('ホンダ・8BJ-JA59'))->toBe('JA59')
+        ->and($classifier->frameCodeOf('2BL-RH16J'))->toBe('RH16J')
+        ->and($classifier->frameCodeOf('-'))->toBeNull()
+        ->and($classifier->frameCodeOf(null))->toBeNull();
+});
+
 it('別メーカーだけが使う形の品番は取り込まない', function () {
     $classifier = app(EbayPartClassifier::class);
 

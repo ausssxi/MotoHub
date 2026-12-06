@@ -102,6 +102,41 @@ it('純正・社外・ブランド不明の3つの枠に分けて出す（出品
         ->toContain('PART-FORMAT-1');
 });
 
+it('品番の横に「どの型式向けか」を出す（書かれていなければ記載なし）', function () {
+    $model = pageModel();
+
+    foreach ([
+        ['mpn' => 'WITH-CODE-1', 'codes' => ['JA59']],
+        ['mpn' => 'NO-CODE-1', 'codes' => []],
+    ] as $i => $part) {
+        $row = EbayPart::create([
+            'bike_model_id' => $model->id,
+            'mpn' => str_replace('-', '', $part['mpn']),
+            'mpn_raw' => $part['mpn'],
+            'brand' => 'Honda',
+            'category' => 'genuine',
+            'source' => 'mpn',
+            'frame_codes' => $part['codes'],
+            'live_count' => 1,
+            'first_seen_at' => now(),
+            'last_seen_at' => now(),
+        ]);
+
+        $row->sources()->create([
+            'item_id' => 'v1|code'.$i.'|0',
+            'title' => $part['mpn'].' のタイトル',
+            'item_web_url' => 'https://www.ebay.com/itm/'.$i,
+            'is_live' => true,
+            'checked_at' => now(),
+        ]);
+    }
+
+    $html = $this->get(route('bikes.model_parts', ['suzuki', 'gt750']))->assertOk()->getContent();
+
+    expect($html)->toContain('JA59向け')
+        ->toContain('型式の記載なし');
+});
+
 it('平均・最安・相場は出さない（規約 8.1(d)）', function () {
     $model = pageModel();
     app(EbayPartSync::class)->collectModel($model, new EbayMockSource, true);

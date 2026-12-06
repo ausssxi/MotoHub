@@ -72,6 +72,9 @@ final class EbayPartDisplayService
                 'mpn' => $part->mpn_raw,
                 'brand' => $part->brand,
                 'category' => $part->category,
+                // 「JA59向け」。出品に型式が書かれていなければ「型式の記載なし」
+                'frame_code_label' => $part->frameCodeLabel(),
+                'has_frame_code' => $part->frame_codes !== null && $part->frame_codes !== [],
                 // 表示に使える出品の数（この場で数えた事実。価格の集計ではない）
                 'listing_count' => $part->sources->count(),
                 'sources' => $sources,
