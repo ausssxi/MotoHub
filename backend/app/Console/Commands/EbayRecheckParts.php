@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Models\BikeModel;
 use App\Models\EbayPart;
 use App\Services\Parts\EbayPartClassifier;
 use App\Services\Parts\EbayPartExtractor;
@@ -76,24 +77,36 @@ final class EbayRecheckParts extends Command
             $years = $model ? $classifier->modelYears($model) : ['start' => null, 'end' => null];
             $goodTitle = null;
             $frameCodes = [];
+            $reasons = [];   // 落ちた理由ごとの件数（出品単位）
 
             foreach ($part->sources as $source) {
                 $title = (string) $source->title;
-                if ($title === '') {
+
+                // ★ 落ちた理由を1つずつ分けて数える（まとめて「どれか」にしない）
+                $reason = match (true) {
+                    $title === '' => 'タイトルが無い',
+                    ! $classifier->titleMentionsModel($title, $aliases) => '車種名が無い',
+                    $classifier->titleHasConflictingDisplacement($title, $aliases, $model?->displacement) => '排気量ちがい',
+                    $classifier->titleIsForOtherGeneration($title, $ownFrameCode, $aliases) => '別の型式',
+                    $classifier->titleIsForOtherYears($title, $years['start'], $years['end'], $aliases) => '年式ちがい',
+                    $classifier->mentionsTooManyModels($title, $aliases) => '車種名が多すぎる',
+                    default => null,
+                };
+
+                if ($reason !== null) {
+                    $reasons[$reason] = ($reasons[$reason] ?? 0) + 1;
+
                     continue;
                 }
-                if ($classifier->titleMentionsModel($title, $aliases)
-                    && ! $classifier->titleHasConflictingDisplacement($title, $aliases, $model?->displacement)
-                    && ! $classifier->titleIsForOtherGeneration($title, $ownFrameCode, $aliases)
-                    && ! $classifier->titleIsForOtherYears($title, $years['start'], $years['end'], $aliases)
-                    && ! $classifier->mentionsTooManyModels($title, $aliases)) {
-                    $goodTitle ??= $title;
-                    $frameCodes = array_merge($frameCodes, $classifier->frameCodesInTitle($title, $aliases, $ownFrameCode));
-                }
+
+                $goodTitle ??= $title;
+                $frameCodes = array_merge($frameCodes, $classifier->frameCodesInTitle($title, $aliases, $ownFrameCode));
             }
 
             if ($goodTitle === null) {
-                $remove[] = [$part, '車種名が無い／排気量ちがい／別の型式／年式ちがい／車種名が多すぎる'];
+                // いちばん多かった理由を、その品番が落ちた理由とする
+                arsort($reasons);
+                $remove[] = [$part, array_key_first($reasons) ?? '根拠の出品が無い'];
 
                 continue;
             }
@@ -121,11 +134,42 @@ final class EbayRecheckParts extends Command
 
         $this->newLine();
         $this->warn('消える品番: '.count($remove).'件');
-        foreach (array_slice($remove, 0, max(0, (int) $this->option('show'))) as [$part, $reason]) {
-            $this->line('  '.str_pad((string) $part->mpn_raw, 24)
-                .str_pad((string) ($part->bikeModel?->display_name ?: $part->bikeModel?->name ?? '?'), 18)
-                .' ← '.$reason);
+
+        // ★ 理由ごとの件数
+        $byReason = [];
+        foreach ($remove as [, $reason]) {
+            $byReason[$reason] = ($byReason[$reason] ?? 0) + 1;
         }
+        arsort($byReason);
+
+        foreach ($byReason as $reason => $count) {
+            $this->line('  '.str_pad($reason, 24, '　').str_pad((string) $count, 4, ' ', STR_PAD_LEFT).'件');
+        }
+
+        // ★ 理由ごとに、どの品番が消えるか
+        $show = max(0, (int) $this->option('show'));
+        foreach ($byReason as $reason => $count) {
+            $this->newLine();
+            $this->line('［'.$reason.'］'.$count.'件');
+
+            $shown = 0;
+            foreach ($remove as [$part, $partReason]) {
+                if ($partReason !== $reason) {
+                    continue;
+                }
+                if ($shown >= $show) {
+                    $this->line('    …ほか '.($count - $shown).'件');
+                    break;
+                }
+
+                $this->line('    '.str_pad((string) $part->mpn_raw, 24)
+                    .($part->bikeModel?->display_name ?: $part->bikeModel?->name ?? '?'));
+                $shown++;
+            }
+        }
+
+        // ★ 別名表に無いせいで品番が0件になる車種（＝別名表に足す候補）
+        $this->reportMissingAliasModels($remove, $parts);
 
         $this->newLine();
         $this->info('残る品番: '.(count($parts) - count($remove)).'件');
@@ -149,5 +193,67 @@ final class EbayRecheckParts extends Command
         $this->info('消しました: '.count($remove).'件 / 残り '.EbayPart::count().'件');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * 別名表に無いせいで品番が1件も残らない車種を出す。
+     * ★ 別名を足せばまた集められる車種なので、追加の候補として見られるようにする。
+     *
+     * @param  array<int, array{0: EbayPart, 1: string}>  $remove
+     * @param  \Illuminate\Support\Collection<int, EbayPart>  $parts
+     */
+    private function reportMissingAliasModels(array $remove, $parts): void
+    {
+        $lost = [];
+        foreach ($remove as [$part, $reason]) {
+            if ($reason !== '別名表に無い車種' || $part->bikeModel === null) {
+                continue;
+            }
+
+            $lost[$part->bike_model_id] = ($lost[$part->bike_model_id] ?? 0) + 1;
+        }
+
+        if ($lost === []) {
+            return;
+        }
+
+        // 消えなかった品番が1件でも残る車種は、候補から外す
+        $kept = [];
+        foreach ($parts as $part) {
+            $kept[$part->bike_model_id] = true;
+        }
+        foreach ($remove as [$part]) {
+            unset($kept[$part->bike_model_id]);
+        }
+
+        $candidates = array_diff_key($lost, $kept);
+        if ($candidates === []) {
+            return;
+        }
+
+        arsort($candidates);
+
+        $models = BikeModel::with('manufacturer')
+            ->withCount(['listings as active_listings_count' => fn ($q) => $q->where('is_sold_out', false)])
+            ->whereIn('id', array_keys($candidates))
+            ->get()
+            ->keyBy('id');
+
+        $this->newLine();
+        $this->warn('別名表に無いために品番が0件になる車種: '.count($candidates).'件（別名表に足す候補）');
+        $this->table(
+            ['slug', '車種', '型式', '消える品番', 'MotoHubの掲載台数'],
+            collect($candidates)->map(function (int $count, int $modelId) use ($models) {
+                $model = $models[$modelId] ?? null;
+
+                return [
+                    $model?->slug ?? '?',
+                    trim(($model?->manufacturer?->name ?? '').' '.($model?->display_name ?: $model?->name ?? '')),
+                    $model?->model_code ?: '-',
+                    $count,
+                    number_format((int) ($model?->active_listings_count ?? 0)),
+                ];
+            })->values()->all(),
+        );
     }
 }
