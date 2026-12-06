@@ -189,6 +189,34 @@ it('ヤマハ純正の形（BS8-／93399-999Y3）も純正として扱う', func
         ->toBe(EbayPartClassifier::GENUINE);
 });
 
+it('まとめ売りは根拠にしない', function () {
+    $classifier = app(EbayPartClassifier::class);
+
+    // タイトルに LOT / BUNDLE / SET OF PARTS
+    foreach ([
+        'LOT OF 5 Yamaha SR400 engine parts',
+        'Yamaha SR400 parts lots',
+        'Honda Monkey 125 bundle of spares',
+        'Yamaha SR400 set of parts',
+        'Job lot Honda CT125 spares',
+    ] as $title) {
+        expect($classifier->isBundleListing($title))->toBeTrue('「'.$title.'」はまとめ売り');
+    }
+
+    // ★ 語の切れ目を見るので、pilot / slotted には当たらない
+    foreach ([
+        'Yamaha SR400 pilot jet',
+        'Honda CT125 slotted brake disc',
+        'Yamaha SR400 carburetor float valve',
+    ] as $title) {
+        expect($classifier->isBundleListing($title))->toBeFalse('「'.$title.'」はまとめ売りではない');
+    }
+
+    // 1つの出品から品番が3つ以上取れたら、まとめ売り
+    expect($classifier->isBundleListing('Yamaha SR400 parts', 3))->toBeTrue()
+        ->and($classifier->isBundleListing('Yamaha SR400 parts', 2))->toBeFalse();
+});
+
 it('別メーカーだけが使う形の品番は取り込まない', function () {
     $classifier = app(EbayPartClassifier::class);
 

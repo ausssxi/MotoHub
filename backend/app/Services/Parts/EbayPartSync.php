@@ -136,6 +136,7 @@ final class EbayPartSync
             'other_displacement' => 0,
             'other_generation' => 0,
             'other_years' => 0,
+            'bundle' => 0,
             'too_many_models' => 0,
             'foreign_maker' => 0,
         ];
@@ -194,6 +195,13 @@ final class EbayPartSync
             $foundList = $this->extractor->extractAll($item);
             if ($foundList === []) {
                 $skipped++;   // 品番がない出品は保存しない
+
+                continue;
+            }
+
+            // ★ 1e. まとめ売り（LOT / BUNDLE、品番が3つ以上）は、どの品番がいくらか分からないので根拠にしない
+            if ($this->classifier->isBundleListing($title, count($foundList))) {
+                $dropped['bundle']++;
 
                 continue;
             }
@@ -301,6 +309,7 @@ final class EbayPartSync
                 'other_displacement' => 0,
                 'other_generation' => 0,
                 'other_years' => 0,
+                'bundle' => 0,
                 'too_many_models' => 0,
                 'foreign_maker' => 0,
             ],

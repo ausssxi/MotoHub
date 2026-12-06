@@ -39,6 +39,9 @@ final class EbayPartClassifier
     /** 排気量の表記ゆれの許容（49cc を「50」と書く出品があるため） */
     private const DISPLACEMENT_TOLERANCE = 5;
 
+    /** 1つの出品からこの数以上の品番が取れたら、まとめ売りとみなす */
+    private const BUNDLE_PART_NUMBERS = 3;
+
     /**
      * 数字のあとに続いたら「年式ではない」と判断する単位。
      * 「*2000 RPM*」「16-17T（スプロケットの歯数）」「15-17mm」など。
@@ -353,6 +356,26 @@ final class EbayPartClassifier
         $last = strtoupper(trim((string) end($parts)));
 
         return preg_match('/^[A-Z]{1,3}\d{2,3}[A-Z]?$/', $last) === 1 ? $last : null;
+    }
+
+    /**
+     * まとめ売りの出品か。
+     *
+     * ★ まとめ売りは「どの品番がいくらなのか」が分からないので、品番の根拠にしない。
+     *   見分けは2つ：
+     *     - タイトルに LOT / LOTS / BUNDLE / SET OF PARTS がある
+     *     - 1つの出品から品番が3つ以上取れる
+     *
+     * @param  int  $partNumberCount  その出品から取れた品番の数
+     */
+    public function isBundleListing(string $title, int $partNumberCount = 0): bool
+    {
+        if ($partNumberCount >= self::BUNDLE_PART_NUMBERS) {
+            return true;
+        }
+
+        // 「pilot」「slotted」に当たらないよう、語の切れ目を見る
+        return preg_match('/\b(lot|lots|job lot|bundle|set of parts)\b/i', $title) === 1;
     }
 
     /**

@@ -125,6 +125,7 @@ final class EbaySyncParts extends Command
                 .' / 排気量ちがい '.$model['dropped']['other_displacement'].'件'
                 .' / 別の型式 '.$model['dropped']['other_generation'].'件'
                 .' / 年式ちがい '.$model['dropped']['other_years'].'件'
+                .' / まとめ売り '.$model['dropped']['bundle'].'件'
                 .' / 車種名が多すぎ '.$model['dropped']['too_many_models'].'件'
                 .' / 別メーカーの品番 '.$model['dropped']['foreign_maker'].'件');
 
