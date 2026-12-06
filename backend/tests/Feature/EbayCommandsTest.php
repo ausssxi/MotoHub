@@ -215,6 +215,88 @@ it('集めた品番を一覧できる', function () {
         ->assertSuccessful();
 });
 
+it('見直しは理由を1つずつ分けて出し、理由ごとの件数も出す', function () {
+    $model = commandModel();   // slug gt750・別名 ['GT750']・スズキ
+    config(['ebay.apply_enabled' => true]);
+
+    // 理由がそれぞれ違う品番を作る
+    $cases = [
+        ['mpn' => '13370-31011', 'title' => 'Suzuki carburetor float valve', 'reason' => '車種名が無い'],
+        ['mpn' => '13370-31012', 'title' => 'GT750 CB750 CBR600 VFR750 XJR1300 universal lever', 'reason' => '車種名が多すぎる'],
+        ['mpn' => '13370-31010', 'title' => 'Suzuki GT750 float valve', 'reason' => null],
+    ];
+
+    foreach ($cases as $i => $case) {
+        $part = EbayPart::create([
+            'bike_model_id' => $model->id,
+            'mpn' => str_replace('-', '', $case['mpn']),
+            'mpn_raw' => $case['mpn'],
+            'brand' => 'Suzuki',
+            'category' => 'aftermarket',
+            'source' => 'mpn',
+            'live_count' => 1,
+            'first_seen_at' => now(),
+            'last_seen_at' => now(),
+        ]);
+        $part->sources()->create([
+            'item_id' => 'v1|reason'.$i.'|0',
+            'title' => $case['title'],
+            'item_web_url' => 'https://www.ebay.com/itm/'.$i,
+            'is_live' => true,
+            'checked_at' => now(),
+        ]);
+    }
+
+    $this->artisan('parts:ebay-recheck --show=5')
+        ->expectsOutputToContain('消える品番: 2件')
+        ->expectsOutputToContain('［車種名が無い］1件')
+        ->expectsOutputToContain('［車種名が多すぎる］1件')
+        ->assertSuccessful();
+
+    // dry-run なので消えていない
+    expect(EbayPart::count())->toBe(3);
+});
+
+it('別名表に無いせいで品番が0件になる車種を一覧に出す', function () {
+    $mfr = Manufacturer::where('slug', 'suzuki')->first()
+        ?? Manufacturer::forceCreate(['name' => 'スズキ', 'slug' => 'suzuki']);
+
+    // 別名表に無い車種（config には gt750 しか入れていない）
+    $unknown = BikeModel::forceCreate([
+        'manufacturer_id' => $mfr->id,
+        'name' => 'GT550',
+        'display_name' => 'GT550',
+        'slug' => 'gt550',
+        'displacement' => 543,
+        'model_code' => 'GT550-1',
+    ]);
+
+    $part = EbayPart::create([
+        'bike_model_id' => $unknown->id,
+        'mpn' => 'ALIASLESS0001',
+        'mpn_raw' => 'ALIASLESS-0001',
+        'brand' => 'Suzuki',
+        'category' => 'aftermarket',
+        'source' => 'mpn',
+        'live_count' => 1,
+        'first_seen_at' => now(),
+        'last_seen_at' => now(),
+    ]);
+    $part->sources()->create([
+        'item_id' => 'v1|aliasless|0',
+        'title' => 'Suzuki GT550 part',
+        'item_web_url' => 'https://www.ebay.com/itm/1',
+        'is_live' => true,
+        'checked_at' => now(),
+    ]);
+
+    $this->artisan('parts:ebay-recheck --show=5')
+        ->expectsOutputToContain('［別名表に無い車種］1件')
+        ->expectsOutputToContain('別名表に無いために品番が0件になる車種')
+        ->expectsOutputToContain('gt550')
+        ->assertSuccessful();
+});
+
 it('昇格は既定 dry-run。--apply で model_parts に入る', function () {
     $model = commandModel();
     config(['ebay.apply_enabled' => true]);
