@@ -129,7 +129,7 @@ final class EbayPartSync
         $rows = [];
         $inspected = 0;
         $skipped = 0;
-        $dropped = ['no_model_name' => 0, 'too_many_models' => 0, 'foreign_maker' => 0];
+        $dropped = ['no_model_name' => 0, 'other_displacement' => 0, 'too_many_models' => 0, 'foreign_maker' => 0];
 
         foreach (array_slice($search['items'], 0, $detailLimit) as $summary) {
             $itemId = (string) ($summary['itemId'] ?? '');
@@ -146,6 +146,13 @@ final class EbayPartSync
             // ★ 1. タイトルにその車種の名前が出てこない出品は入れない
             if (! $this->classifier->titleMentionsModel($title, $aliases)) {
                 $dropped['no_model_name']++;
+
+                continue;
+            }
+
+            // ★ 1b. 車種名の後ろに違う排気量が付いている出品は別の車種（Vino 125 / PCX150 など）
+            if ($this->classifier->titleHasConflictingDisplacement($title, $aliases, $model->displacement)) {
+                $dropped['other_displacement']++;
 
                 continue;
             }
@@ -259,7 +266,7 @@ final class EbayPartSync
             'searched' => 0,
             'inspected' => 0,
             'skipped_no_part_number' => 0,
-            'dropped' => ['no_model_name' => 0, 'too_many_models' => 0, 'foreign_maker' => 0],
+            'dropped' => ['no_model_name' => 0, 'other_displacement' => 0, 'too_many_models' => 0, 'foreign_maker' => 0],
             'parts' => [],
             'new_parts' => 0,
             'applied' => false,

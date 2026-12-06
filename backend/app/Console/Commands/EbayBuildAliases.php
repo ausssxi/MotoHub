@@ -25,12 +25,22 @@ final class EbayBuildAliases extends Command
     protected $signature = 'parts:ebay-aliases
         {--limit=200 : 掲載台数の多い順に何車種ぶん作るか}
         {--write : config/ebay_model_aliases.php に書き出す}
+        {--prune : 既存の別名から「別世代の型式」を外す（bike_models.model_code と違う型式）}
         {--show=20 : 画面に出す車種数}';
 
     protected $description = '車種の別名表を作る（eBayの出品がその車種のものか判断するため）';
 
     /** 車名として扱わない slug（「その他」など） */
     private const SKIP_SLUGS = ['other', 'others', 'etc', 'unknown'];
+
+    /**
+     * 範囲が広すぎて外す略称。
+     * 「C110」「C50」はカブ系全体（年式・排気量違い）に当たってしまう。
+     */
+    private const TOO_BROAD = [
+        'super-cub-110' => ['C110'],
+        'super-cub-50' => ['C50'],
+    ];
 
     public function handle(): int
     {
@@ -68,6 +78,10 @@ final class EbayBuildAliases extends Command
         // 対象から外れた車種も、configに残っていれば消さない
         foreach ($existing as $slug => $aliases) {
             $built[$slug] ??= $aliases;
+        }
+
+        if ($this->option('prune')) {
+            $built = $this->pruneOtherGenerations($built);
         }
 
         $this->info('別名を作った車種: '.count($built).'（うち既存のまま '.$kept.'）');
@@ -130,6 +144,82 @@ final class EbayBuildAliases extends Command
         }
 
         return array_values($unique);
+    }
+
+    /**
+     * 別名から「別世代の型式」を外す。
+     *
+     * ★ MotoHubの車種ページは bike_models.model_code の世代を指している。
+     *   別世代の型式（PCXの JF81 / JOGの SA36J など）を別名に入れると、
+     *   違う世代の出品の品番を取り込んでしまうので外す。
+     * ★ 外すのは「型式らしい形（英字2〜3＋数字2〜3＋英字0〜1）」のものだけ。
+     *   車名（Hunter Cub / NMAX125 / R25）はそのまま残す。
+     *
+     * @param  array<string, array<int, string>>  $aliases
+     * @return array<string, array<int, string>>
+     */
+    private function pruneOtherGenerations(array $aliases): array
+    {
+        // ★ 同じ slug の行が複数あることがある（ct125 など）。型式が入っている行を優先する
+        $models = BikeModel::whereIn('slug', array_keys($aliases))
+            ->get(['slug', 'name', 'display_name', 'model_code'])
+            ->sortBy(fn (BikeModel $m) => trim((string) $m->model_code) === '' ? 0 : 1)
+            ->keyBy('slug');
+
+        $removed = [];
+
+        foreach ($aliases as $slug => $list) {
+            $model = $models[$slug] ?? null;
+            $own = $this->frameCode((string) ($model->model_code ?? ''));
+
+            // 車種名（slug・name・display_name）を英数字だけにしたもの。
+            // 別名がこの中に出てくるなら、それは型式ではなく車名（SR400 / GB350 など）
+            $names = $this->squash((string) $slug.' '.(string) ($model->name ?? '').' '.(string) ($model->display_name ?? ''));
+
+            $kept = [];
+            foreach ($list as $alias) {
+                $norm = $this->squash($alias);
+
+                // 範囲が広すぎる略称（他の車種にも当たる）
+                if (in_array($norm, array_map([$this, 'squash'], self::TOO_BROAD[$slug] ?? []), true)) {
+                    $removed[] = $slug.' → '.$alias.'（範囲が広すぎる略称）';
+
+                    continue;
+                }
+
+                // その車種の型式が分からないときは、何も外さない（判断できない）
+                if ($own === null) {
+                    $kept[] = $alias;
+
+                    continue;
+                }
+
+                $isFrameCode = preg_match('/^[A-Z]{2,3}\d{2,3}[A-Z]?$/', strtoupper(trim($alias))) === 1;
+
+                if ($isFrameCode && ! str_contains($names, $norm) && $norm !== $this->squash($own)) {
+                    $removed[] = $slug.' → '.$alias.'（この車種の型式は '.$own.'）';
+
+                    continue;
+                }
+
+                $kept[] = $alias;
+            }
+
+            $aliases[$slug] = $kept;
+        }
+
+        $this->warn('別世代の型式として外した別名: '.count($removed).'件');
+        foreach (array_slice($removed, 0, 40) as $line) {
+            $this->line('  '.$line);
+        }
+
+        return array_filter($aliases, fn (array $list) => $list !== []);
+    }
+
+    /** 比較用に英数字だけの大文字にする（Super Cub 110 → SUPERCUB110）。 */
+    private function squash(string $value): string
+    {
+        return strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $value));
     }
 
     /** 型式から車体記号だけを取り出す（8BJ-JA59 → JA59、2BL-RH16J → RH16J）。 */

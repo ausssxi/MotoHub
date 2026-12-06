@@ -51,6 +51,29 @@ it('タイトルに車種名が出てこない出品は取り込まない', func
         ->and($classifier->titleMentionsModel('Yamaha SR400 seat', ['SR400']))->toBeTrue();
 });
 
+it('車種名の後ろの排気量が違う出品は取り込まない（別の車種）', function () {
+    $classifier = app(EbayPartClassifier::class);
+
+    // ビーノ（49cc）。「Vino 125」は2004-2009の別モデル（実データで確認）
+    expect($classifier->titleHasConflictingDisplacement('Yamaha Vino 125 YJ125 scooter part', ['Vino'], 49))->toBeTrue()
+        ->and($classifier->titleHasConflictingDisplacement('Yamaha Vino 50 seat', ['Vino'], 49))->toBeFalse()
+        ->and($classifier->titleHasConflictingDisplacement('Yamaha Vino muffler', ['Vino'], 49))->toBeFalse();
+
+    // PCX（124cc）。「PCX150」は別の車種
+    expect($classifier->titleHasConflictingDisplacement('Battery for Honda PCX150', ['PCX'], 124))->toBeTrue()
+        ->and($classifier->titleHasConflictingDisplacement('Honda PCX 125 cover', ['PCX'], 124))->toBeFalse();
+
+    // 別名に数字が入っている車種（Super Cub 110）は、別名そのもので絞れているので見ない
+    expect($classifier->titleHasConflictingDisplacement('Honda Super Cub 110 JA59 seat', ['Super Cub 110'], 109))->toBeFalse();
+
+    // 排気量が分からない車種では判断しない
+    expect($classifier->titleHasConflictingDisplacement('Yamaha Vino 125 part', ['Vino'], null))->toBeFalse();
+
+    // ★ 車種名の後ろの数字が年式のときは、排気量とみなさない
+    expect($classifier->titleHasConflictingDisplacement('GENUINE YAMAHA JOG 1985-1987 stator', ['JOG'], 49))->toBeFalse()
+        ->and($classifier->titleHasConflictingDisplacement('Yamaha JOG 2020 seat cover', ['JOG'], 49))->toBeFalse();
+});
+
 it('別の車種名・型式が4つ以上並ぶ出品は取り込まない', function () {
     $classifier = app(EbayPartClassifier::class);
     $aliases = ['CB400', 'NC42'];
@@ -127,7 +150,17 @@ it('別名表は上位車種ぶんが入っている', function () {
 
     expect($aliases)->toBeArray()
         ->and(count($aliases))->toBeGreaterThanOrEqual(150)
-        // 手で足した略称も入っている
-        ->and($aliases['super-cub-110'] ?? [])->toContain('C110', 'JA44')
-        ->and($aliases['ct125'] ?? [])->toContain('CT125', 'Hunter Cub');
+        // 車名・現行の型式は入っている
+        ->and($aliases['ct125'] ?? [])->toContain('CT125', 'JA65', 'Hunter Cub')
+        ->and($aliases['super-cub-110'] ?? [])->toContain('Super Cub 110', 'JA59')
+        // ★ 別世代の型式は入れない（MotoHubの車種ページは model_code の世代を指している）
+        ->and($aliases['super-cub-110'] ?? [])->not->toContain('JA44', 'JA10', 'JA07')
+        ->and($aliases['pcx'] ?? [])->not->toContain('JF81', 'JF56', 'JF28')
+        ->and($aliases['grom'] ?? [])->not->toContain('JC75', 'JC61')
+        ->and($aliases['yzf-r25'] ?? [])->not->toContain('RG43J', 'RG10J')
+        ->and($aliases['jog'] ?? [])->not->toContain('SA36J', 'SA39J')
+        ->and($aliases['ct125'] ?? [])->not->toContain('JA55')
+        // ★ 範囲が広すぎる略称も入れない（カブ系全体に当たってしまう）
+        ->and($aliases['super-cub-110'] ?? [])->not->toContain('C110')
+        ->and($aliases['super-cub-50'] ?? [])->not->toContain('C50');
 });

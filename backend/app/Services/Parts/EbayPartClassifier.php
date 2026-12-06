@@ -36,6 +36,9 @@ final class EbayPartClassifier
     /** ブランド名として意味を持たない表記（実質「不明」） */
     private const UNKNOWN_BRANDS = ['unbranded', 'generic', 'none', 'n/a', 'na', 'no brand', 'nobrand', 'unbranded/generic'];
 
+    /** 排気量の表記ゆれの許容（49cc を「50」と書く出品があるため） */
+    private const DISPLACEMENT_TOLERANCE = 5;
+
     /**
      * 車種の別名（config/ebay_model_aliases.php）。無ければ空＝その車種は収集しない。
      *
@@ -68,6 +71,54 @@ final class EbayPartClassifier
             if (preg_match($this->aliasPattern($alias), $title) === 1) {
                 return true;
             }
+        }
+
+        return false;
+    }
+
+    /**
+     * 1b. タイトルの車種名の直後に、排気量の違う数字が付いていないか。
+     *
+     * ★ 「Vino」で引くと「Yamaha Vino 125」（2004-2009の別モデル）まで当たってしまう。
+     *   車種名のすぐ後ろの数字が、その車種の排気量と違うときは別の車種とみなす。
+     *   例：ビーノ（49cc）の出品に「Vino 125」→ 別物。PCX（124cc）に「PCX150」→ 別物。
+     * ★ 49cc と「50」のような表記の差は許す（±5cc）。
+     *
+     * @param  array<int, string>  $aliases
+     */
+    public function titleHasConflictingDisplacement(string $title, array $aliases, ?int $displacement): bool
+    {
+        if ($displacement === null || $displacement <= 0) {
+            return false;
+        }
+
+        foreach ($aliases as $alias) {
+            // 別名そのものに数字が入っているなら（Super Cub 110）、その数字で絞れているので見ない
+            if (preg_match('/\d/', $alias) === 1) {
+                continue;
+            }
+
+            // 別名の直後の数字を見る
+            if (preg_match_all($this->aliasPattern($alias, true), $title, $matches) === 0) {
+                continue;
+            }
+
+            $numbers = [];
+            foreach ($matches[1] ?? [] as $number) {
+                // 年式（1985 / 2023）は排気量ではない
+                if (preg_match('/^(19|20)\d{2}$/', (string) $number) === 1) {
+                    continue;
+                }
+
+                if (abs((int) $number - $displacement) <= self::DISPLACEMENT_TOLERANCE) {
+                    return false;   // 合っている表記が1つでもあれば、その車種のもの
+                }
+
+                $numbers[] = $number;
+            }
+
+            // 別名の後ろに付いていた数字が、どれも排気量と合わない
+            return $numbers !== [];
         }
 
         return false;
@@ -235,7 +286,7 @@ final class EbayPartClassifier
      *   「SR400」と書く出品も「SR 400」と書く出品もあるため（実データで確認）。
      * ★ 語の切れ目は見るので、「PCX」が「PCX150」に当たることはない。
      */
-    private function aliasPattern(string $alias): string
+    private function aliasPattern(string $alias, bool $captureFollowingNumber = false): string
     {
         $tokens = preg_split('/[^A-Za-z0-9]+/u', trim($alias), -1, PREG_SPLIT_NO_EMPTY) ?: [];
         if ($tokens === []) {
@@ -252,6 +303,9 @@ final class EbayPartClassifier
             }
         }
 
-        return '/(?<![A-Za-z0-9])'.implode('[\s\-_]*', $parts).'(?![A-Za-z0-9])/i';
+        // 排気量を見るときは、別名の直後の数字を拾う（「Vino 125」の 125）
+        $tail = $captureFollowingNumber ? '[\s\-]*(\d{2,4})(?![A-Za-z0-9])' : '(?![A-Za-z0-9])';
+
+        return '/(?<![A-Za-z0-9])'.implode('[\s\-_]*', $parts).$tail.'/i';
     }
 }

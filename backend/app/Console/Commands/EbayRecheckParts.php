@@ -60,7 +60,8 @@ final class EbayRecheckParts extends Command
                 continue;
             }
 
-            // 2・3. 根拠になる出品のうち、車種名があって車種名が並びすぎていないものを探す
+            // 2・3. 根拠になる出品のうち、
+            //   「車種名がある」「排気量が食い違わない」「車種名が並びすぎていない」ものを探す
             $goodTitle = null;
             foreach ($part->sources as $source) {
                 $title = (string) $source->title;
@@ -68,6 +69,7 @@ final class EbayRecheckParts extends Command
                     continue;
                 }
                 if ($classifier->titleMentionsModel($title, $aliases)
+                    && ! $classifier->titleHasConflictingDisplacement($title, $aliases, $model?->displacement)
                     && ! $classifier->mentionsTooManyModels($title, $aliases)) {
                     $goodTitle = $title;
                     break;
@@ -75,7 +77,7 @@ final class EbayRecheckParts extends Command
             }
 
             if ($goodTitle === null) {
-                $remove[] = [$part, 'どの出品にも車種名が無い／車種名が多すぎる'];
+                $remove[] = [$part, '車種名が無い／排気量ちがい／車種名が多すぎる'];
 
                 continue;
             }
