@@ -182,7 +182,7 @@ it('進み具合と今日の件数を出せる', function () {
         ->and($after['today'])->toBe(1);
 });
 
-it('ホンダ車には公式の諸元PDFへの候補リンクを出す（対応表にある車種だけ）', function () {
+it('ホンダ車には公式の諸元ページへの候補リンクを出す（対応表にある車種だけ）', function () {
     $honda = Manufacturer::where('slug', 'honda')->first()
         ?? Manufacturer::forceCreate(['name' => 'ホンダ', 'slug' => 'honda']);
 
@@ -195,16 +195,17 @@ it('ホンダ車には公式の諸元PDFへの候補リンクを出す（対応�
 
     $rows = collect(app(VerifyQueueService::class)->candidates('tire'))->keyBy('id');
 
+    // ★ PDFのURLは車種ごとに置き場所が違ってリンク切れになるので、諸元ページを出す
     expect($rows[$cub->id]['maker_spec']['url'])
-        ->toBe('https://www.honda.co.jp/content/dam/site/www/SUPERCUB/cq_img/pdf/SUPERCUB_spec_sp.pdf')
-        ->and($rows[$cub->id]['maker_spec']['label'])->toBe('ホンダ公式の諸元PDF')
+        ->toBe('https://www.honda.co.jp/SUPERCUB/spec/')
+        ->and($rows[$cub->id]['maker_spec']['label'])->toBe('ホンダ公式の諸元ページ')
         // 対応表に無い車種・他メーカーは今までの検索リンクのまま
         ->and($rows[$old->id]['maker_spec'])->toBeNull()
         ->and($rows[$yamaha->id]['maker_spec'])->toBeNull()
         ->and($rows[$old->id]['search_url'])->toStartWith('https://www.google.com/search?q=');
 });
 
-it('確認待ちリストの画面に諸元PDFのリンクが出る', function () {
+it('確認待ちリストの画面に諸元ページのリンクが出る', function () {
     $honda = Manufacturer::where('slug', 'honda')->first()
         ?? Manufacturer::forceCreate(['name' => 'ホンダ', 'slug' => 'honda']);
     queueModel(['manufacturer_id' => $honda->id, 'slug' => 'cb125r', 'display_name' => 'CB125R']);
@@ -213,8 +214,8 @@ it('確認待ちリストの画面に諸元PDFのリンクが出る', function (
 
     $this->actingAs($admin)->get('/admin/parts-verify-queue')
         ->assertOk()
-        ->assertSee('ホンダ公式の諸元PDF')
-        ->assertSee('https://www.honda.co.jp/content/dam/site/www/CB125R/cq_img/pdf/CB125R_spec_sp.pdf', false);
+        ->assertSee('ホンダ公式の諸元ページ')
+        ->assertSee('https://www.honda.co.jp/CB125R/spec/', false);
 });
 
 it('画面に出す件数より多くても、進み具合は全件で数える', function () {
@@ -341,7 +342,7 @@ it('車種名・型式でしぼり込める（進み具合の数は動かない�
         ->and($queue['done'])->toBe(0);
 });
 
-it('「公式PDFあり」で、対応表にある車種だけに絞れる', function () {
+it('「ホンダ公式ページあり」で、対応表にある車種だけに絞れる', function () {
     $honda = Manufacturer::where('slug', 'honda')->first()
         ?? Manufacturer::forceCreate(['name' => 'ホンダ', 'slug' => 'honda']);
 
@@ -367,14 +368,14 @@ it('「公式PDFあり」で、対応表にある車種だけに絞れる', func
         ->and($queue['total'])->toBe(4);
 });
 
-it('対応表が空なら「公式PDFあり」は0件（全件が通らない）', function () {
+it('対応表が空なら「ホンダ公式ページあり」は0件（全件が通らない）', function () {
     queueModel();
     config(['maker_spec_links' => []]);
 
     expect(app(VerifyQueueService::class)->candidates('tire', 30, '', true))->toHaveCount(0);
 });
 
-it('画面の「ホンダ公式PDFあり」で絞れる', function () {
+it('画面の「ホンダ公式ページあり」で絞れる', function () {
     $honda = Manufacturer::where('slug', 'honda')->first()
         ?? Manufacturer::forceCreate(['name' => 'ホンダ', 'slug' => 'honda']);
     queueModel(['manufacturer_id' => $honda->id, 'slug' => 'cb125r', 'name' => 'cb125r', 'display_name' => 'CB125R']);
@@ -384,7 +385,7 @@ it('画面の「ホンダ公式PDFあり」で絞れる', function () {
 
     Livewire\Livewire::actingAs($admin)
         ->test(App\Filament\Pages\PartsVerifyQueue::class)
-        ->assertSee('ホンダ公式PDFあり')
+        ->assertSee('ホンダ公式ページあり')
         ->assertSee('FTR223')
         ->set('onlyMakerSpec', true)
         ->assertSee('CB125R')

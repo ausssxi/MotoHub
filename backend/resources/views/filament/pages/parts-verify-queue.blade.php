@@ -35,7 +35,7 @@
 
             {{--
                 車種名・型式でしぼり込む（進み具合の数は動かない）。
-                「ホンダ公式PDFあり」＝ config/maker_spec_links.php の対応表にある車種だけ。
+                「ホンダ公式ページあり」＝ config/maker_spec_links.php の対応表にある車種だけ。
             --}}
             <div class="mt-3 flex flex-wrap items-center gap-3">
                 <input type="search" wire:model.live.debounce.400ms="search" autocomplete="off"
@@ -44,7 +44,7 @@
 
                 <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
                     <input type="checkbox" wire:model.live="onlyMakerSpec" class="rounded border-gray-300">
-                    ホンダ公式PDFあり
+                    ホンダ公式ページあり
                 </label>
 
                 @if(trim($this->search) !== '' || $this->onlyMakerSpec)

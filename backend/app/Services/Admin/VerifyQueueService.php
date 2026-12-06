@@ -322,7 +322,7 @@ final class VerifyQueueService
     }
 
     /**
-     * メーカー公式の諸元PDFへのリンクを出せる車種だけ
+     * メーカー公式の諸元ページへのリンクを出せる車種だけ
      * （config/maker_spec_links.php の対応表に載っている車種。今はホンダだけ）。
      */
     private function applyMakerSpecOnly(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
@@ -413,10 +413,11 @@ final class VerifyQueueService
     }
 
     /**
-     * メーカー公式の諸元PDFへの候補リンク（config/maker_spec_links.php に載っている車種だけ）。
+     * メーカー公式の諸元ページへの候補リンク（config/maker_spec_links.php に載っている車種だけ）。
      *
      * ★ リンクを出すだけで、中身は取りに行かない（HTTPアクセスはしない）。
      * ★ 対応表に無い車種は null。画面は今までどおり検索リンクだけになる。
+     * ★ PDFは置き場所が車種ごとに違ってリンク切れになるので、諸元ページ（/{code}/spec/）を出す。
      *
      * @return array{label: string, url: string}|null
      */
