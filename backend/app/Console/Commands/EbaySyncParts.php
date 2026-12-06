@@ -122,6 +122,7 @@ final class EbaySyncParts extends Command
                 .' / 受け取り '.$model['searched'].'件 → 明細 '.$model['inspected'].'件を確認'
                 .'（品番なし '.$model['skipped_no_part_number'].'件）');
             $this->line('  捨てた出品: 車種名なし '.$model['dropped']['no_model_name'].'件'
+                .' / 排気量ちがい '.$model['dropped']['other_displacement'].'件'
                 .' / 車種名が多すぎ '.$model['dropped']['too_many_models'].'件'
                 .' / 別メーカーの品番 '.$model['dropped']['foreign_maker'].'件');
 
