@@ -42,7 +42,7 @@ final class PartsVerifyQueue extends Page
     /** 車種名・型式での絞り込み */
     public string $search = '';
 
-    /** メーカー公式の諸元PDFを出せる車種だけに絞る */
+    /** メーカー公式の諸元ページを出せる車種だけに絞る */
     public bool $onlyMakerSpec = false;
 
     /** いま確認している車種（null なら確認画面は閉じている） */
@@ -92,7 +92,7 @@ final class PartsVerifyQueue extends Page
         $this->loadQueue();
     }
 
-    /** 「公式PDFあり」の切り替え。 */
+    /** 「ホンダ公式ページあり」の切り替え。 */
     public function updatedOnlyMakerSpec(): void
     {
         $this->updatedSearch();
