@@ -85,7 +85,7 @@ final class EbayRecheckParts extends Command
                 if ($classifier->titleMentionsModel($title, $aliases)
                     && ! $classifier->titleHasConflictingDisplacement($title, $aliases, $model?->displacement)
                     && ! $classifier->titleIsForOtherGeneration($title, $ownFrameCode, $aliases)
-                    && ! $classifier->titleIsForOtherYears($title, $years['start'], $years['end'])
+                    && ! $classifier->titleIsForOtherYears($title, $years['start'], $years['end'], $aliases)
                     && ! $classifier->mentionsTooManyModels($title, $aliases)) {
                     $goodTitle ??= $title;
                     $frameCodes = array_merge($frameCodes, $classifier->frameCodesInTitle($title, $aliases, $ownFrameCode));

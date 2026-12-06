@@ -40,6 +40,12 @@ final class EbayPartClassifier
     private const DISPLACEMENT_TOLERANCE = 5;
 
     /**
+     * 数字のあとに続いたら「年式ではない」と判断する単位。
+     * 「*2000 RPM*」「16-17T（スプロケットの歯数）」「15-17mm」など。
+     */
+    private const UNIT_WORDS = 'rpm|cc|ml|mm|cm|km|kg|kw|w|v|t|psi|mph|hp|nm|oz|in|ft|pcs|pc|pk|amp|ah';
+
+    /**
      * 車種の別名（config/ebay_model_aliases.php）。無ければ空＝その車種は収集しない。
      *
      * @return array<int, string>
@@ -85,14 +91,14 @@ final class EbayPartClassifier
      *   1つでも重なる年があれば、その車種のものとして残す。
      * ★ 年式が書かれていない出品は捨てない。販売年が分からない車種でも判断しない。
      */
-    public function titleIsForOtherYears(string $title, ?int $start, ?int $end): bool
+    public function titleIsForOtherYears(string $title, ?int $start, ?int $end, array $aliases = []): bool
     {
         if ($start === null) {
             return false;
         }
 
         $end ??= (int) date('Y') + 1;
-        $ranges = $this->yearRangesInTitle($title);
+        $ranges = $this->yearRangesInTitle($title, $aliases);
 
         if ($ranges === []) {
             return false;
@@ -114,7 +120,7 @@ final class EbayPartClassifier
      *
      * @return array<int, array{0: int, 1: int}>
      */
-    public function yearRangesInTitle(string $title): array
+    public function yearRangesInTitle(string $title, array $aliases = []): array
     {
         $ranges = [];
 
@@ -130,13 +136,37 @@ final class EbayPartClassifier
         // 単独の年式。
         // ★ 「*2000 RPM*」「1500 W」のように単位が続く数字は年式ではない
         //   （実データ：JOGのクラッチスプリング「*2000 RPM*」を年式と誤読していた）
-        if (preg_match_all('/(?<![\d-])((?:19|20)\d{2})(?![\d-])(?!\s*(?:rpm|cc|ml|mm|cm|km|kg|w|v|psi)\b)/i', $title, $m) > 0) {
+        if (preg_match_all('/(?<![\d-])((?:19|20)\d{2})(?![\d-])(?!\s*(?:'.self::UNIT_WORDS.')\b)/i', $title, $m) > 0) {
             foreach ($m[1] as $year) {
                 $ranges[] = [(int) $year, (int) $year];
             }
         }
 
+        // 2桁の範囲（「SR400 15-17」「TDM850 92-93」）。
+        // ★ 品番の一部を年式と誤読しないよう、条件を全部満たすときだけ読む：
+        //     - 前後が数字・ハイフン・英字でない（0705-0406 のような品番は対象外）
+        //     - 直後に単位（mm / cc / rpm / T など）が続かない
+        //     - 解釈後に「後ろ ≧ 前」（99-03 のような世紀またぎも通る）
+        //     - 同じタイトルに、その車種名が書かれている
+        if ($aliases !== [] && $this->titleMentionsModel($title, $aliases)
+            && preg_match_all('/(?<![\dA-Za-z-])(\d{2})\s*-\s*(\d{2})(?![\dA-Za-z-])(?!\s*(?:'.self::UNIT_WORDS.')\b)/i', $title, $m, PREG_SET_ORDER) > 0) {
+            foreach ($m as $hit) {
+                $from = $this->expandTwoDigitYear((int) $hit[1]);
+                $to = $this->expandTwoDigitYear((int) $hit[2]);
+
+                if ($to >= $from) {
+                    $ranges[] = [$from, $to];
+                }
+            }
+        }
+
         return $ranges;
+    }
+
+    /** 2桁の年式を西暦にする。50〜99 は19xx、00〜49 は20xx。 */
+    private function expandTwoDigitYear(int $value): int
+    {
+        return $value >= 50 ? 1900 + $value : 2000 + $value;
     }
 
     /** 別名を持たない車種は収集しない（どの出品がその車種のものか判断できないため）。 */

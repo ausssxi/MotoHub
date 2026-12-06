@@ -147,6 +147,27 @@ it('年式がその車種の販売年と重ならない出品は取り込まな�
         // ★ 単位が続く数字は年式ではない（実データ：JOGの「*2000 RPM*」）
         ->and($classifier->titleIsForOtherYears('YAMAHA JOG 50 CLUTCH SPRING SET *2000 RPM*', 2018, null))->toBeFalse();
 
+    // 2桁の年式範囲も読む（条件を全部満たすときだけ）
+    $sr400 = ['SR400', 'RH16J'];
+    expect($classifier->yearRangesInTitle('Parts Unlimited Petcock Kit Yamaha SR400 15-17 TDM850 92-93', $sr400))
+        ->toContain([2015, 2017], [1992, 1993])
+        // RH16J は2018年〜なので、15-17 の出品は捨てる
+        ->and($classifier->titleIsForOtherYears('Petcock Kit Yamaha SR400 15-17', 2018, null, $sr400))->toBeTrue()
+        ->and($classifier->titleIsForOtherYears('Seat for Yamaha SR400 18-21', 2018, null, $sr400))->toBeFalse();
+
+    // ★ 品番の一部は年式として読まない
+    expect($classifier->yearRangesInTitle('Parts Unlimited 0705-0406 Petcock Kit Yamaha SR400', $sr400))->toBe([])
+        ->and($classifier->yearRangesInTitle('Yamaha SR400 Petcock Kit 60-1000', $sr400))->toBe([])
+        ->and($classifier->yearRangesInTitle('Yamaha SR400 sprocket 16-17T', $sr400))->toBe([])
+        ->and($classifier->yearRangesInTitle('Yamaha SR400 bolt 15-17mm', $sr400))->toBe([])
+        // 後ろが前より小さい並びは年式ではない
+        ->and($classifier->yearRangesInTitle('Yamaha SR400 kit 30-20', $sr400))->toBe([])
+        // 車種名が書かれていないタイトルでは2桁範囲を読まない
+        ->and($classifier->yearRangesInTitle('Petcock Repair Kit 15-17', $sr400))->toBe([]);
+
+    // 9x-0x の世紀またぎは読む
+    expect($classifier->yearRangesInTitle('Yamaha SR400 99-03 parts', $sr400))->toContain([1999, 2003]);
+
     // 範囲つきの書き方も読む
     expect($classifier->yearRangesInTitle('Honda Rebel 250 2017-2024 seat'))->toContain([2017, 2024])
         ->and($classifier->yearRangesInTitle('Yamaha SR400 2015-17 petcock'))->toContain([2015, 2017])

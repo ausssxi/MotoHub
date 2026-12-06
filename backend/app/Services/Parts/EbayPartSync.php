@@ -174,7 +174,7 @@ final class EbayPartSync
             }
 
             // ★ 1d. 年式がその車種の販売年とまったく重ならない出品は、旧世代のもの
-            if ($this->classifier->titleIsForOtherYears($title, $years['start'], $years['end'])) {
+            if ($this->classifier->titleIsForOtherYears($title, $years['start'], $years['end'], $aliases)) {
                 $dropped['other_years']++;
 
                 continue;
