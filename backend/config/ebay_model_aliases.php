@@ -153,7 +153,7 @@ return [
     'rebel-250' => ['aliases' => ['Rebel 250', 'MC49'], 'start_year' => 2017],   // MC49は2017年〜。旧CMX250（1985-2016）を外すため
     'rebel-500' => ['Rebel 500', 'PC60'],
     'serow-250' => ['Serow 250', 'DG31J'],
-    'sr400' => ['aliases' => ['SR400', 'RH16J'], 'start_year' => 2015],   // RH16Jは2015年〜
+    'sr400' => ['aliases' => ['SR400', 'RH16J'], 'start_year' => 2018],   // RH16Jは2018年〜（2010-2017はRH03J）
     'st250-e' => ['St250 E'],
     'steed-400' => ['Steed 400', 'NC26'],
     'super-cub-110' => ['aliases' => ['Super Cub 110', 'JA59'], 'start_year' => 2022],
