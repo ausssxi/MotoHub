@@ -129,6 +129,45 @@ it('その車種ページの型式と違う型式だけが書かれた出品は�
         ->and($classifier->frameCodeOf(null))->toBeNull();
 });
 
+it('年式がその車種の販売年と重ならない出品は取り込まない', function () {
+    $classifier = app(EbayPartClassifier::class);
+
+    // レブル250（MC49）は2017年〜。旧CMX250（1985-2016）の出品は捨てる
+    expect($classifier->titleIsForOtherYears('Carburetor For Honda Rebel CMX 250 1985-2016', 2017, null))->toBeTrue()
+        ->and($classifier->titleIsForOtherYears('Honda Rebel 250 1985~2014 carb', 2017, null))->toBeTrue()
+        ->and($classifier->titleIsForOtherYears('Honda Rebel 250 2004 seat', 2017, null))->toBeTrue()
+        // 重なっていれば残す
+        ->and($classifier->titleIsForOtherYears('Honda Rebel 250 2017-2024 seat', 2017, null))->toBeFalse()
+        ->and($classifier->titleIsForOtherYears('Honda Rebel 250 2020 seat', 2017, null))->toBeFalse()
+        ->and($classifier->titleIsForOtherYears('Yamaha SR400 15-17 petcock', 2015, null))->toBeFalse()
+        // 年式が書かれていない出品は捨てない
+        ->and($classifier->titleIsForOtherYears('Honda Rebel 250 seat', 2017, null))->toBeFalse()
+        // 販売年が分からない車種では判断しない
+        ->and($classifier->titleIsForOtherYears('Honda Rebel 250 1985-2016 carb', null, null))->toBeFalse()
+        // ★ 単位が続く数字は年式ではない（実データ：JOGの「*2000 RPM*」）
+        ->and($classifier->titleIsForOtherYears('YAMAHA JOG 50 CLUTCH SPRING SET *2000 RPM*', 2018, null))->toBeFalse();
+
+    // 範囲つきの書き方も読む
+    expect($classifier->yearRangesInTitle('Honda Rebel 250 2017-2024 seat'))->toContain([2017, 2024])
+        ->and($classifier->yearRangesInTitle('Yamaha SR400 2015-17 petcock'))->toContain([2015, 2017])
+        ->and($classifier->yearRangesInTitle('2015 15-17 Yamaha SR400C meter'))->toContain([2015, 2015]);
+});
+
+it('ヤマハ純正の形（BS8-／93399-999Y3）も純正として扱う', function () {
+    $classifier = app(EbayPartClassifier::class);
+
+    foreach (['BS8-E1603-00', 'B7B-E5311-00', '1WD-WF01A-00', '93399-999Y3', '93399-99932'] as $number) {
+        expect($classifier->matchesMakerFormat($number, 'yamaha'))
+            ->toBeTrue('「'.$number.'」はヤマハ純正の形');
+    }
+
+    // Brand が Yamaha なら genuine
+    expect($classifier->category('BS8-E1603-00', 'Yamaha', 'Yamaha YZF-R25 genuine cover', 'yamaha'))
+        ->toBe(EbayPartClassifier::GENUINE)
+        ->and($classifier->category('93399-999Y3', 'Yamaha', 'Yamaha SR400 bearing', 'yamaha'))
+        ->toBe(EbayPartClassifier::GENUINE);
+});
+
 it('別メーカーだけが使う形の品番は取り込まない', function () {
     $classifier = app(EbayPartClassifier::class);
 
@@ -187,21 +226,26 @@ it('別名表に無い車種は収集しない', function () {
 });
 
 it('別名表は上位車種ぶんが入っている', function () {
-    $aliases = config('ebay_model_aliases');
+    $config = config('ebay_model_aliases');
+    // 別名だけの行と、start_year などを持つ行の両方がある
+    $aliases = fn (string $slug) => $config[$slug]['aliases'] ?? $config[$slug] ?? [];
 
-    expect($aliases)->toBeArray()
-        ->and(count($aliases))->toBeGreaterThanOrEqual(150)
+    expect($config)->toBeArray()
+        ->and(count($config))->toBeGreaterThanOrEqual(150)
         // 車名・現行の型式は入っている
-        ->and($aliases['ct125'] ?? [])->toContain('CT125', 'JA65', 'Hunter Cub')
-        ->and($aliases['super-cub-110'] ?? [])->toContain('Super Cub 110', 'JA59')
+        ->and($aliases('ct125'))->toContain('CT125', 'JA65', 'Hunter Cub')
+        ->and($aliases('super-cub-110'))->toContain('Super Cub 110', 'JA59')
         // ★ 別世代の型式は入れない（MotoHubの車種ページは model_code の世代を指している）
-        ->and($aliases['super-cub-110'] ?? [])->not->toContain('JA44', 'JA10', 'JA07')
-        ->and($aliases['pcx'] ?? [])->not->toContain('JF81', 'JF56', 'JF28')
-        ->and($aliases['grom'] ?? [])->not->toContain('JC75', 'JC61')
-        ->and($aliases['yzf-r25'] ?? [])->not->toContain('RG43J', 'RG10J')
-        ->and($aliases['jog'] ?? [])->not->toContain('SA36J', 'SA39J')
-        ->and($aliases['ct125'] ?? [])->not->toContain('JA55')
+        ->and($aliases('super-cub-110'))->not->toContain('JA44', 'JA10', 'JA07')
+        ->and($aliases('pcx'))->not->toContain('JF81', 'JF56', 'JF28')
+        ->and($aliases('grom'))->not->toContain('JC75', 'JC61')
+        ->and($aliases('yzf-r25'))->not->toContain('RG43J', 'RG10J')
+        ->and($aliases('jog'))->not->toContain('SA36J', 'SA39J')
+        ->and($aliases('ct125'))->not->toContain('JA55')
         // ★ 範囲が広すぎる略称も入れない（カブ系全体に当たってしまう）
-        ->and($aliases['super-cub-110'] ?? [])->not->toContain('C110')
-        ->and($aliases['super-cub-50'] ?? [])->not->toContain('C50');
+        ->and($aliases('super-cub-110'))->not->toContain('C110')
+        ->and($aliases('super-cub-50'))->not->toContain('C50')
+        // ★ 旧世代を落とすための販売開始年（bike_models に年式が無い車種のぶん）
+        ->and($config['rebel-250']['start_year'] ?? null)->toBe(2017)
+        ->and($config['sr400']['start_year'] ?? null)->toBe(2015);
 });

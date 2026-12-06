@@ -46,9 +46,97 @@ final class EbayPartClassifier
      */
     public function aliases(BikeModel $model): array
     {
-        $aliases = config('ebay_model_aliases.'.$model->slug, []);
+        $entry = config('ebay_model_aliases.'.$model->slug, []);
+
+        // 2つの書き方を許す：
+        //   ['Super Cub 110', 'JA59']
+        //   ['aliases' => ['Rebel 250', 'MC49'], 'start_year' => 2017]
+        $aliases = is_array($entry) ? ($entry['aliases'] ?? $entry) : [];
 
         return is_array($aliases) ? array_values(array_filter(array_map('trim', $aliases))) : [];
+    }
+
+    /**
+     * その車種の販売年（start / end）。
+     *
+     * ★ bike_models の年式の列を優先し、入っていなければ別名表の start_year / end_year を使う。
+     *   どちらも無ければ null（年式では判断しない）。
+     *
+     * @return array{start: ?int, end: ?int}
+     */
+    public function modelYears(BikeModel $model): array
+    {
+        $entry = config('ebay_model_aliases.'.$model->slug, []);
+        $entry = is_array($entry) ? $entry : [];
+
+        $start = $model->release_year ?: ($entry['start_year'] ?? null);
+        $end = $model->production_end_year ?: ($entry['end_year'] ?? null);
+
+        return [
+            'start' => $start === null ? null : (int) $start,
+            'end' => $end === null ? null : (int) $end,
+        ];
+    }
+
+    /**
+     * 1d. タイトルの年式が、その車種の販売年とまったく重ならないか。
+     *
+     * ★ 「1985-2016」「2004」「1985~2014」のような書き方を見る。
+     *   1つでも重なる年があれば、その車種のものとして残す。
+     * ★ 年式が書かれていない出品は捨てない。販売年が分からない車種でも判断しない。
+     */
+    public function titleIsForOtherYears(string $title, ?int $start, ?int $end): bool
+    {
+        if ($start === null) {
+            return false;
+        }
+
+        $end ??= (int) date('Y') + 1;
+        $ranges = $this->yearRangesInTitle($title);
+
+        if ($ranges === []) {
+            return false;
+        }
+
+        foreach ($ranges as [$from, $to]) {
+            if ($from <= $end && $to >= $start) {
+                return false;   // 1つでも重なれば、その車種のもの
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * タイトルに書かれている年式の範囲を取り出す。
+     *
+     * 「1985-2016」「1985~2014」「2015-17」「2004」などに対応する。
+     *
+     * @return array<int, array{0: int, 1: int}>
+     */
+    public function yearRangesInTitle(string $title): array
+    {
+        $ranges = [];
+
+        // 範囲（2015-2017 / 1985~2014 / 2015-17）
+        if (preg_match_all('/((?:19|20)\d{2})\s*(?:-|–|—|~|〜|to)\s*((?:19|20)\d{2}|\d{2})(?![\d])/iu', $title, $m, PREG_SET_ORDER) > 0) {
+            foreach ($m as $hit) {
+                $from = (int) $hit[1];
+                $to = strlen($hit[2]) === 2 ? (int) (substr((string) $from, 0, 2).$hit[2]) : (int) $hit[2];
+                $ranges[] = [min($from, $to), max($from, $to)];
+            }
+        }
+
+        // 単独の年式。
+        // ★ 「*2000 RPM*」「1500 W」のように単位が続く数字は年式ではない
+        //   （実データ：JOGのクラッチスプリング「*2000 RPM*」を年式と誤読していた）
+        if (preg_match_all('/(?<![\d-])((?:19|20)\d{2})(?![\d-])(?!\s*(?:rpm|cc|ml|mm|cm|km|kg|w|v|psi)\b)/i', $title, $m) > 0) {
+            foreach ($m[1] as $year) {
+                $ranges[] = [(int) $year, (int) $year];
+            }
+        }
+
+        return $ranges;
     }
 
     /** 別名を持たない車種は収集しない（どの出品がその車種のものか判断できないため）。 */
