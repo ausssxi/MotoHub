@@ -17,7 +17,7 @@ final class EbayListCandidates extends Command
 {
     protected $signature = 'parts:ebay-candidates
         {--model= : 車種slug}
-        {--oem-only : 純正（oem）だけ}
+        {--genuine-only : 純正だけ}
         {--multi-only : 異なる出品3件以上で出ているものだけ}
         {--hidden : 管理画面で隠した品番も出す}';
 
@@ -44,7 +44,7 @@ final class EbayListCandidates extends Command
         $parts = EbayPart::with(['sources' => fn ($q) => $q->where('is_live', true)->orderByDesc('checked_at')])
             ->where('bike_model_id', $model->id)
             ->when(! $this->option('hidden'), fn ($q) => $q->where('is_hidden', false))
-            ->when($this->option('oem-only'), fn ($q) => $q->where('kind', 'oem'))
+            ->when($this->option('genuine-only'), fn ($q) => $q->where('category', 'genuine'))
             ->when($this->option('multi-only'), fn ($q) => $q->where('live_count', '>=', $threshold))
             ->orderByDesc('live_count')
             ->orderBy('mpn_raw')
@@ -59,12 +59,12 @@ final class EbayListCandidates extends Command
         }
 
         $this->table(
-            ['ID', '品番', 'ブランド', '種別', '出どころ', '出品数', '判定', '最終確認', '表示'],
+            ['ID', '品番', 'ブランド', '分類', '出どころ', '出品数', '判定', '最終確認', '表示'],
             $parts->map(fn (EbayPart $p) => [
                 $p->id,
                 $p->mpn_raw,
                 $p->brand ?? '-',
-                $p->kind,
+                $p->category,
                 $p->source,
                 $p->live_count,
                 $p->confidence(),

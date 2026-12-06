@@ -91,6 +91,12 @@ final class EbaySyncParts extends Command
             $this->newLine();
             $this->info('■ '.($model['model']->manufacturer->name ?? '').' '
                 .($model['model']->display_name ?: $model['model']->name).'（slug: '.$model['model']->slug.'）');
+            if ($model['note'] !== null) {
+                $this->warn('  '.$model['note']);
+
+                continue;
+            }
+
             $this->line('  送信: '.json_encode($model['params'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
 
             if ($model['retried_without_compatibility']) {
@@ -115,6 +121,9 @@ final class EbaySyncParts extends Command
             $this->line('  eBayの総件数(total): '.($model['total'] ?? '-')
                 .' / 受け取り '.$model['searched'].'件 → 明細 '.$model['inspected'].'件を確認'
                 .'（品番なし '.$model['skipped_no_part_number'].'件）');
+            $this->line('  捨てた出品: 車種名なし '.$model['dropped']['no_model_name'].'件'
+                .' / 車種名が多すぎ '.$model['dropped']['too_many_models'].'件'
+                .' / 別メーカーの品番 '.$model['dropped']['foreign_maker'].'件');
 
             if ($model['parts'] === []) {
                 $this->warn('  品番は取れませんでした。');
@@ -123,8 +132,8 @@ final class EbaySyncParts extends Command
             }
 
             $this->table(
-                ['品番', 'ブランド', '種別', '出どころ', '出品数'],
-                array_map(fn (array $p) => [$p['mpn_raw'], $p['brand'] ?? '-', $p['kind'], $p['source'], $p['live_count']],
+                ['品番', 'ブランド', '分類', '出どころ', '出品数'],
+                array_map(fn (array $p) => [$p['mpn_raw'], $p['brand'] ?? '-', $p['category'], $p['source'], $p['live_count']],
                     array_slice($model['parts'], 0, 15)),
             );
         }

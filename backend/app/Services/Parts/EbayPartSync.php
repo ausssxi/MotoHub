@@ -32,7 +32,10 @@ final class EbayPartSync
     /** まとめ取り（getItems）で一度に確認する出品の数。eBayの上限が20件 */
     private const ITEMS_PER_CALL = 20;
 
-    public function __construct(private readonly EbayPartExtractor $extractor) {}
+    public function __construct(
+        private readonly EbayPartExtractor $extractor,
+        private readonly EbayPartClassifier $classifier,
+    ) {}
 
     public function applyEnabled(): bool
     {
@@ -98,6 +101,13 @@ final class EbayPartSync
     {
         $apply = $apply && $this->applyEnabled();
 
+        // ★ 別名（config/ebay_model_aliases.php）が無い車種は収集しない。
+        //   どの出品がその車種のものか判断できず、違う車種の品番を入れてしまうため。
+        $aliases = $this->classifier->aliases($model);
+        if ($aliases === []) {
+            return $this->emptyResult($model, 'この車種は別名表（config/ebay_model_aliases.php）に無いので収集しません。');
+        }
+
         $query = $this->extractor->query($model);
         $categoryId = (string) config('ebay.category_id', '6028') ?: null;
         $searchLimit = (int) config('ebay.sync.search_limit', 50);
@@ -114,9 +124,12 @@ final class EbayPartSync
             $retried = true;
         }
 
+        $makerSlug = $model->manufacturer->slug ?? null;
+
         $rows = [];
         $inspected = 0;
         $skipped = 0;
+        $dropped = ['no_model_name' => 0, 'too_many_models' => 0, 'foreign_maker' => 0];
 
         foreach (array_slice($search['items'], 0, $detailLimit) as $summary) {
             $itemId = (string) ($summary['itemId'] ?? '');
@@ -127,6 +140,22 @@ final class EbayPartSync
             $fetched = $source->fetchItem($itemId);
             $item = $fetched['item'] ?? $summary;
             $inspected++;
+
+            $title = (string) ($item['title'] ?? $summary['title'] ?? '');
+
+            // ★ 1. タイトルにその車種の名前が出てこない出品は入れない
+            if (! $this->classifier->titleMentionsModel($title, $aliases)) {
+                $dropped['no_model_name']++;
+
+                continue;
+            }
+
+            // ★ 2. 別の車種名・型式が並びすぎている出品は、どの車種のものか決められないので入れない
+            if ($this->classifier->mentionsTooManyModels($title, $aliases)) {
+                $dropped['too_many_models']++;
+
+                continue;
+            }
 
             // 1つの出品に品番が複数あることがある（mpn欄に「A, B」と並ぶ実例あり）
             $foundList = $this->extractor->extractAll($item);
@@ -139,13 +168,21 @@ final class EbayPartSync
             $sourceRow = $this->extractor->sourceRow($item, $summary);
 
             foreach ($foundList as $found) {
+                // ★ 3. 別のメーカーだけが使う形の品番は入れない（取り違い）
+                if ($this->classifier->isForeignMakerNumber($found['part_number'], $makerSlug)) {
+                    $dropped['foreign_maker']++;
+
+                    continue;
+                }
+
                 $key = $found['normalized'];
+                $category = $this->classifier->category($found['part_number'], $found['brand'], $title, $makerSlug);
 
                 $rows[$key] ??= [
                     'mpn' => $key,
                     'mpn_raw' => $found['part_number'],
                     'brand' => $found['brand'],
-                    'kind' => $this->extractor->kind($found['brand']),
+                    'category' => $category,
                     'source' => $found['source_field'],
                     'sources' => [],
                 ];
@@ -157,7 +194,10 @@ final class EbayPartSync
                 }
                 if ($rows[$key]['brand'] === null && $found['brand'] !== null) {
                     $rows[$key]['brand'] = $found['brand'];
-                    $rows[$key]['kind'] = $this->extractor->kind($found['brand']);
+                }
+                // 純正と分かったら、そちらを採る（同じ品番が社外の出品にも出てくるため）
+                if ($category === EbayPartClassifier::GENUINE) {
+                    $rows[$key]['category'] = $category;
                 }
 
                 $rows[$key]['sources'][$sourceRow['item_id']] = $sourceRow;
@@ -191,9 +231,39 @@ final class EbayPartSync
             'searched' => count($search['items']),
             'inspected' => $inspected,
             'skipped_no_part_number' => $skipped,
+            'dropped' => $dropped,
             'parts' => $parts,
             'new_parts' => $newParts,
             'applied' => $apply,
+            'note' => null,
+        ];
+    }
+
+    /**
+     * 収集しなかった車種の戻り値（別名表に無い等）。
+     *
+     * @return array<string, mixed>
+     */
+    private function emptyResult(BikeModel $model, string $note): array
+    {
+        return [
+            'model' => $model,
+            'query' => '',
+            'params' => [],
+            'ok' => true,
+            'total' => null,
+            'warnings' => [],
+            'error' => null,
+            'retried_without_compatibility' => false,
+            'compatibility_skipped' => false,
+            'searched' => 0,
+            'inspected' => 0,
+            'skipped_no_part_number' => 0,
+            'dropped' => ['no_model_name' => 0, 'too_many_models' => 0, 'foreign_maker' => 0],
+            'parts' => [],
+            'new_parts' => 0,
+            'applied' => false,
+            'note' => $note,
         ];
     }
 
@@ -360,8 +430,15 @@ final class EbayPartSync
         $limit ??= (int) config('ebay.sync.models_per_night', 200);
         $clickSince = Carbon::now()->subDays(30);
 
+        // ★ 別名表に載っている車種だけを回す（載っていない車種は収集できないので、枠を使わない）
+        $collectable = array_keys((array) config('ebay_model_aliases', []));
+        if ($collectable === []) {
+            return collect();
+        }
+
         return BikeModel::query()
             ->with('manufacturer')
+            ->whereIn('bike_models.slug', $collectable)
             ->whereNotNull('bike_models.slug')->where('bike_models.slug', '<>', '')
             ->whereHas('manufacturer', fn ($q) => $q->whereNotNull('slug')->where('slug', '<>', ''))
             ->leftJoin('ebay_sync_states', 'ebay_sync_states.bike_model_id', '=', 'bike_models.id')
@@ -410,7 +487,7 @@ final class EbayPartSync
 
                 $row->mpn_raw = $part['mpn_raw'];
                 $row->brand = $part['brand'];
-                $row->kind = $part['kind'];
+                $row->category = $part['category'];
                 $row->source = $part['source'];
                 $row->last_seen_at = $now;
                 $row->save();

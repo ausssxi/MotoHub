@@ -16,13 +16,25 @@ use App\Models\EbayPart;
  *   refresh が追いつかなければ、その分は黙って非表示になる。
  * ★ 価格はその出品の価格をそのまま出すだけ。平均・最安・相場は出さない（8.1(d)）。
  * ★ 出品者名は持っていないので出しようがない。
+ * ★ 枠は「純正部品」「社外パーツ」「純正品番（ブランド不明）」の3つに分ける。
+ *   出品が1件でも出す（枠の中は出品数の多い順）。
  */
 final class EbayPartDisplayService
 {
+    /** 画面に出す枠の順番とラベル */
+    private const SECTIONS = [
+        EbayPartClassifier::GENUINE => ['label' => '純正部品', 'note' => null],
+        EbayPartClassifier::AFTERMARKET => ['label' => '社外パーツ', 'note' => null],
+        EbayPartClassifier::GENUINE_FORMAT => [
+            'label' => '純正品番（ブランド不明）',
+            'note' => '純正品番の形ですが、純正品かは出品ページでご確認ください。',
+        ],
+    ];
+
     /**
      * 1車種ぶん。出すものが無ければ空配列（呼び出し側はセクションごと出さない）。
      *
-     * @return array<int, array<string, mixed>>
+     * @return array<int, array<string, mixed>> 枠ごと（label / note / parts）
      */
     public function forModel(BikeModel $model): array
     {
@@ -40,7 +52,7 @@ final class EbayPartDisplayService
             ->limit(max(1, (int) config('ebay.display_parts_per_model', 12)))
             ->get();
 
-        return $parts->map(function (EbayPart $part) use ($perPart) {
+        $rows = $parts->map(function (EbayPart $part) use ($perPart) {
             // ★ 商品ページへ行けない出品は出さない（押せないものを並べても仕方がない）
             $sources = $part->sources
                 ->filter(fn ($source) => $source->url() !== null)
@@ -59,15 +71,31 @@ final class EbayPartDisplayService
                 'id' => $part->id,
                 'mpn' => $part->mpn_raw,
                 'brand' => $part->brand,
-                'kind' => $part->kind,
-                'is_oem' => $part->kind === 'oem',
+                'category' => $part->category,
                 // 表示に使える出品の数（この場で数えた事実。価格の集計ではない）
                 'listing_count' => $part->sources->count(),
                 'sources' => $sources,
             ];
         })
             ->filter(fn (array $row) => $row['sources'] !== [])
-            ->values()
-            ->all();
+            ->values();
+
+        $sections = [];
+        foreach (self::SECTIONS as $category => $section) {
+            $inSection = $rows->where('category', $category)
+                // 枠の中は出品数の多い順（同数なら品番順）
+                ->sortBy([
+                    fn (array $a, array $b) => $b['listing_count'] <=> $a['listing_count'],
+                    fn (array $a, array $b) => strcmp((string) $a['mpn'], (string) $b['mpn']),
+                ])
+                ->values()
+                ->all();
+
+            if ($inSection !== []) {
+                $sections[] = $section + ['key' => $category, 'parts' => $inSection];
+            }
+        }
+
+        return $sections;
     }
 }

@@ -32,7 +32,11 @@ function pageModel(): BikeModel
 }
 
 beforeEach(function () {
-    config(['ebay.apply_enabled' => true]);
+    config([
+        'ebay.apply_enabled' => true,
+        // テスト用の別名表（本物の config/ebay_model_aliases.php には旧車のGT750は入っていない）
+        'ebay_model_aliases' => ['gt750' => ['GT750'], 'gt550' => ['GT550']],
+    ]);
 });
 
 it('品番があればセクションが出る（適合とは別の枠・別のラベル）', function () {
@@ -50,6 +54,52 @@ it('品番があればセクションが出る（適合とは別の枠・別の�
         // 外部リンクの作法とクリック記録
         ->toContain('rel="noopener sponsored"')
         ->toContain('data-part-click="ebay"');
+});
+
+it('純正・社外・ブランド不明の3つの枠に分けて出す（出品1件でも出す）', function () {
+    $model = pageModel();
+
+    $parts = [
+        ['mpn' => 'PART-GENUINE-1', 'category' => 'genuine', 'brand' => 'Yamaha', 'count' => 1],
+        ['mpn' => 'PART-AFTER-1', 'category' => 'aftermarket', 'brand' => 'Kitaco', 'count' => 2],
+        ['mpn' => 'PART-FORMAT-1', 'category' => 'genuine_format', 'brand' => 'Unbranded', 'count' => 1],
+    ];
+
+    foreach ($parts as $i => $part) {
+        $row = EbayPart::create([
+            'bike_model_id' => $model->id,
+            'mpn' => str_replace('-', '', $part['mpn']),
+            'mpn_raw' => $part['mpn'],
+            'brand' => $part['brand'],
+            'category' => $part['category'],
+            'source' => 'mpn',
+            'live_count' => $part['count'],
+            'first_seen_at' => now(),
+            'last_seen_at' => now(),
+        ]);
+
+        for ($n = 0; $n < $part['count']; $n++) {
+            $row->sources()->create([
+                'item_id' => 'v1|'.$i.$n.'|0',
+                'title' => $part['mpn'].' のタイトル',
+                'item_web_url' => 'https://www.ebay.com/itm/'.$i.$n,
+                'is_live' => true,
+                'checked_at' => now(),
+            ]);
+        }
+    }
+
+    $html = $this->get(route('bikes.model_parts', ['suzuki', 'gt750']))->assertOk()->getContent();
+
+    // 枠の順番：純正 → 社外 → ブランド不明
+    expect(strpos($html, '純正部品'))->toBeLessThan(strpos($html, '社外パーツ'))
+        ->and(strpos($html, '社外パーツ'))->toBeLessThan(strpos($html, '純正品番（ブランド不明）'))
+        // ブランド不明の枠には注意書きを付ける
+        ->and($html)->toContain('純正品番の形ですが、純正品かは出品ページでご確認ください。')
+        // 出品1件でも出す
+        ->toContain('PART-GENUINE-1')
+        ->toContain('PART-AFTER-1')
+        ->toContain('PART-FORMAT-1');
 });
 
 it('平均・最安・相場は出さない（規約 8.1(d)）', function () {

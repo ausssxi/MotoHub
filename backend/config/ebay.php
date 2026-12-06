@@ -63,6 +63,63 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | 取り込みの絞り込み（合っている可能性が高いものだけ入れる）
+    |--------------------------------------------------------------------------
+    |
+    | ★ 方針は「少なくても正しいものだけを保存する」。
+    |   迷ったら入れない。入れなかったものは次の収集でまた見に行くだけで害がない。
+    |
+    */
+
+    // タイトルに「別の車種名・型式」がこの数以上並ぶ出品は、どの車種のものか決められないので捨てる
+    // （「For CB400 CB750 CBR600 VFR750 …」のような、何にでも付くと謳う出品）
+    'max_other_model_tokens' => 4,
+
+    // メーカー名の表記ゆれ（Brand 欄がこのどれかを含めば、そのメーカーとみなす）
+    'maker_brand_names' => [
+        'honda' => ['honda', 'ホンダ'],
+        'yamaha' => ['yamaha', 'ヤマハ'],
+        'suzuki' => ['suzuki', 'スズキ'],
+        'kawasaki' => ['kawasaki', 'カワサキ'],
+    ],
+
+    // 社外メーカー・ブランド。タイトルかBrandにこれが出てきたら社外に振る。
+    // ★ 増やすのはここだけ。小文字で比較する
+    'aftermarket_brands' => [
+        // 日本の社外メーカー
+        'takegawa', 'sp武川', '武川', 'kitaco', 'キタコ', 'daytona', 'デイトナ',
+        'kijima', 'キジマ', 'yoshimura', 'ヨシムラ', 'moriwaki', 'モリワキ',
+        'over racing', 'beet', 'ビート', 'morin', 'posh', 'hurricane', 'ハリケーン',
+        'ntb', 'nankai', 'endurance', 'g-craft', 'gクラフト', 'shift up', 'シフトアップ',
+        // 海外の社外・流通ブランド
+        'parts unlimited', 'athena', 'ebc', 'k&n', 'vesrah', 'wiseco', 'prox', 'tourmax',
+        'all balls', 'motion pro', 'dr.pulley', 'malossi', 'polini', 'naraku', 'stage6',
+        'maple motorcycle parts', 'mc motoparts', 'kalana parts', 'kanala parts',
+        'eddie moto', 'niche', 'caltric', 'rick\'s motorsport', 'psychic',
+    ],
+
+    /*
+    | 純正品番の形。メーカーごとに決まった形があるので、
+    |   ・その車種のメーカーの形に合うか（純正の判定）
+    |   ・別のメーカーだけが使う形になっていないか（取り違いの検出）
+    | の2つに使う。
+    |
+    | ★ 5桁-5桁（13370-31010）や 5桁-4桁 は複数メーカーが使うので、
+    |   「このメーカーだけ」の判定には使わない（unique を false にしている）。
+    */
+    'oem_number_formats' => [
+        // ホンダ 45107-MA3-006 / 77300-GT0-M00
+        ['makers' => ['honda'], 'unique' => true, 'pattern' => '/^\d{5}-[A-Z0-9]{3}-[A-Z0-9]{3,4}$/i'],
+        // ヤマハ 1WD-WF01A-00 / 2RD-83540-20-00 / 1AA-83330-K9-00
+        ['makers' => ['yamaha'], 'unique' => true, 'pattern' => '/^[0-9][A-Z0-9]{2}(-[A-Z0-9]{4,5})(-[A-Z0-9]{2}){1,2}$/i'],
+        // スズキ 13370-31010 / 47111-31200-762、ヤマハ 93399-99932 など（複数メーカーが使う）
+        ['makers' => ['suzuki', 'yamaha', 'kawasaki'], 'unique' => false, 'pattern' => '/^\d{5}-\d{5}(-\d{3})?$/'],
+        // カワサキ 11060-1234 など（複数メーカーが使う）
+        ['makers' => ['kawasaki', 'suzuki', 'yamaha'], 'unique' => false, 'pattern' => '/^\d{5}-\d{4}$/'],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | 表示（eBay API License Agreement 8.1）
     |--------------------------------------------------------------------------
     |

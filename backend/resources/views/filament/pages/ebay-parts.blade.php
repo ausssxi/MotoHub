@@ -103,8 +103,10 @@
                                 <td class="px-4 py-2 font-mono font-bold text-gray-950 dark:text-white">{{ $row['mpn'] }}</td>
                                 <td class="px-4 py-2">
                                     {{ $row['brand'] ?? '-' }}
-                                    @if($row['kind'] === 'oem')
+                                    @if($row['category'] === 'genuine')
                                         <x-filament::badge color="success" size="sm">純正</x-filament::badge>
+                                    @elseif($row['category'] === 'genuine_format')
+                                        <x-filament::badge color="warning" size="sm">純正品番（ブランド不明）</x-filament::badge>
                                     @endif
                                 </td>
                                 <td class="px-4 py-2 text-right">

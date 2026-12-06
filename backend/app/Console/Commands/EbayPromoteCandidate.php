@@ -79,7 +79,7 @@ final class EbayPromoteCandidate extends Command
             'system' => $system,
             'name_ja' => $nameJa,
             'maker' => trim((string) ($this->option('maker') ?: $candidate->brand ?? '')),
-            'kind' => trim((string) ($this->option('kind') ?: $candidate->kind)),
+            'kind' => trim((string) ($this->option('kind') ?: ($candidate->category === 'genuine' ? 'oem' : 'aftermarket'))),
             'part_number' => $candidate->mpn_raw,
             'part_number_normalized' => ModelPart::normalizePartNumber($candidate->mpn_raw),
             'quantity' => max(1, (int) $this->option('quantity')),

@@ -114,8 +114,8 @@ final class EbayCollectParts extends Command
             }
 
             $this->table(
-                ['品番', 'ブランド', '種別', '出どころ', '出品数'],
-                array_map(fn (array $p) => [$p['mpn_raw'], $p['brand'] ?? '-', $p['kind'], $p['source'], $p['live_count']], $result['parts']),
+                ['品番', 'ブランド', '分類', '出どころ', '出品数'],
+                array_map(fn (array $p) => [$p['mpn_raw'], $p['brand'] ?? '-', $p['category'], $p['source'], $p['live_count']], $result['parts']),
             );
         }
 

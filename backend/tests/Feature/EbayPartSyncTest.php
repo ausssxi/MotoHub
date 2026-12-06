@@ -38,7 +38,14 @@ function syncModel(string $slug = 'gt750'): BikeModel
 }
 
 beforeEach(function () {
-    config(['ebay.apply_enabled' => true]);
+    config([
+        'ebay.apply_enabled' => true,
+        // テスト用の別名表（本物の config/ebay_model_aliases.php には旧車のGT750は入っていない）
+        'ebay_model_aliases' => [
+            'gt750' => ['GT750'], 'gt550' => ['GT550'],
+            'clicked-model' => ['Clicked Model'], 'plain-model' => ['Plain Model'],
+        ],
+    ]);
 });
 
 it('集めると品番と根拠の出品が入る', function () {
@@ -53,7 +60,7 @@ it('集めると品番と根拠の出品が入る', function () {
     $part = EbayPart::where('mpn', '1337031010')->sole();
     expect($part->live_count)->toBe(3)
         ->and($part->confidence())->toBe('multi')
-        ->and($part->kind)->toBe('oem')
+        ->and($part->category)->toBe('genuine')
         ->and($part->brand)->toBe('Suzuki')
         ->and($part->mpn_raw)->toBe('13370-31010')
         ->and($part->first_seen_at)->not->toBeNull();

@@ -206,14 +206,6 @@ final class EbayPartExtractor
         return $out;
     }
 
-    /** 純正候補か（Suzuki / Honda / Yamaha / Kawasaki）。 */
-    public function kind(?string $brand): string
-    {
-        $oem = array_map('strtolower', (array) config('ebay.oem_brands', []));
-
-        return in_array(strtolower(trim((string) $brand)), $oem, true) ? 'oem' : 'aftermarket';
-    }
-
     /** ブランドが分かっているか（Unbranded・空は「分からない」）。 */
     public function brandKnown(?string $brand): bool
     {

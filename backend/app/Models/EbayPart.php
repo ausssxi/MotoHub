@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Services\Parts\EbayPartClassifier;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -57,6 +58,18 @@ final class EbayPart extends Model
     public static function freshSince(): Carbon
     {
         return Carbon::now()->subHours((int) config('ebay.display_max_age_hours', 6));
+    }
+
+    /** 純正か（表示の枠分けに使う）。 */
+    public function isGenuine(): bool
+    {
+        return $this->category === EbayPartClassifier::GENUINE;
+    }
+
+    /** 純正品番の形だが、ブランドが分からないもの。 */
+    public function isGenuineFormat(): bool
+    {
+        return $this->category === EbayPartClassifier::GENUINE_FORMAT;
     }
 
     /** 異なる出品3件以上なら multi（しきい値は config/ebay.php）。 */
