@@ -247,5 +247,5 @@ it('別名表は上位車種ぶんが入っている', function () {
         ->and($aliases('super-cub-50'))->not->toContain('C50')
         // ★ 旧世代を落とすための販売開始年（bike_models に年式が無い車種のぶん）
         ->and($config['rebel-250']['start_year'] ?? null)->toBe(2017)
-        ->and($config['sr400']['start_year'] ?? null)->toBe(2015);
+        ->and($config['sr400']['start_year'] ?? null)->toBe(2018);
 });
