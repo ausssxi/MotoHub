@@ -162,8 +162,9 @@ final class EbayPartSync
             $perQuery[$extraQuery] = $added;
         }
 
-        // 明細を取りに行くぶん（検索カテゴリの中から detailLimit 件）
-        $toInspect = array_slice($items, 0, $detailLimit);
+        // 明細を取りに行くぶん（検索カテゴリの中から detailLimit 件）。
+        // ★ 上から順ではなく、純正の手がかりがあるタイトルを先に見る（下の pickForDetails）
+        $toInspect = $this->pickForDetails($items, $detailLimit);
 
         // ★ 親カテゴリ（6028）も引く設定のときだけ、そこから数件だけ足して見る。
         //   出品者が車のカテゴリに間違えて出した純正部品を拾うため。
@@ -187,7 +188,7 @@ final class EbayPartSync
             }
 
             $perQuery['（親カテゴリ '.$parentCategory.'）'.$query] = count($parentPool);
-            $toInspect = array_merge($toInspect, array_slice($parentPool, 0, $parentDetailLimit));
+            $toInspect = array_merge($toInspect, $this->pickForDetails($parentPool, $parentDetailLimit));
         }
 
         $makerSlug = $model->manufacturer->slug ?? null;
@@ -377,6 +378,41 @@ final class EbayPartSync
             'applied' => $apply,
             'note' => null,
         ];
+    }
+
+    /**
+     * 明細を取りに行く出品を選ぶ。
+     *
+     * ★ API の回数は変えない（上限は detail_limit のまま）。変えるのは「どの20件を見るか」。
+     *   純正の手がかりがあるタイトル（純正品番の形 → OEM / Genuine）を先に見て、
+     *   同じ手がかりの中では検索の並び順（関連度）を保つ。
+     *
+     *   こうしないと、純正狙いの検索で見つかった出品が後ろに並ぶため、
+     *   上から20件では届かない（2026-12-07 の実測：新しい出品が80件以上見つかっても
+     *   純正品番が増えなかった）。
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     * @return array<int, array<string, mixed>>
+     */
+    private function pickForDetails(array $items, int $limit): array
+    {
+        if ($limit <= 0 || $items === []) {
+            return [];
+        }
+
+        $scored = [];
+        foreach (array_values($items) as $order => $item) {
+            $scored[] = [
+                'order' => $order,
+                'score' => $this->extractor->oemPriority((string) ($item['title'] ?? '')),
+                'item' => $item,
+            ];
+        }
+
+        // 手がかりの強い順 → 検索の並び順（安定させる）
+        usort($scored, fn (array $a, array $b) => [$b['score'], $a['order']] <=> [$a['score'], $b['order']]);
+
+        return array_map(fn (array $row) => $row['item'], array_slice($scored, 0, $limit));
     }
 
     /**

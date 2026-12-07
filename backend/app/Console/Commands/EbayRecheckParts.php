@@ -239,7 +239,8 @@ final class EbayRecheckParts extends Command
      */
     private function writeRemovalLog(array $remove): string
     {
-        $path = storage_path('logs/ebay-recheck-removed-'.now()->format('Ymd-His').'.tsv');
+        // ミリ秒まで入れる（同じ秒に2回動かしても上書きしない）
+        $path = storage_path('logs/ebay-recheck-removed-'.now()->format('Ymd-His-v').'.tsv');
 
         $lines = ["品番\t車種slug\t理由\t根拠の出品ID"];
 

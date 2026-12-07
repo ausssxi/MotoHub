@@ -427,7 +427,11 @@ it('消す前に品番の一覧をファイルに残す（消したら戻せな�
         'checked_at' => now(),
     ]);
 
-    $before = glob(storage_path('logs/ebay-recheck-removed-*.tsv')) ?: [];
+    // ★ 同じ run の別のテストが作ったファイルと混ざらないよう、先に片付ける
+    foreach (glob(storage_path('logs/ebay-recheck-removed-*.tsv')) ?: [] as $stale) {
+        unlink($stale);
+    }
+    $before = [];
 
     $this->artisan('parts:ebay-recheck --apply')
         ->expectsOutputToContain('消した品番の一覧:')
