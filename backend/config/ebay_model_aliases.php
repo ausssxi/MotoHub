@@ -12,6 +12,16 @@ declare(strict_types=1);
 // ★ 自動で作る分（slug・英字の車種名・型式）は parts:ebay-aliases が作る。
 //   よく使われる略称（C110 / JA44 など）は、ここに手で足す。手で足した行は
 //   parts:ebay-aliases --write でも消えない。
+//
+// ★ frame_years … 型式ごとの販売年 ['型式' => [開始年, 終了年（現行なら null）]]。
+//   1つの車種ページには世代の違う型式がぶら下がる（レブル250 のページに
+//   旧CMX250 の MC13 が混ざる）。社外品の適合（parts:mall-fitments）は
+//     ・取り込み時 … 説明文の年式がその型式の販売年と重なるかを見る
+//     ・表示時     … ここに書いた型式のうち、車種の販売年と重なるものだけを出す
+//   に使う（App\Services\Parts\ModelFrameYears）。
+//   ここに書いていない型式は、その車種自身の型式（bike_models.model_code）以外は画面に出ない。
+//   model_fitments / model_parts の year_range も読むが、終わりが開いている行が多く
+//   旧世代が現行と重なって見えるため、表示の許可には使わない（取り込み時の判定にだけ使う）。
 
 return [
     '110-lite' => ['110 Lite', 'JA79'],
@@ -33,6 +43,8 @@ return [
     'burgman-400' => ['Burgman 400', 'DU11N'],
     'cb1100' => ['CB1100', 'SC65'],
     'cb1100ex' => ['CB1100EX', 'SC65'],
+    // CB1100 RS は2017年〜（型式は SC65。EX と同じ型式で、グレードが違う）
+    'cb1100rs' => ['aliases' => ['CB1100RS', 'CB1100 RS', 'SC65'], 'start_year' => 2017],
     'cb125r' => ['CB125R', 'JC91'],
     'cb1300super-2' => ['Cb1300super 2', 'SC54'],
     'cb1300super-four' => ['CB1300SUPER FOUR', 'SC54'],
@@ -56,7 +68,12 @@ return [
     'cl250-e-clutch' => ['CL250 E-CLUTCH', 'MC57'],
     'crf250' => ['Crf250', 'MD47'],
     'crf250l' => ['CRF250L', 'MD47'],
-    'cross-cub-110' => ['aliases' => ['Cross Cub 110', 'JA60'], 'start_year' => 2022],
+    // JA60が現行（2022/04〜）。JA45（2018/02〜）は別の世代
+    'cross-cub-110' => [
+        'aliases' => ['Cross Cub 110', 'JA60'],
+        'start_year' => 2022,
+        'frame_years' => ['JA60' => [2022, null]],
+    ],
     'cross-cub-50' => ['Cross Cub 50', 'AA06'],
     'ct125' => ['aliases' => ['CT125', 'JA65', 'Hunter Cub'], 'start_year' => 2020],
     'cygnus-gryphus' => ['Cygnus Gryphus'],
@@ -150,14 +167,31 @@ return [
     'pcx-125' => ['PCX125', 'JK05'],
     'pcx-160' => ['PCX160', 'KF47'],
     'rebel-1100' => ['Rebel 1100', 'SC87'],
-    'rebel-250' => ['aliases' => ['Rebel 250', 'MC49'], 'start_year' => 2017],   // MC49は2017年〜。旧CMX250（1985-2016）を外すため
+    // MC49は2017年〜。旧CMX250（1985-2016＝MC13）を外すため
+    'rebel-250' => [
+        'aliases' => ['Rebel 250', 'MC49'],
+        'start_year' => 2017,
+        'frame_years' => ['MC49' => [2017, null], 'MC13' => [1985, 2016]],
+    ],
     'rebel-500' => ['Rebel 500', 'PC60'],
     'serow-250' => ['Serow 250', 'DG31J'],
     'sr400' => ['aliases' => ['SR400', 'RH16J'], 'start_year' => 2018],   // RH16Jは2018年〜（2010-2017はRH03J）
     'st250-e' => ['St250 E'],
     'steed-400' => ['Steed 400', 'NC26'],
-    'super-cub-110' => ['aliases' => ['Super Cub 110', 'JA59'], 'start_year' => 2022],
-    'super-cub-50' => ['aliases' => ['Super Cub 50', 'AA09'], 'start_year' => 2022],
+    // JA59／JA61 が同じ世代（model_fitments の「8BJ-JA59/JA61（2022/04〜）」）。
+    // JA07（2009/06〜）・JA10（2012/03〜）・JA44 は別の世代
+    'super-cub-110' => [
+        'aliases' => ['Super Cub 110', 'JA59'],
+        'start_year' => 2022,
+        'frame_years' => ['JA59' => [2022, null], 'JA61' => [2022, null]],
+    ],
+    // AA09が現行。AA01（2007/09〜2012/04）・AA04（2012/05〜2017/10）は別の世代
+    // （年式は model_fitments の year_range に入っていたものを使った）
+    'super-cub-50' => [
+        'aliases' => ['Super Cub 50', 'AA09'],
+        'start_year' => 2022,
+        'frame_years' => ['AA09' => [2017, null], 'AA04' => [2012, 2017], 'AA01' => [2007, 2012]],
+    ],
     'super-cub-c125' => ['Super Cub C125', 'JA58'],
     'sv650' => ['SV650', 'VP55E'],
     'sv650x' => ['SV650X', 'VP55E'],

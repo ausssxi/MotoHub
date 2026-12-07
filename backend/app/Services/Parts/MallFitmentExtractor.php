@@ -62,6 +62,9 @@ final class MallFitmentExtractor
     /** メーカーの適合表を貼っただけの商品（1車種向けの説明ではない） */
     public const STATUS_FITMENT_TABLE = 'fitment_table';
 
+    /** 品番が純正品番の形（社外ブランドの出品でも、純正品番は社外の適合にしない） */
+    public const STATUS_OEM_NUMBER = 'oem_number';
+
     /** 年として扱う範囲（これを外れた4桁は年式ではない） */
     private const YEAR_MIN = 1950;
 
@@ -71,14 +74,20 @@ final class MallFitmentExtractor
     private const TWO_DIGIT_PIVOT = 40;
 
     /**
+     * 「純正品番の形」の判定だけを借りる。
+     * 形の定義（config('ebay.oem_number_formats')）を2か所に書かないため。
+     */
+    public function __construct(private readonly EbayPartClassifier $classifier) {}
+
+    /**
      * 商品1件を見て、適合として採れるかを決める。
      *
      * @param  string  $name  商品名
      * @param  string  $description  商品説明（楽天 itemCaption / Yahoo! description）
      * @param  string|null  $brand  モールが返したメーカー名（Yahoo!の brand.name。楽天は null）
      * @param  array<int, string>  $knownCodes  その車種の型式（正規化済み・裸の型式）
-     * @param  int|null  $modelStartYear  その車種の販売開始年
-     * @param  int|null  $modelEndYear  その車種の販売終了年（現行なら null）
+     * @param  array<string, array{start: int|null, end: int|null}>  $frameYears  型式ごとの販売年
+     *                                                                            （ModelFrameYears::yearsOf）。年式の照合はこれと行う
      * @return array{
      *     status: string,
      *     frame_codes: array<int, string>,
@@ -94,8 +103,7 @@ final class MallFitmentExtractor
         string $description,
         ?string $brand,
         array $knownCodes,
-        ?int $modelStartYear = null,
-        ?int $modelEndYear = null,
+        array $frameYears = [],
     ): array {
         $empty = [
             'status' => self::STATUS_NO_DESCRIPTION,
@@ -144,23 +152,32 @@ final class MallFitmentExtractor
         // 年式は「型式が見つかった範囲」から読む（別の見出しの年式を混ぜない）
         $years = $this->years(implode("\n", $found['sections']));
 
-        if (! $this->yearsOverlap($years, $modelStartYear, $modelEndYear)) {
-            return [
-                'status' => self::STATUS_YEAR_MISMATCH,
-                'frame_codes' => $found['codes'],
-                'year_start' => $years['start'],
-                'year_end' => $years['end'],
-                'maker' => null,
-                'part_number' => null,
-                'jan' => null,
-            ];
+        // ★ 年式が書いてあるなら、その型式の販売年と重なるものだけを残す。
+        //   ・重なる型式が1つも無ければ、その適合ごと捨てる（「1965年」のような年式）
+        //   ・販売年が分からない型式は、年式が書いてあっても採らない
+        //     （確かめる材料が無いまま「合う」と言わないため）
+        $codes = $found['codes'];
+        if ($years['start'] !== null) {
+            $codes = $this->codesWithOverlappingYears($codes, $years, $frameYears);
+
+            if ($codes === []) {
+                return [
+                    'status' => self::STATUS_YEAR_MISMATCH,
+                    'frame_codes' => $found['codes'],
+                    'year_start' => $years['start'],
+                    'year_end' => $years['end'],
+                    'maker' => null,
+                    'part_number' => null,
+                    'jan' => null,
+                ];
+            }
         }
 
         $partNumber = $this->partNumber($name, $description, $knownCodes);
         if ($partNumber === null) {
             return [
                 'status' => self::STATUS_NO_PART_NUMBER,
-                'frame_codes' => $found['codes'],
+                'frame_codes' => $codes,
                 'year_start' => $years['start'],
                 'year_end' => $years['end'],
                 'maker' => $this->maker($name, $brand),
@@ -169,9 +186,25 @@ final class MallFitmentExtractor
             ];
         }
 
+        // ★ 純正品番の形（ホンダ 15412-MGS-D21 など）は、社外の適合にしない。
+        //   ブランド欄が社外メーカー（キジマ等）でも、純正品番は純正部品の品番であって
+        //   その社外メーカーの商品の品番ではない。
+        //   形の定義は config('ebay.oem_number_formats') に1つだけ置いてあるので、それを使う。
+        if ($this->classifier->looksLikeOemNumber($partNumber)) {
+            return [
+                'status' => self::STATUS_OEM_NUMBER,
+                'frame_codes' => $codes,
+                'year_start' => $years['start'],
+                'year_end' => $years['end'],
+                'maker' => $this->maker($name, $brand),
+                'part_number' => $partNumber,
+                'jan' => null,
+            ];
+        }
+
         return [
             'status' => self::STATUS_ADOPTED,
-            'frame_codes' => $found['codes'],
+            'frame_codes' => $codes,
             'year_start' => $years['start'],
             'year_end' => $years['end'],
             'maker' => $this->maker($name, $brand),
@@ -387,23 +420,40 @@ final class MallFitmentExtractor
     }
 
     /**
-     * 読み取った年式が、その車種の販売年と重なるか。
+     * 読み取った年式と販売年が重なる型式だけを返す。
      *
-     * ★ 年式が書かれていないときは true（書いていないことを「ちがう」とは見なさない）。
-     * ★ その車種の販売開始年が分からないときも true（こちらに確かめる材料が無い）。
+     * ★ 販売年が分からない型式は返さない（確かめる材料が無いまま「合う」と言わないため）。
+     *   指示どおり「販売年が不明な車種は、年式があっても採用しない」。
      *
-     * @param  array{start: int|null, end: int|null}  $years
+     * @param  array<int, string>  $codes
+     * @param  array{start: int|null, end: int|null}  $years  説明文に書かれていた年式
+     * @param  array<string, array{start: int|null, end: int|null}>  $frameYears  型式ごとの販売年
+     * @return array<int, string>
      */
-    public function yearsOverlap(array $years, ?int $modelStartYear, ?int $modelEndYear): bool
+    public function codesWithOverlappingYears(array $codes, array $years, array $frameYears): array
     {
-        if ($years['start'] === null || $modelStartYear === null) {
-            return true;
+        if ($years['start'] === null) {
+            return $codes;
         }
 
         $foundEnd = $years['end'] ?? $years['start'];
-        $modelEnd = $modelEndYear ?? self::YEAR_MAX;
 
-        return $years['start'] <= $modelEnd && $foundEnd >= $modelStartYear;
+        $out = [];
+        foreach ($codes as $code) {
+            $sold = $frameYears[strtoupper($code)] ?? null;
+
+            if ($sold === null || $sold['start'] === null) {
+                continue;   // 販売年が分からない型式は採らない
+            }
+
+            $soldEnd = $sold['end'] ?? self::YEAR_MAX;
+
+            if ($years['start'] <= $soldEnd && $foundEnd >= $sold['start']) {
+                $out[] = $code;
+            }
+        }
+
+        return $out;
     }
 
     /**

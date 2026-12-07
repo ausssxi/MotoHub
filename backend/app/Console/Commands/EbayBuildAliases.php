@@ -278,6 +278,30 @@ final class EbayBuildAliases extends Command
             || preg_match('/^[A-Za-z][A-Za-z\s\-]{3,}$/', $value) === 1;
     }
 
+    /**
+     * 型式ごとの販売年を、configに書き戻せる形にする。
+     * ['MC49' => [2017, null]] → "'MC49' => [2017, null]"
+     *
+     * @param  array<string, mixed>  $frameYears
+     */
+    private function renderFrameYears(array $frameYears): string
+    {
+        $parts = [];
+
+        foreach ($frameYears as $code => $years) {
+            if (! is_array($years)) {
+                continue;
+            }
+
+            $start = isset($years[0]) ? (string) (int) $years[0] : 'null';
+            $end = isset($years[1]) && $years[1] !== null ? (string) (int) $years[1] : 'null';
+
+            $parts[] = "'".strtoupper(trim((string) $code))."' => [".$start.', '.$end.']';
+        }
+
+        return implode(', ', $parts);
+    }
+
     /** @param array<string, array<int, string>> $aliases */
     private function render(array $aliases): string
     {
@@ -295,6 +319,11 @@ final class EbayBuildAliases extends Command
                     if (isset($entry[$key])) {
                         $extra .= ", '".$key."' => ".(int) $entry[$key];
                     }
+                }
+                // ★ 型式ごとの販売年（手で足すもの）も書き戻す。
+                //   書き戻さないと --write のたびに消えてしまう
+                if (! empty($entry['frame_years']) && is_array($entry['frame_years'])) {
+                    $extra .= ", 'frame_years' => [".$this->renderFrameYears($entry['frame_years']).']';
                 }
                 $lines[] = "    '".$slug."' => ['aliases' => [".$values.']'.$extra.'],';
 
@@ -319,6 +348,16 @@ declare(strict_types=1);
 // ★ 自動で作る分（slug・英字の車種名・型式）は parts:ebay-aliases が作る。
 //   よく使われる略称（C110 / JA44 など）は、ここに手で足す。手で足した行は
 //   parts:ebay-aliases --write でも消えない。
+//
+// ★ frame_years … 型式ごとの販売年 ['型式' => [開始年, 終了年（現行なら null）]]。
+//   1つの車種ページには世代の違う型式がぶら下がる（レブル250 のページに
+//   旧CMX250 の MC13 が混ざる）。社外品の適合（parts:mall-fitments）は
+//     ・取り込み時 … 説明文の年式がその型式の販売年と重なるかを見る
+//     ・表示時     … ここに書いた型式のうち、車種の販売年と重なるものだけを出す
+//   に使う（App\Services\Parts\ModelFrameYears）。
+//   ここに書いていない型式は、その車種自身の型式（bike_models.model_code）以外は画面に出ない。
+//   model_fitments / model_parts の year_range も読むが、終わりが開いている行が多く
+//   旧世代が現行と重なって見えるため、表示の許可には使わない（取り込み時の判定にだけ使う）。
 
 return [
 

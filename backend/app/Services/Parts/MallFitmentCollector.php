@@ -41,6 +41,7 @@ final class MallFitmentCollector
         private readonly ProductSearchService $search,
         private readonly MallFitmentExtractor $extractor,
         private readonly EbayPartClassifier $classifier,
+        private readonly ModelFrameYears $frameYears,
     ) {}
 
     /**
@@ -59,6 +60,10 @@ final class MallFitmentCollector
         $years = $this->classifier->modelYears($model);
         $modelName = trim((string) ($model->display_name ?: $model->name));
 
+        // 型式ごとの販売年（年式の照合に使う）と、画面に出してよい型式（世代）
+        $frameYears = $this->frameYears->yearsOf($model);
+        $displayCodes = $this->frameYears->currentGeneration($model);
+
         $dropped = array_fill_keys([
             MallFitmentExtractor::STATUS_NO_DESCRIPTION,
             MallFitmentExtractor::STATUS_NO_HEADING,
@@ -67,6 +72,7 @@ final class MallFitmentCollector
             MallFitmentExtractor::STATUS_FITMENT_TABLE,
             MallFitmentExtractor::STATUS_YEAR_MISMATCH,
             MallFitmentExtractor::STATUS_NO_PART_NUMBER,
+            MallFitmentExtractor::STATUS_OEM_NUMBER,
         ], 0);
 
         $result = [
@@ -74,6 +80,8 @@ final class MallFitmentCollector
             'model_name' => $modelName,
             'known_codes' => $knownCodes,
             'years' => $years,
+            'frame_years' => $frameYears,
+            'display_codes' => $displayCodes,
             'queries' => [],
             'products' => 0,
             'dropped' => $dropped,
@@ -122,8 +130,7 @@ final class MallFitmentCollector
                     (string) ($product['description'] ?? ''),
                     (string) ($product['maker'] ?? '') ?: null,
                     $knownCodes,
-                    $years['start'],
-                    $years['end'],
+                    $frameYears,
                 );
 
                 if ($verdict['status'] !== MallFitmentExtractor::STATUS_ADOPTED) {
@@ -146,6 +153,8 @@ final class MallFitmentCollector
                     $rows[$key] ??= [
                         'mall' => $mall,
                         'frame_code' => $frameCode,
+                        // 画面に出すのはその車種の世代の型式だけ（保存は型式ごとに行う）
+                        'displayed' => in_array($frameCode, $displayCodes, true),
                         'maker' => $verdict['maker'],
                         'part_number' => $verdict['part_number'],
                         'part_number_normalized' => $normalized,

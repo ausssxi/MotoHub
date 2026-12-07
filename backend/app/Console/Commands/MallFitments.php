@@ -41,6 +41,7 @@ final class MallFitments extends Command
         MallFitmentExtractor::STATUS_FITMENT_TABLE => '適合表の貼り付け',
         MallFitmentExtractor::STATUS_YEAR_MISMATCH => '年式が重ならない',
         MallFitmentExtractor::STATUS_NO_PART_NUMBER => 'メーカー品番が取れない',
+        MallFitmentExtractor::STATUS_OEM_NUMBER => '純正品番の形',
     ];
 
     public function handle(MallFitmentCollector $collector): int
@@ -83,6 +84,12 @@ final class MallFitments extends Command
 
             $this->line('  型式: '.implode(' / ', $result['known_codes'])
                 .' / 販売年: '.($result['years']['start'] ?? '?').'〜'.($result['years']['end'] ?? '現行'));
+
+            // ★ 画面に出す型式（その車種ページの世代）と、保存だけする型式を分けて出す
+            $storedOnly = array_values(array_diff($result['known_codes'], $result['display_codes']));
+            $this->line('  画面に出す型式: '.(implode(' / ', $result['display_codes']) ?: '（なし）')
+                .($storedOnly !== [] ? '  ／ 保存のみ（別の世代）: '.implode(' / ', $storedOnly) : ''));
+
             $this->line('  検索語: 「'.implode('」「', $result['queries']).'」');
 
             foreach ($result['errors'] as $what => $message) {
@@ -98,7 +105,7 @@ final class MallFitments extends Command
                 $this->table(
                     ['型式', 'メーカー', 'メーカー品番', 'JAN', 'モール', 'ショップ数', '年式'],
                     array_map(fn (array $r) => [
-                        $r['frame_code'],
+                        $r['frame_code'].($r['displayed'] ? '' : '（保存のみ）'),
                         $r['maker'] ?? '-',
                         $r['part_number'],
                         $r['jan'] ?? '-',
@@ -141,7 +148,7 @@ final class MallFitments extends Command
                 ['車種', '型式', 'メーカー', 'メーカー品番', 'JAN', 'モール', 'ショップ数', '年式'],
                 array_map(fn (array $r) => [
                     $r['slug'],
-                    $r['frame_code'],
+                    $r['frame_code'].(($r['displayed'] ?? true) ? '' : '（保存のみ）'),
                     $r['maker'] ?? '-',
                     $r['part_number'],
                     $r['jan'] ?? '-',
