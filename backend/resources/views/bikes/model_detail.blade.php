@@ -975,13 +975,25 @@
                             </div>
                         @endif
 
-                        {{-- 買取CTA（株式会社パッション・個人情報不要の相場シミュレーター）。相場データの有無に関わらず表示。url 未設定なら枠を出さない --}}
-                        @if(!empty(config('bike.passion_affiliate.url')))
+                        {{-- 買取CTA（株式会社パッション・個人情報不要の相場シミュレーター）。相場データの有無に関わらず表示。
+                             ★ リンクURLと計測画像は config/buyback.php の passion（.env の BUYBACK_PASSION_URL /
+                               BUYBACK_PASSION_IMP_URL）を使う。/sell のまとめ枠と同じURLに揃えるため。
+                               URLが未設定なら枠を出さない。
+                             ★ 車種ページの買取枠はこの1つだけにする（ほかには増やさない）。 --}}
+                        {{-- ★ 変数を作るときはブロック形式で書くこと（下のとおり）。
+                             このファイルでは1行形式がうまく展開されず、開きタグが閉じないまま
+                             出力されて500になった（2026-12-07）。
+                             ※ Blade のコメントの中にPHPの開きタグやディレクティブの名前を
+                               そのまま書くのも避けること。コメントより先に展開されて同じように壊れる。 --}}
+                        @php
+                            $passionBuyback = \App\Support\BuybackServices::find('passion');
+                        @endphp
+                        @if($passionBuyback !== null)
                         <div class="mt-6 bg-gradient-to-br from-green-50 to-emerald-50 rounded-2xl p-6 border border-emerald-100 text-center">
                             <p class="text-emerald-700 text-[10px] font-black tracking-widest uppercase mb-2">PR・広告</p>
                             <h3 class="text-base sm:text-lg font-black text-gray-900 mb-1">個人情報なしで相場をチェック</h3>
                             <p class="text-xs font-bold text-gray-500 mb-4">個人情報不要・3クリックで愛車のお見積もり</p>
-                            <a href="{{ config('bike.passion_affiliate.url') }}" target="_blank" rel="nofollow sponsored noopener"
+                            <a href="{{ $passionBuyback['url'] }}" target="_blank" rel="nofollow sponsored noopener"
                                class="inline-flex items-center justify-center gap-2 bg-green-600 hover:bg-green-700 text-white font-black text-sm px-8 py-4 rounded-full shadow-md transition transform hover:-translate-y-1">
                                 <i data-lucide="coins" class="w-4 h-4"></i>
                                 <span>{{ config('bike.passion_affiliate.label') ?: '無料で買取相場を見る' }}</span>
@@ -989,10 +1001,19 @@
                             @if(!empty(config('bike.passion_affiliate.provider')))
                             <p class="text-[10px] text-gray-400 text-center font-bold mt-3">提供: {{ config('bike.passion_affiliate.provider') }}・PR</p>
                             @endif
-                            @if(!empty(config('bike.passion_affiliate.imp_url')))
-                            <img src="{{ config('bike.passion_affiliate.imp_url') }}" width="1" height="1" alt="" style="border:0;position:absolute;left:-9999px;" aria-hidden="true">
+                            @if(!empty($passionBuyback['imp_url']))
+                            <img src="{{ $passionBuyback['imp_url'] }}" width="1" height="1" alt="" style="border:0;position:absolute;left:-9999px;" aria-hidden="true">
                             @endif
                         </div>
+
+                        {{-- 他社もまとめて比べたい人の逃げ道。/sell の1つの枠へ --}}
+                        <p class="mt-3 text-center">
+                            <a href="{{ route('sell.index') }}#buyback-services"
+                               class="inline-flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-gray-700 hover:underline">
+                                ほかの買取サービスも比べる
+                                <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                            </a>
+                        </p>
                         @endif
                     </div>
 

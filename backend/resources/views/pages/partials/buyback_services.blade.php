@@ -6,11 +6,7 @@
     ★ 外部リンクは rel="nofollow sponsored noopener"。見出しに PR 表記を出す。
     ★ この画面（/sell）は旧UIの配色（gray / blue 系）で作られているので、それに合わせる。
 --}}
-@php
-    $buybackServices = collect(config('buyback.services', []))
-        ->filter(fn (array $service) => trim((string) ($service['url'] ?? '')) !== '')
-        ->values();
-@endphp
+@php($buybackServices = \App\Support\BuybackServices::all())
 
 @if($buybackServices->isNotEmpty())
     {{-- 結果カードの中のリンク（#buyback-services）から、ここへ飛ぶ --}}
