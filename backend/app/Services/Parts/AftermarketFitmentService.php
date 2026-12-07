@@ -33,16 +33,17 @@ final class AftermarketFitmentService
      *   型式ごとに足すと同じショップを二重に数えることになる。
      *   モールが違えばショップも違うので、そちらは足してよい。
      *
-     * ★ 出すのはその車種ページの世代の型式だけ（ModelFrameYears::currentGeneration）。
+     * ★ 出すのは「販売年がその車種の販売年と重なる型式」だけ（ModelFrameYears::displayableCodes）。
      *   1つの車種ページには世代の違う型式がぶら下がるので、
-     *   旧世代の型式（レブル250 の MC13 など）の適合を出すと、別の世代のものを出すことになる。
+     *   重ならない型式（レブル250 の MC13 など）の適合を出すと、別の世代のものを出すことになる。
+     *   重なる世代が複数あれば、複数の型式が出る。
      *   行そのものは消さない（「CR6HSA は MC13 のプラグ」は事実なので保存は残す）。
      *
      * @return array<int, array<string, mixed>>
      */
     public function forModel(BikeModel $model): array
     {
-        $generation = $this->frameYears->currentGeneration($model);
+        $generation = $this->frameYears->displayableCodes($model);
         if ($generation === []) {
             return [];
         }
@@ -139,7 +140,7 @@ final class AftermarketFitmentService
     {
         $minShops = max(1, (int) config('mall_fitments.min_shops_for_multi', 2));
 
-        $generation = $this->frameYears->currentGeneration($model);
+        $generation = $this->frameYears->displayableCodes($model);
         if ($generation === []) {
             return [];
         }

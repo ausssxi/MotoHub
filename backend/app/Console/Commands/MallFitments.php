@@ -28,6 +28,7 @@ final class MallFitments extends Command
         {--models= : 車種slug をカンマ区切りで（省略時はパーツのクリックが多い順に config の車種数）}
         {--limit= : 1検索あたりに受け取る商品数（既定 config mall_fitments.hits）}
         {--keywords= : 検索語に足す部品名をカンマ区切りで（既定 config mall_fitments.part_keywords）}
+        {--makers= : 検索語に足すメーカー名をカンマ区切りで（既定 config mall_fitments.maker_keywords / none で無し）}
         {--apply : 実際に aftermarket_fitments に書き込む（既定は dry-run）}';
 
     protected $description = '楽天・Yahoo!の商品説明から社外品の適合を集める（既定 dry-run）';
@@ -51,6 +52,16 @@ final class MallFitments extends Command
         $keywords = collect(explode(',', (string) $this->option('keywords')))
             ->map(fn (string $s) => trim($s))->filter()->values()->all();
 
+        // --makers=none でメーカー名の検索を止められる（部品名だけに戻す）。
+        // 指定が無ければ null を渡して config の maker_keywords を使わせる
+        $makersOption = trim((string) $this->option('makers'));
+        $makers = match (true) {
+            strtolower($makersOption) === 'none' => [],
+            $makersOption === '' => null,
+            default => collect(explode(',', $makersOption))
+                ->map(fn (string $s) => trim($s))->filter()->values()->all(),
+        };
+
         $models = $this->models($collector);
         if ($models === []) {
             $this->error('車種が見つかりません。');
@@ -58,14 +69,23 @@ final class MallFitments extends Command
             return self::FAILURE;
         }
 
+        $partWords = $keywords !== [] ? $keywords : (array) config('mall_fitments.part_keywords', []);
+        $makerWords = $makers ?? (array) config('mall_fitments.maker_keywords', []);
+        $interval = max(0, (int) config('mall_fitments.request_interval', 2));
+
         $this->line('取得元: 楽天 商品検索API / Yahoo! itemSearch'.($apply ? '  [実行]' : '  [dry-run]'));
-        $this->line('車種: '.count($models).'件 / 検索語に足す部品名: '
-            .implode('・', $keywords !== [] ? $keywords : (array) config('mall_fitments.part_keywords', [])));
+        $this->line('車種: '.count($models).'件');
+        $this->line('検索語に足す部品名: '.(implode('・', $partWords) ?: '（なし）'));
+        $this->line('検索語に足すメーカー名: '.(implode('・', $makerWords) ?: '（なし）'));
+        $this->line('APIの呼び出し見積り: 約'
+            .(count($models) * (count($partWords) + count($makerWords)) * 2).'回'
+            .'（車種 ×（部品名＋メーカー名）× 2モール。検索1回ごとに'.$interval.'秒待つ）');
         $this->line('※ 保存するのは事実だけ（型式・年式・メーカー名・メーカー品番・JAN・モール名・ショップ数・取得日）。');
         $this->line('※ 商品名・ショップ名・商品URL・モールの商品IDは保存しません。');
 
         $totals = ['products' => 0, 'rows' => 0, 'multi' => 0, 'new' => 0, 'updated' => 0];
         $dropped = [];
+        $byMaker = [];
         $examples = [];
         $minShops = max(1, (int) config('mall_fitments.min_shops_for_multi', 2));
 
@@ -74,7 +94,7 @@ final class MallFitments extends Command
             $this->info('■ '.($model->manufacturer->name ?? '').' '
                 .($model->display_name ?: $model->name).'（slug: '.$model->slug.'）');
 
-            $result = $collector->collectModel($model, $apply, $hits, $keywords);
+            $result = $collector->collectModel($model, $apply, $hits, $keywords, $makers);
 
             if ($result['note'] !== null) {
                 $this->warn('  '.$result['note']);
@@ -128,6 +148,10 @@ final class MallFitments extends Command
                 $dropped[$status] = ($dropped[$status] ?? 0) + $count;
             }
 
+            foreach ($result['by_maker'] as $maker => $count) {
+                $byMaker[$maker] = ($byMaker[$maker] ?? 0) + $count;
+            }
+
             foreach ($result['examples'] as $row) {
                 if (count($examples) < 10) {
                     $examples[] = array_merge(['slug' => $model->slug], $row);
@@ -140,6 +164,18 @@ final class MallFitments extends Command
         $this->line('見た商品: '.$totals['products'].'件');
         $this->line('採用した適合: '.$totals['rows'].'件（複数ショップ記載 '.$totals['multi'].'件）');
         $this->line('捨てた理由: '.$this->reasonLine($dropped));
+
+        if ($byMaker !== []) {
+            arsort($byMaker);
+
+            $this->newLine();
+            $this->line('---- メーカー別の採用件数 ----');
+            $this->table(
+                ['メーカー', '採用した適合'],
+                array_map(fn (string $maker, int $count) => [$maker, $count],
+                    array_keys($byMaker), array_values($byMaker)),
+            );
+        }
 
         if ($examples !== []) {
             $this->newLine();
