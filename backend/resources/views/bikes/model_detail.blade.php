@@ -391,7 +391,7 @@
                 <button data-tab="community" class="tab-btn whitespace-nowrap px-4 py-3 text-sm border-b-2 border-transparent text-gray-500 transition-colors hover:text-gray-700">レビュー・FAQ</button>
                 <button data-tab="market" class="tab-btn whitespace-nowrap px-4 py-3 text-sm border-b-2 border-transparent text-gray-500 transition-colors hover:text-gray-700">相場・価格</button>
                 <button data-tab="inventory" class="tab-btn whitespace-nowrap px-4 py-3 text-sm border-b-2 border-transparent text-gray-500 transition-colors hover:text-gray-700">在庫・エリア</button>
-                @if(!empty($relatedParts) || !empty($fitmentSummary))
+                @if(!empty($relatedParts) || !empty($fitmentSummary) || !empty($aftermarketFitments))
                 <button data-tab="parts" class="tab-btn whitespace-nowrap px-4 py-3 text-sm border-b-2 border-transparent text-gray-500 transition-colors hover:text-gray-700">パーツ</button>
                 @endif
                 @if(!empty($news) || !empty($videos))
@@ -1233,7 +1233,7 @@
                     </div>{{-- /tab-panel-inventory --}}
 
                     {{-- ===== タブ4: パーツ ===== --}}
-                    @if(!empty($relatedParts) || !empty($fitmentSummary))
+                    @if(!empty($relatedParts) || !empty($fitmentSummary) || !empty($aftermarketFitments))
                     <div id="tab-panel-parts" class="tab-panel space-y-6" style="display:none">
 
                     {{-- 整備・消耗品の適合情報（規格サマリ＋適合表への内部リンク。型番は出さず入口に徹する） --}}
@@ -1257,6 +1257,55 @@
                             </div>
                             @endforeach
                         </div>
+                    </div>
+                    @endif
+
+                    {{-- 社外品の適合（ショップ記載）。MotoHubが確認した適合とは別のセクション・別のラベル。
+                         ★ 商品名・ショップ名・商品URLは持っていないので、
+                           「メーカー名＋メーカー品番」で名乗り、導線は品番＋車種名の検索リンク。 --}}
+                    @if(!empty($aftermarketFitments))
+                    <div id="aftermarket-fitments" class="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 sm:p-6">
+                        <h3 class="text-base font-black text-gray-900 mb-1 flex items-center gap-2">
+                            <i data-lucide="store" class="w-5 h-5 text-blue-600"></i> 社外品の適合（ショップ記載）
+                        </h3>
+                        <p class="text-xs text-gray-500 mb-4">
+                            ショップの商品説明に書かれた適合です。MotoHubは確認していません。
+                            購入前に商品ページの適合表もご確認ください。
+                        </p>
+
+                        <div class="divide-y divide-gray-100">
+                            @foreach(array_slice($aftermarketFitments, 0, 6) as $af)
+                            <div class="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                                <div class="min-w-0">
+                                    <span class="text-sm font-black text-gray-800">{{ $af['part_number'] }}</span>
+                                    @if($af['maker'])
+                                        <span class="ml-1.5 text-xs text-gray-500">{{ $af['maker'] }}</span>
+                                    @endif
+                                    @if($af['multi'])
+                                        <span class="ml-1.5 inline-block rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-bold text-blue-700">複数ショップ記載</span>
+                                    @endif
+                                    <span class="block text-xs text-gray-500 mt-0.5">
+                                        型式 {{ implode(' / ', $af['frame_codes']) }}
+                                        @if($af['year_label']) ／ 年式 {{ $af['year_label'] }} @endif
+                                        ／ {{ implode('・', $af['malls']) }}の{{ $af['shop_count'] }}ショップが記載
+                                    </span>
+                                </div>
+                                <a href="{{ $af['search_url'] }}"
+                                   class="shrink-0 inline-flex items-center gap-1 text-sm font-bold text-blue-600 hover:text-blue-700 hover:underline">
+                                    品番で探す
+                                    <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                                </a>
+                            </div>
+                            @endforeach
+                        </div>
+
+                        @if(count($aftermarketFitments) > 6)
+                        <a href="{{ route('bikes.model_parts', [$model->manufacturer->slug, $model->slug]) }}"
+                           class="mt-4 inline-flex items-center gap-1 text-sm font-bold text-blue-600 hover:text-blue-700 hover:underline">
+                            ほか{{ count($aftermarketFitments) - 6 }}件をパーツマップで見る
+                            <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                        </a>
+                        @endif
                     </div>
                     @endif
 

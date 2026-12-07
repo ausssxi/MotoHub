@@ -298,6 +298,11 @@
                 </section>
             @endforeach
 
+            {{-- 社外品の適合（ショップ記載・自動収集）。データが無い車種はセクションごと出さない --}}
+            @if(!empty($aftermarketFitments))
+                @include('bikes.partials.aftermarket_fitments', ['aftermarketFitments' => $aftermarketFitments])
+            @endif
+
             {{-- eBayで出品中の品番（自動収集）。データが無い車種はセクションごと出さない --}}
             @if(!empty($ebayParts))
                 @include('bikes.partials.ebay_parts', ['ebayParts' => $ebayParts])
