@@ -182,6 +182,75 @@ final class AftermarketFitmentService
     }
 
     /**
+     * 部品ごとの「社外品（ショップ記載の適合）」の件数。
+     *
+     * ★ 行を閉じたままでも分かるように、ページを描くときに数える。
+     *   1部品ずつ問い合わせると31回になるので、1回読んで対応表
+     *   （config/mall_part_zones.php）で部品に振り分ける。
+     *
+     * @param  array<int, string>  $partKeys
+     * @return array<string, int>
+     */
+    public function countsByPartKey(BikeModel $model, array $partKeys): array
+    {
+        $out = [];
+        foreach ($partKeys as $partKey) {
+            $out[(string) $partKey] = 0;
+        }
+
+        // ジャンルID → 部品キー（モールごと）
+        $byGenre = ['rakuten' => [], 'yahoo' => []];
+        foreach (['rakuten', 'yahoo'] as $mall) {
+            foreach ((array) config('mall_part_zones.'.$mall, []) as $genreId => $keys) {
+                foreach ((array) $keys as $key) {
+                    if (isset($out[(string) $key])) {
+                        $byGenre[$mall][(string) $genreId][] = (string) $key;
+                    }
+                }
+            }
+        }
+
+        if ($byGenre['rakuten'] === [] && $byGenre['yahoo'] === []) {
+            return $out;
+        }
+
+        $generation = $this->frameYears->displayableCodes($model);
+        if ($generation === []) {
+            return $out;
+        }
+
+        $rows = AftermarketFitment::query()
+            ->visible()
+            ->where('bike_model_id', $model->id)
+            ->whereIn('frame_code', $generation)
+            ->where(function ($q) use ($byGenre) {
+                if ($byGenre['rakuten'] !== []) {
+                    $q->orWhereIn('rakuten_genre_id', array_keys($byGenre['rakuten']));
+                }
+                if ($byGenre['yahoo'] !== []) {
+                    $q->orWhereIn('yahoo_category_id', array_keys($byGenre['yahoo']));
+                }
+            })
+            ->get(['rakuten_genre_id', 'yahoo_category_id']);
+
+        foreach ($rows as $row) {
+            $keys = [];
+            foreach ($byGenre['rakuten'][(string) $row->rakuten_genre_id] ?? [] as $key) {
+                $keys[$key] = true;
+            }
+            foreach ($byGenre['yahoo'][(string) $row->yahoo_category_id] ?? [] as $key) {
+                $keys[$key] = true;
+            }
+
+            foreach (array_keys($keys) as $key) {
+                $out[$key]++;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * その部品に対応づけられたモールのジャンル。
      *
      * @return array{rakuten: array<int, string>, yahoo: array<int, string>}

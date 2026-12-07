@@ -111,9 +111,16 @@
                         <details id="zone-{{ $zone['key'] }}" class="scroll-mt-20 overflow-hidden rounded-2xl border border-line bg-white" open>
                             <summary class="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-5 py-3">
                                 <span class="font-display text-base font-bold text-ink">{{ $zone['label'] }}</span>
-                                <span class="flex items-center gap-2">
+                                <span class="flex flex-wrap items-center justify-end gap-2">
                                     @if($zone['verified'])
                                         <span class="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold text-ink">適合データあり</span>
+                                    @endif
+                                    {{-- 自動で集めた品番。色は「適合データあり」（オレンジ）と区別する --}}
+                                    @if(!empty($zone['ebay_count']))
+                                        <span class="rounded-full bg-ink-700 px-2.5 py-0.5 text-[11px] font-bold text-base-100">純正品番 {{ $zone['ebay_count'] }}件</span>
+                                    @endif
+                                    @if(!empty($zone['shop_count']))
+                                        <span class="rounded-full border border-ink-500 px-2.5 py-0.5 text-[11px] font-bold text-ink">社外適合 {{ $zone['shop_count'] }}件</span>
                                     @endif
                                     <i data-lucide="chevron-down" class="h-4 w-4 text-muted"></i>
                                 </span>
@@ -135,10 +142,32 @@
                                                         @else bg-base-200 text-muted @endif">
                                                         {{ $item['badge'] }}
                                                     </span>
+
+                                                    {{-- 自動で集めた品番があることを、行を閉じたままでも分かるようにする。
+                                                         押すと行が開いて、品番の一覧までスクロールする（下の requestScroll）。
+                                                         色は「適合（MotoHub確認済み）」のオレンジと区別する --}}
+                                                    @if(!empty($item['ebay_count']))
+                                                        <span x-on:click="requestScroll()"
+                                                              class="rounded-full bg-ink-700 px-2.5 py-0.5 text-[11px] font-bold text-base-100">
+                                                            純正品番 {{ $item['ebay_count'] }}件
+                                                        </span>
+                                                    @endif
+                                                    @if(!empty($item['shop_count']))
+                                                        <span x-on:click="requestScroll()"
+                                                              class="rounded-full border border-ink-500 px-2.5 py-0.5 text-[11px] font-bold text-ink">
+                                                            社外適合 {{ $item['shop_count'] }}件
+                                                        </span>
+                                                    @endif
                                                 </div>
 
                                                 @if($item['value'] !== '')
+                                                    {{-- MotoHubが確認した品番がある行は、そちらを出す（自動収集はバッジだけ） --}}
                                                     <p class="mt-1 font-numeric text-sm font-bold text-ink">{{ $item['value'] }}</p>
+                                                @elseif(!empty($item['ebay_top_mpn']))
+                                                    {{-- 確認済みが無い行は、いちばん出品数の多い純正品番を1つ出す --}}
+                                                    <p x-on:click="requestScroll()" class="mt-1 font-numeric text-sm font-bold text-ink">
+                                                        {{ $item['ebay_top_mpn'] }}@if($item['ebay_top_more'] > 0) <span class="text-xs font-bold text-muted">ほか{{ $item['ebay_top_more'] }}件</span>@endif
+                                                    </p>
                                                 @endif
                                                 @if($item['note'])
                                                     <p class="mt-1 text-xs leading-relaxed text-muted">{{ $item['note'] }}</p>
@@ -159,8 +188,9 @@
                                             商品情報を取得できませんでした。少し待ってから、もう一度開いてみてください。
                                         </div>
 
-                                        {{-- サーバが返したHTMLの断片（商品リスト）がここに入る --}}
-                                        <div x-html="html"></div>
+                                        {{-- サーバが返したHTMLの断片（商品リスト）がここに入る。
+                                             バッジ・品番から開いたときは、ここまでスクロールする --}}
+                                        <div x-html="html" x-ref="parts"></div>
 
                                         {{-- 検索リンクはリストの下に小さく残す。JSなしでもここから探せる --}}
                                         <div class="border-t border-line px-5 py-3">
@@ -366,6 +396,8 @@
                     loaded: false,
                     loading: false,
                     failed: false,
+                    // 品番のバッジ・品番そのものから開いたときだけ、品番の一覧までスクロールする
+                    scrollAfterLoad: false,
                     load: function () {
                         if (this.loaded || this.loading) return;
                         this.loading = true;
@@ -380,6 +412,7 @@
                             .then(function (text) {
                                 self.html = text;
                                 self.loaded = true;
+                                if (self.scrollAfterLoad) self.scrollToParts();
                             })
                             .catch(function () {
                                 self.failed = true;
@@ -387,6 +420,33 @@
                             .then(function () {
                                 self.loading = false;
                             });
+                    },
+                    /**
+                     * バッジ・品番が押された。
+                     * 押すと details が開く（summary の既定の動き）ので、
+                     * 読み込みが終わってからスクロールする。既に読み込み済みならすぐスクロールする。
+                     * ★ 開いている行で押すと閉じるので、閉じたときはスクロールしない。
+                     */
+                    requestScroll: function () {
+                        this.scrollAfterLoad = true;
+
+                        var self = this;
+                        setTimeout(function () {
+                            if (!self.$el.open) {
+                                self.scrollAfterLoad = false;
+
+                                return;
+                            }
+                            if (self.loaded) self.scrollToParts();
+                        }, 0);
+                    },
+                    scrollToParts: function () {
+                        this.scrollAfterLoad = false;
+
+                        var target = this.$refs.parts;
+                        if (!target || !target.scrollIntoView) return;
+
+                        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
                     },
                 };
             });

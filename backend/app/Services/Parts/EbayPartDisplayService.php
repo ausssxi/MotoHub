@@ -164,6 +164,70 @@ final class EbayPartDisplayService
     }
 
     /**
+     * 部品ごとの「純正品番（eBay出品）」の件数と、代表の品番。
+     *
+     * ★ 行を閉じたままでも分かるように、ページを描くときに数える。
+     *   1部品ずつ問い合わせると31回になるので、品番と根拠の出品をまとめて読み、
+     *   対応表（config/ebay_part_zones.php）で部品に振り分ける。
+     *
+     * @param  array<int, string>  $partKeys
+     * @return array<string, array{count: int, top_mpn: string|null, top_listing_count: int}>
+     */
+    public function countsByPartKey(BikeModel $model, array $partKeys): array
+    {
+        $out = [];
+        foreach ($partKeys as $partKey) {
+            $out[(string) $partKey] = ['count' => 0, 'top_mpn' => null, 'top_listing_count' => 0];
+        }
+
+        // 対応表に出てくるカテゴリID → 部品キー（複数）
+        $byCategory = [];
+        foreach ((array) config('ebay_part_zones', []) as $categoryId => $keys) {
+            foreach ((array) $keys as $key) {
+                if (isset($out[(string) $key])) {
+                    $byCategory[(string) $categoryId][] = (string) $key;
+                }
+            }
+        }
+
+        if ($byCategory === []) {
+            return $out;
+        }
+
+        $parts = EbayPart::query()
+            ->where('bike_model_id', $model->id)
+            ->displayable()
+            ->whereIn('category', [EbayPartClassifier::GENUINE, EbayPartClassifier::GENUINE_FORMAT])
+            ->whereHas('sources', fn ($q) => $this->freshSources($q)->whereIn('category_id', array_keys($byCategory)))
+            ->with(['sources' => fn ($q) => $this->freshSources($q)])
+            // 出品数の多い順（代表の品番はこの先頭）
+            ->orderByDesc('live_count')
+            ->orderBy('mpn_raw')
+            ->get();
+
+        foreach ($parts as $part) {
+            // その品番がどの部品に出るか（根拠の出品のカテゴリから）
+            $keys = [];
+            foreach ($part->sources as $source) {
+                foreach ($byCategory[(string) $source->category_id] ?? [] as $key) {
+                    $keys[$key] = true;
+                }
+            }
+
+            foreach (array_keys($keys) as $key) {
+                $out[$key]['count']++;
+
+                if ($out[$key]['top_mpn'] === null) {
+                    $out[$key]['top_mpn'] = (string) $part->mpn_raw;
+                    $out[$key]['top_listing_count'] = $part->sources->count();
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * 部品の行に出す品番のID（ページ下のまとめ枠から外すため）。
      *
      * ★ 外すのは「実際に行に出るもの」だけ。対応表にあっても、その車種のページに
