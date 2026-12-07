@@ -81,10 +81,12 @@ final class ProductSearchService
      * キーワードで楽天 + Yahoo を検索し、正規化した商品候補を返す。
      * どのモールが落ちても例外は投げず、取れた分だけ返す（最悪は空配列）。
      *
-     * $withDescription=true のときだけ、楽天の商品説明文（itemCaption）を 'description' として
-     * 追加で返す。既定 false の場合の戻り値は従来と完全に同一（キーの数・順序も変えていない）。
-     * 適合データ抽出の歩留まり測定（fitment:probe）専用のフラグで、通常の商品検索
-     * （愛車ガレージのカスタム記録）では使わない。説明文は数KBあり、通常用途には不要なため。
+     * $withDescription=true のときだけ、商品説明文（楽天 itemCaption / Yahoo! description）を
+     * 'description' として追加で返す。
+     * 既定 false の場合の戻り値は従来と完全に同一（キーの数・順序も変えていない）。
+     * 適合データの歩留まり測定（fitment:probe）と取り込み（parts:mall-fitments）専用のフラグで、
+     * 通常の商品検索（愛車ガレージのカスタム記録）では使わない。
+     * 説明文は数KBあり、通常用途には不要なため。
      *
      * $respectBreaker=false のときだけ、429後の休止（ブレーカー）を無視して叩きにいく。
      * 明示的な再試行（fitment:probe のバックオフ）専用。画面からの呼び出しは既定の true のまま。
@@ -141,7 +143,7 @@ final class ProductSearchService
             $this->searchRakuten($keyword, $hits, $withDescription, $respectBreaker, $maxWait, $page),
             // $rakutenOnly=true のときは Yahoo を叩かない。適合抽出の測定は楽天だけを集計するため、
             // 呼ぶだけ無駄なリクエストになり、楽天のレート制限に当たりやすくなる。
-            $rakutenOnly ? [] : $this->searchYahoo($keyword, $hits, $respectBreaker, $maxWait, $page),
+            $rakutenOnly ? [] : $this->searchYahoo($keyword, $hits, $respectBreaker, $maxWait, $page, $withDescription),
         );
 
         // キャッシュの焼き方は3通りに分ける。
@@ -295,9 +297,13 @@ final class ProductSearchService
     /**
      * Yahoo検索（失敗時は []）。URL は ValueCommerce で自前ラップしてアフィリエイト化する。
      *
+     * $withDescription=true のときだけ description を付与する（楽天の itemCaption と同じ扱い）。
+     * 適合データの抽出（parts:mall-fitments）専用で、通常の商品検索では付けない
+     * （説明文は数KBあり、画面には使わないため）。
+     *
      * @return array<int, array<string, mixed>>
      */
-    private function searchYahoo(string $keyword, int $hits, bool $respectBreaker = true, ?float $maxWait = null, int $page = 1): array
+    private function searchYahoo(string $keyword, int $hits, bool $respectBreaker = true, ?float $maxWait = null, int $page = 1, bool $withDescription = false): array
     {
         $clientId = config('services.yahoo_shopping.client_id');
         if (! $clientId) {
@@ -349,7 +355,7 @@ final class ProductSearchService
             $vcSid = config('services.yahoo_shopping.valuecommerce_sid');
             $vcPid = config('services.yahoo_shopping.valuecommerce_pid');
 
-            return collect($response->json('hits') ?? [])->map(function ($item) use ($vcSid, $vcPid) {
+            return collect($response->json('hits') ?? [])->map(function ($item) use ($vcSid, $vcPid, $withDescription) {
                 $url = (string) ($item['url'] ?? '');
                 if ($vcSid && $vcPid && $url !== '') {
                     $url = 'https://ck.jp.ap.valuecommerce.com/servlet/referral?sid='.$vcSid
@@ -367,6 +373,8 @@ final class ProductSearchService
                     'shop' => (string) ($item['seller']['name'] ?? ''),
                     // Yahoo! は brand.name でメーカー名を返す（例「NGK」）。無い商品もある。
                     'maker' => (string) ($item['brand']['name'] ?? ''),
+                    // 適合抽出の測定・取り込み用。既定では含めない（楽天の itemCaption と同じ扱い）
+                    ...($withDescription ? ['description' => strip_tags((string) ($item['description'] ?? ''))] : []),
                 ];
             })->filter(fn ($i) => $i['name'] !== '' && $i['url'] !== '')->values()->all();
         } catch (\Throwable $e) {

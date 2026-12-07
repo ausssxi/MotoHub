@@ -1553,6 +1553,10 @@ final class BikeController extends Controller
         // キャッシュ外＝インポート/打刻の即時反映。verified行のある task のみ。
         $viewData['fitmentSummary'] = app(\App\Services\Fitment\FitmentSummaryService::class)->forModel($model);
 
+        // 社外品の適合（ショップ記載・parts:mall-fitments が集めたもの）。
+        // MotoHubが確認した適合とは別枠・別ラベルで出す。キャッシュ外＝取り込み後すぐ反映。
+        $viewData['aftermarketFitments'] = app(\App\Services\Parts\AftermarketFitmentService::class)->forModel($model);
+
         // 車種Q&A（購入検討の疑問・相談。公開質問を新着順・回答数付き・回答本文も eager load）。
         // 車種ページでは先頭 QA_EXPANDED_COUNT 件を回答本文込みで初期DOM描画（価格コム式・SEO）。
         $viewData['modelQuestions'] = \App\Models\ModelQuestion::approved()

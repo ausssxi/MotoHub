@@ -1,0 +1,221 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Console\Commands;
+
+use App\Models\AftermarketFitment;
+use App\Models\BikeModel;
+use App\Services\Parts\MallFitmentCollector;
+use App\Services\Parts\MallFitmentExtractor;
+use Illuminate\Console\Command;
+
+/**
+ * 楽天・Yahoo!の商品説明から社外品の適合を集める。
+ *
+ *   php artisan parts:mall-fitments                        … 上位5車種を見るだけ（既定 dry-run）
+ *   php artisan parts:mall-fitments --models=rebel-250
+ *   php artisan parts:mall-fitments --models=rebel-250 --apply
+ *
+ * ★ 既定は dry-run。--apply を付けたときだけ aftermarket_fitments に書き込む。
+ * ★ 保存するのは事実だけ（車種・型式・年式・メーカー名・メーカー品番・JAN・モール名・
+ *   ショップ数・取得日）。商品名・ショップ名・商品URL・モールの商品IDは保存しない。
+ * ★ 新しいスクレイピングはしない。取得は既存の商品検索API（ProductSearchService）だけ。
+ */
+final class MallFitments extends Command
+{
+    protected $signature = 'parts:mall-fitments
+        {--models= : 車種slug をカンマ区切りで（省略時はパーツのクリックが多い順に config の車種数）}
+        {--limit= : 1検索あたりに受け取る商品数（既定 config mall_fitments.hits）}
+        {--keywords= : 検索語に足す部品名をカンマ区切りで（既定 config mall_fitments.part_keywords）}
+        {--apply : 実際に aftermarket_fitments に書き込む（既定は dry-run）}';
+
+    protected $description = '楽天・Yahoo!の商品説明から社外品の適合を集める（既定 dry-run）';
+
+    /** 捨てた理由の表示名 */
+    private const REASONS = [
+        MallFitmentExtractor::STATUS_NO_DESCRIPTION => '説明文が無い',
+        MallFitmentExtractor::STATUS_NO_HEADING => '適合の見出しが無い',
+        MallFitmentExtractor::STATUS_NO_FRAME_CODE => 'その車種の型式が無い',
+        MallFitmentExtractor::STATUS_NEGATED => '否定の近くにある型式',
+        MallFitmentExtractor::STATUS_FITMENT_TABLE => '適合表の貼り付け',
+        MallFitmentExtractor::STATUS_YEAR_MISMATCH => '年式が重ならない',
+        MallFitmentExtractor::STATUS_NO_PART_NUMBER => 'メーカー品番が取れない',
+    ];
+
+    public function handle(MallFitmentCollector $collector): int
+    {
+        $apply = (bool) $this->option('apply');
+        $hits = $this->option('limit') !== null ? max(1, (int) $this->option('limit')) : null;
+        $keywords = collect(explode(',', (string) $this->option('keywords')))
+            ->map(fn (string $s) => trim($s))->filter()->values()->all();
+
+        $models = $this->models($collector);
+        if ($models === []) {
+            $this->error('車種が見つかりません。');
+
+            return self::FAILURE;
+        }
+
+        $this->line('取得元: 楽天 商品検索API / Yahoo! itemSearch'.($apply ? '  [実行]' : '  [dry-run]'));
+        $this->line('車種: '.count($models).'件 / 検索語に足す部品名: '
+            .implode('・', $keywords !== [] ? $keywords : (array) config('mall_fitments.part_keywords', [])));
+        $this->line('※ 保存するのは事実だけ（型式・年式・メーカー名・メーカー品番・JAN・モール名・ショップ数・取得日）。');
+        $this->line('※ 商品名・ショップ名・商品URL・モールの商品IDは保存しません。');
+
+        $totals = ['products' => 0, 'rows' => 0, 'multi' => 0, 'new' => 0, 'updated' => 0];
+        $dropped = [];
+        $examples = [];
+        $minShops = max(1, (int) config('mall_fitments.min_shops_for_multi', 2));
+
+        foreach ($models as $model) {
+            $this->newLine();
+            $this->info('■ '.($model->manufacturer->name ?? '').' '
+                .($model->display_name ?: $model->name).'（slug: '.$model->slug.'）');
+
+            $result = $collector->collectModel($model, $apply, $hits, $keywords);
+
+            if ($result['note'] !== null) {
+                $this->warn('  '.$result['note']);
+
+                continue;
+            }
+
+            $this->line('  型式: '.implode(' / ', $result['known_codes'])
+                .' / 販売年: '.($result['years']['start'] ?? '?').'〜'.($result['years']['end'] ?? '現行'));
+            $this->line('  検索語: 「'.implode('」「', $result['queries']).'」');
+
+            foreach ($result['errors'] as $what => $message) {
+                $this->warn('  取得できなかった検索があります（'.$what.'）: '.$message);
+            }
+
+            $multi = count(array_filter($result['rows'], fn (array $r) => $r['shop_count'] >= $minShops));
+
+            $this->line('  見た商品 '.$result['products'].'件 → 採用した適合 '.count($result['rows']).'件'
+                .'（複数ショップ記載 '.$multi.'件 / メーカー名が取れず '.$result['maker_unknown'].'件）');
+
+            if ($result['rows'] !== []) {
+                $this->table(
+                    ['型式', 'メーカー', 'メーカー品番', 'JAN', 'モール', 'ショップ数', '年式'],
+                    array_map(fn (array $r) => [
+                        $r['frame_code'],
+                        $r['maker'] ?? '-',
+                        $r['part_number'],
+                        $r['jan'] ?? '-',
+                        $r['mall'] === 'rakuten' ? '楽天' : 'Yahoo!',
+                        $r['shop_count'],
+                        $this->yearLabel($r),
+                    ], array_slice(array_values($result['rows']), 0, 15)),
+                );
+            }
+
+            $this->line('  捨てた理由: '.$this->reasonLine($result['dropped']));
+
+            $totals['products'] += $result['products'];
+            $totals['rows'] += count($result['rows']);
+            $totals['multi'] += $multi;
+            $totals['new'] += $result['new_rows'];
+            $totals['updated'] += $result['updated_rows'];
+
+            foreach ($result['dropped'] as $status => $count) {
+                $dropped[$status] = ($dropped[$status] ?? 0) + $count;
+            }
+
+            foreach ($result['examples'] as $row) {
+                if (count($examples) < 10) {
+                    $examples[] = array_merge(['slug' => $model->slug], $row);
+                }
+            }
+        }
+
+        $this->newLine();
+        $this->info('==== 合計 ====');
+        $this->line('見た商品: '.$totals['products'].'件');
+        $this->line('採用した適合: '.$totals['rows'].'件（複数ショップ記載 '.$totals['multi'].'件）');
+        $this->line('捨てた理由: '.$this->reasonLine($dropped));
+
+        if ($examples !== []) {
+            $this->newLine();
+            $this->line('---- 採用例（最大10件）----');
+            $this->table(
+                ['車種', '型式', 'メーカー', 'メーカー品番', 'JAN', 'モール', 'ショップ数', '年式'],
+                array_map(fn (array $r) => [
+                    $r['slug'],
+                    $r['frame_code'],
+                    $r['maker'] ?? '-',
+                    $r['part_number'],
+                    $r['jan'] ?? '-',
+                    $r['mall'] === 'rakuten' ? '楽天' : 'Yahoo!',
+                    $r['shop_count'],
+                    $this->yearLabel($r),
+                ], $examples),
+            );
+        }
+
+        if (! $apply) {
+            $this->newLine();
+            $this->warn('dry-run です。DBは何も変えていません（書き込むには --apply）。');
+
+            return self::SUCCESS;
+        }
+
+        $this->newLine();
+        $this->info('書き込みました: 新規 '.$totals['new'].'件 / 更新 '.$totals['updated'].'件'
+            .' / 合計 '.AftermarketFitment::count().'件');
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * @param  array<string, int>  $dropped
+     */
+    private function reasonLine(array $dropped): string
+    {
+        $parts = [];
+        foreach (self::REASONS as $status => $label) {
+            $parts[] = $label.' '.($dropped[$status] ?? 0).'件';
+        }
+
+        return implode(' / ', $parts);
+    }
+
+    /** @param array<string, mixed> $row */
+    private function yearLabel(array $row): string
+    {
+        if ($row['year_start'] === null) {
+            return '記載なし';
+        }
+
+        if ($row['year_end'] === null || $row['year_end'] === $row['year_start']) {
+            return $row['year_start'].'年';
+        }
+
+        return $row['year_start'].'〜'.$row['year_end'].'年';
+    }
+
+    /**
+     * @return array<int, BikeModel>
+     */
+    private function models(MallFitmentCollector $collector): array
+    {
+        $slugs = collect(explode(',', (string) $this->option('models')))
+            ->map(fn (string $s) => trim($s))->filter()->values()->all();
+
+        if ($slugs === []) {
+            return $collector->modelsForRun()->all();
+        }
+
+        $models = BikeModel::with('manufacturer')->whereIn('slug', $slugs)->get()->keyBy('slug');
+
+        $out = [];
+        foreach ($slugs as $slug) {
+            if (isset($models[$slug])) {
+                $out[] = $models[$slug];
+            } else {
+                $this->warn('車種が見つかりません: '.$slug);
+            }
+        }
+
+        return $out;
+    }
+}

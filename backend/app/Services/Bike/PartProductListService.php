@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Bike;
 
 use App\Models\BikeModel;
+use App\Services\Parts\AftermarketFitmentService;
 use App\Services\Parts\ProductSearchService;
 use App\Support\ProductNameFilter;
 use Illuminate\Support\Facades\Cache;
@@ -59,6 +60,7 @@ final class PartProductListService
     public function __construct(
         private readonly PartZoneService $zones,
         private readonly ProductSearchService $search,
+        private readonly AftermarketFitmentService $shopFitments,
     ) {}
 
     /**
@@ -98,11 +100,45 @@ final class PartProductListService
 
         return [
             'item' => $item,
-            'products' => $result['products'],
+            // 社外品の適合（ショップ記載）が入っている品番には印を付ける
+            'products' => $this->withShopFitments($model, $result['products']),
             'query' => $query,
             'fallback_used' => $fallbackUsed,
             'unavailable' => $result['unavailable'],
         ];
+    }
+
+    /**
+     * 商品に「適合（ショップ記載）」の印を付ける。
+     *
+     * ★ 照合は商品名から取り出したメーカー品番で行う（モールの商品IDは持っていない）。
+     *   aftermarket_fitments に無い品番には何も付かない＝印が付くのは、
+     *   ショップが説明文にその車種の型式を書いていた品番だけ。
+     * ★ キャッシュは素の一覧（モールの結果）に対して焼く。印はそのあとで付けるので、
+     *   取り込みで適合が増えたら、キャッシュを作り直さなくても次の表示から付く。
+     *
+     * @param  array<int, array<string, mixed>>  $products
+     * @return array<int, array<string, mixed>>
+     */
+    private function withShopFitments(BikeModel $model, array $products): array
+    {
+        if ($products === []) {
+            return $products;
+        }
+
+        $index = $this->shopFitments->indexForModel($model);
+        if ($index === []) {
+            return $products;
+        }
+
+        foreach ($products as $i => $product) {
+            $badge = $this->shopFitments->badgeFor($index, (string) ($product['name'] ?? ''));
+            if ($badge !== null) {
+                $products[$i]['shop_fitment'] = $badge;
+            }
+        }
+
+        return $products;
     }
 
     /**

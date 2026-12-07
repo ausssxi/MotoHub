@@ -42,6 +42,19 @@
                             {!! \App\Support\ProductNameHighlight::html((string) $product['name'], $highlights) !!}
                         </p>
 
+                        {{-- 社外品の適合（ショップ記載）。MotoHubが確認した適合ではないので、
+                             必ず「ショップ記載」と名乗る（aftermarket_fitments に入っている品番だけ付く） --}}
+                        @if(!empty($product['shop_fitment']))
+                            <p class="mt-1">
+                                <span class="inline-block rounded-full bg-base-100 px-2 py-0.5 text-[11px] font-bold text-ink">
+                                    {{ $product['shop_fitment']['label'] }}
+                                </span>
+                                <span class="ml-1 text-[11px] text-muted">
+                                    型式 {{ implode(' / ', $product['shop_fitment']['frame_codes']) }}
+                                </span>
+                            </p>
+                        @endif
+
                         <p class="mt-1 text-[11px] text-muted">
                             @if(!empty($product['maker']))
                                 <span class="font-bold text-ink">{{ $product['maker'] }}</span>
@@ -80,6 +93,11 @@
             楽天市場・Yahoo!ショッピングの検索結果です（アフィリエイトリンクを含みます）。
             価格・在庫は商品ページでご確認ください。
         </p>
+        @if(collect($products)->contains(fn ($p) => ! empty($p['shop_fitment'])))
+            <p class="mt-1 text-[11px] leading-relaxed text-muted">
+                「適合（ショップ記載）」は、ショップの商品説明に書かれた適合です。MotoHubは確認していません。
+            </p>
+        @endif
     @elseif($unavailable)
         <p class="mt-3 rounded-xl border border-line bg-white p-3 text-xs leading-relaxed text-muted">
             いま商品情報を取得できませんでした（アクセスが混み合っています）。
