@@ -135,3 +135,13 @@ it('リンクURLが無ければ、計測用の画像も出さない', function (
 
     expect($html)->not->toContain('imp-muscle');
 });
+
+it('説明には数字を入れない（査定額・実績件数などを書かない）', function () {
+    // ★ 広告主の公式に書いてある事実だけを1行で。数字は入れない約束にしている。
+    foreach ((array) config('buyback.services', []) as $service) {
+        $note = (string) ($service['note'] ?? '');
+
+        expect(preg_match('/[0-9０-９]/u', $note))
+            ->toBe(0, '「'.($service['name'] ?? '?').'」の説明に数字が入っている: '.$note);
+    }
+});
