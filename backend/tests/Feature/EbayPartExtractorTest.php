@@ -125,23 +125,51 @@ it('表示に使う項目だけを取り出す（出品者・説明文は取り�
         'itemWebUrl' => 'https://www.ebay.com/itm/1001',
         'itemAffiliateWebUrl' => 'https://www.ebay.com/itm/1001?campid=5339',
         'itemEndDate' => '2027-01-01T00:00:00.000Z',
+        'categoryId' => '177925',
+        'categoryIdPath' => '6000|6028|10063|177925',
+        'categoryPath' => 'eBay Motors|Parts & Accessories|Motorcycle & Scooter Parts & Accessories|Brakes',
         'seller' => ['username' => 'someone', 'feedbackScore' => 999],
         'shortDescription' => '説明文',
         'estimatedAvailabilities' => [['estimatedAvailableQuantity' => 3]],
     ]);
 
     expect(array_keys($row))->toBe([
-        'item_id', 'title', 'image_url', 'item_web_url', 'item_affiliate_web_url',
+        'item_id', 'title', 'category_id', 'category_path',
+        'image_url', 'item_web_url', 'item_affiliate_web_url',
         'price_value', 'price_currency', 'item_end_date',
     ])
         ->and($row['price_value'])->toBe(48.0)
-        ->and($row['item_affiliate_web_url'])->toContain('campid=5339');
+        ->and($row['item_affiliate_web_url'])->toContain('campid=5339')
+        // カテゴリは判定に使うので、名前の並びではなくIDの並びを持つ
+        ->and($row['category_id'])->toBe('177925')
+        ->and($row['category_path'])->toBe('6000|6028|10063|177925');
 
     // 出品者・説明文・在庫数はどこにも入っていない
     $dumped = json_encode($row, JSON_UNESCAPED_UNICODE);
     expect($dumped)->not->toContain('someone')
         ->and($dumped)->not->toContain('説明文')
         ->and($dumped)->not->toContain('feedbackScore');
+});
+
+it('カテゴリは親子が分かるときだけ path を持つ', function () {
+    $extractor = app(EbayPartExtractor::class);
+
+    // 検索結果の要約には categories[] しか無い。末端IDは取れるが親は分からない
+    $row = $extractor->sourceRow([], [
+        'itemId' => 'v1|2002|0',
+        'title' => 'Honda Super Cub 110 brake shoe',
+        'categories' => [['categoryId' => '177926', 'categoryName' => 'Brake Shoes']],
+    ]);
+
+    expect($row['category_id'])->toBe('177926')
+        // ★ 末端IDだけを path として保存しない。親が分からないのに
+        //   「10063 の下でない」と判断してしまうため
+        ->and($row['category_path'])->toBeNull();
+
+    // どちらも無ければ両方 null
+    $empty = $extractor->sourceRow(['itemId' => 'v1|3003|0', 'title' => 'no category']);
+    expect($empty['category_id'])->toBeNull()
+        ->and($empty['category_path'])->toBeNull();
 });
 
 it('ブランドが分からない出品は、純正品番の形のものだけ残す', function () {

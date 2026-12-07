@@ -23,6 +23,8 @@ use Illuminate\Console\Command;
  *     2. どの出品のタイトルにも車種名が出てこない品番
  *     3. 別の車種名・型式が並びすぎている出品しか根拠が無い品番
  *     4. その車種のメーカーと違うメーカーだけが使う形の品番
+ *     5. バイク以外のカテゴリの出品しか根拠が無い品番
+ *        （カテゴリが分からない行は落とさない。refresh が埋めてから判断する）
  */
 final class EbayRecheckParts extends Command
 {
@@ -93,6 +95,9 @@ final class EbayRecheckParts extends Command
                 // ★ 落ちた理由を1つずつ分けて数える（まとめて「どれか」にしない）
                 $reason = match (true) {
                     $title === '' => 'タイトルが無い',
+                    // ★ カテゴリが空の行は落とさない（判断できないものは消さない）。
+                    //   refresh が categoryIdPath を埋めたあとで判断できるようになる
+                    $classifier->isOtherCategoryListing($source->category_path) => 'バイク以外のカテゴリ',
                     ! $classifier->titleMentionsModel($title, $aliases) => '車種名が無い',
                     $classifier->titleHasConflictingDisplacement($title, $aliases, $model?->displacement) => '排気量ちがい',
                     $classifier->titleIsForOtherGeneration($title, $ownFrameCode, $aliases) => '別の型式',

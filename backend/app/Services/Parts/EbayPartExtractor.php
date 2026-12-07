@@ -144,6 +144,9 @@ final class EbayPartExtractor
         return [
             'item_id' => (string) ($item['itemId'] ?? $summary['itemId'] ?? ''),
             'title' => mb_substr(trim((string) ($item['title'] ?? $summary['title'] ?? '')), 0, 255) ?: null,
+            // 出品のカテゴリ。「本当にバイクの部品か」を後からでも判断できるように残す
+            'category_id' => $this->categoryId($item, $summary),
+            'category_path' => $this->categoryIdPath($item),
             // 画像はeBayのURLをそのまま使う（ダウンロード・保存はしない）
             'image_url' => $this->firstUrl([
                 $item['image']['imageUrl'] ?? null,
@@ -160,6 +163,57 @@ final class EbayPartExtractor
             'price_currency' => is_array($price) ? ($price['currency'] ?? null) : null,
             'item_end_date' => $this->date($item['itemEndDate'] ?? null),
         ];
+    }
+
+    /**
+     * 出品の末端カテゴリID。
+     *
+     * 明細（getItem）は categoryId を持ち、検索結果の要約は categories[] で返す。
+     * どちらも無ければ categoryIdPath の末尾を使う。取れなければ null。
+     *
+     * @param  array<string, mixed>  $item
+     * @param  array<string, mixed>  $summary
+     */
+    public function categoryId(array $item, array $summary = []): ?string
+    {
+        $candidates = [
+            $item['categoryId'] ?? null,
+            $summary['categoryId'] ?? null,
+            $item['categories'][0]['categoryId'] ?? null,
+            $summary['categories'][0]['categoryId'] ?? null,
+        ];
+
+        foreach ($candidates as $candidate) {
+            $value = trim((string) $candidate);
+            if ($value !== '') {
+                return mb_substr($value, 0, 20);
+            }
+        }
+
+        $path = $this->categoryIdPath($item);
+        if ($path !== null) {
+            $last = trim((string) array_slice(explode('|', $path), -1)[0]);
+
+            return $last !== '' ? mb_substr($last, 0, 20) : null;
+        }
+
+        return null;
+    }
+
+    /**
+     * 出品のカテゴリの親子（eBayの categoryIdPath。「6000|6028|10063|177925」）。
+     *
+     * ★ 「親をたどって 10063 の下か」を判断するための材料。
+     *   末端のIDしか分からないときは null を返す（1つのIDだけを path として保存すると、
+     *   親が分からないのに「10063 の下でない」と判断してしまうため）。
+     *
+     * @param  array<string, mixed>  $item
+     */
+    public function categoryIdPath(array $item): ?string
+    {
+        $path = trim((string) ($item['categoryIdPath'] ?? ''));
+
+        return $path === '' ? null : mb_substr($path, 0, 255);
     }
 
     /** 検索語。「メーカー名 車種名 parts」。型式は入れない（商品名に入っていない）。 */

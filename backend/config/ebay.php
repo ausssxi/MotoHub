@@ -30,15 +30,31 @@ return [
     |--------------------------------------------------------------------------
     */
 
-    // eBay US の「eBay Motors > Parts & Accessories > Motorcycle Parts」。
+    // eBay US の「eBay Motors > Parts & Accessories > Motorcycle & Scooter Parts & Accessories」。
     // 検索を部品カテゴリに閉じ込めるために必ず付ける（車両本体やグッズを拾わないため）。
     //
+    // ★ 2026-12-07 に 6028（Parts & Accessories）から 10063 に変更した。
+    //   6028 は車の部品も含む親カテゴリで、車の部品が混ざっていた
+    //   （実例：ホンダ S2000（車）のノックセンサー 30530-PCX-003 が「PCX」に当たって入りかけた）。
+    //   10063 はバイク・スクーター専用なので、検索の段階で車の部品が落ちる。
+    //
     // ★ このカテゴリは適合（fitment）に対応していない。compatibility_filter を付けると
-    //   HTTP 400「The category ID submitted does not support fitment.」（errorId 12506）が返る
-    //   （2026-12-05 に実際に確認）。コレクターは400を受けたら適合を外して引き直し、
+    //   HTTP 400「There is no compatibility information found…」（errorId 12503）や
+    //   「The category ID submitted does not support fitment.」（errorId 12506）が返る
+    //   （2026-12-05 / 2026-12-06 に実際に確認。詳細は docs/ebay-check-compatibility-survey.md）。
+    //   コレクターは400を受けたら適合を外して引き直し、
     //   そのカテゴリでは24時間ほど適合フィルタを付けないよう覚える。
-    //   適合で絞りたい場合は、fitment に対応する末端カテゴリのIDをここに入れること。
-    'category_id' => env('EBAY_CATEGORY_ID', '6028'),
+    'category_id' => env('EBAY_CATEGORY_ID', '10063'),
+
+    // 「バイクの部品」と認める親カテゴリ。出品のカテゴリ（categoryIdPath）がこの下に
+    // 無い出品は、品番の根拠にしない。
+    //
+    // ★ 検索に使う category_id とは別に持つ。検索カテゴリを変えて件数を比べたい
+    //   （parts:ebay-category-compare）ときに、判定の基準まで一緒に動いてしまうと
+    //   「何件が車の部品だったのか」が測れなくなるため。
+    // ★ 出品のカテゴリが分からない行は落とさない（判断できないものは消さない）。
+    //   refresh が categoryIdPath を取ってきて埋め、その次の見直しで判断できるようになる。
+    'motorcycle_category_id' => env('EBAY_MOTORCYCLE_CATEGORY_ID', '10063'),
 
     // 1車種あたりに見る出品の件数。多く見ても精度は上がらず、APIを余計に叩くだけなので控えめに。
     'search_limit' => 20,
