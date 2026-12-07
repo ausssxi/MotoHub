@@ -200,43 +200,14 @@
                         </details>
                     </div>
 
-                    {{-- アフィリエイトボタン --}}
-                    <div class="space-y-4 max-w-2xl mx-auto">
-                        <p class="text-sm font-black text-gray-800 animate-bounce">
-                            👇 今すぐ正確な金額を査定してみる 👇
-                        </p>
-                        
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            {{-- 1. バイクワン --}}
-                            <div class="flex flex-col">
-                                <div class="text-[10px] font-bold text-center text-blue-600 bg-blue-50 py-1 rounded-t-lg border-x border-t border-blue-100">
-                                    カスタム車・改造車もOK！
-                                </div>
-                                <a href="https://px.a8.net/svt/ejp?a8mat=4AX6CG+5PEKHE+1BFI+61RIA" target="_blank" rel="nofollow sponsored noopener" class="relative block w-full bg-gradient-to-br from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 text-white font-black text-center py-4 rounded-b-xl shadow-md transition transform hover:-translate-y-1 flex items-center justify-center gap-2">
-                                    <span>バイクワンで査定</span>
-                                    <i data-lucide="external-link" class="w-4 h-4"></i>
-                                </a>
-                                {{-- 計測タグ --}}
-                                <img border="0" width="1" height="1" src="https://www18.a8.net/0.gif?a8mat=4AX6CG+5PEKHE+1BFI+61RIA" alt="" class="hidden">
-                            </div>
-
-                            {{-- 2. バイクBOON --}}
-                            <div class="flex flex-col">
-                                <div class="text-[10px] font-bold text-center text-red-600 bg-red-50 py-1 rounded-t-lg border-x border-t border-red-100">
-                                    旧車・ハーレー・大型車に強い！
-                                </div>
-                                <a href="https://px.a8.net/svt/ejp?a8mat=4AX6CG+5QLFOY+1T3W+62ENM" target="_blank" rel="nofollow sponsored noopener" class="relative block w-full bg-gradient-to-br from-red-500 to-red-600 hover:from-red-400 hover:to-red-500 text-white font-black text-center py-4 rounded-b-xl shadow-md transition transform hover:-translate-y-1 flex items-center justify-center gap-2">
-                                    <span>バイクBOONで査定</span>
-                                    <i data-lucide="external-link" class="w-4 h-4"></i>
-                                </a>
-                                {{-- 計測タグ --}}
-                                <img border="0" width="1" height="1" src="https://www18.a8.net/0.gif?a8mat=4AX6CG+5QLFOY+1T3W+62ENM" alt="" class="hidden">
-                            </div>
-                        </div>
-
-                        <p class="text-[10px] text-gray-400 text-center font-bold mt-2">
-                            提携: バイクワン / バイクBOON
-                        </p>
+                    {{-- ★ 買取サービスへの導線は、下の1つの枠（#buyback-services）にまとめた。
+                         ここは「比べる」リンクだけにする（2026-12-07）。 --}}
+                    <div class="max-w-2xl mx-auto">
+                        <a href="#buyback-services"
+                           class="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 text-sm font-black text-white transition-colors hover:bg-blue-500">
+                            この金額で売るなら、買取査定サービスを比べる
+                            <i data-lucide="arrow-down" class="w-4 h-4"></i>
+                        </a>
                     </div>
                 </div>
                 
@@ -244,16 +215,15 @@
                     <p class="text-[10px] text-gray-400 leading-relaxed">
                         ※この試算結果はMotoHub独自の市場データに基づく推計値です。<br>
                         実際の買取価格は、車両の状態（キズ・サビ・消耗品の劣化など）や時期、地域により変動します。<br>
-                        正確な金額を知りたい場合は、上記の買取サービスにて実車査定をご依頼ください。
+                        正確な金額を知りたい場合は、下の買取サービスにて実車査定をご依頼ください。
                     </p>
                 </div>
             </div>
         </div>
 
-        {{-- 買取の提携サービス（レントラックス）。
-             ★ 上の2つ（A8）は査定シミュレーションの結果カードの中にあり、
-               計算するまで出ない（#result-area が hidden）。こちらは最初から出す。
-             ★ .env に URL が無いサービスは出ない（config/buyback.php）。 --}}
+        {{-- 買取の提携サービス。5つともここにまとめて出す（2026-12-07 に統一）。
+             ★ 並び順・文言は config/buyback.php。URLが無いサービスは出ない。
+             ★ 結果カードの中の「買取査定サービスを比べる」からここへ飛ぶ（#buyback-services）。 --}}
         @include('pages.partials.buyback_services')
 
     </div>
