@@ -162,6 +162,34 @@ final class EbayPartSync
             $perQuery[$extraQuery] = $added;
         }
 
+        // 明細を取りに行くぶん（検索カテゴリの中から detailLimit 件）
+        $toInspect = array_slice($items, 0, $detailLimit);
+
+        // ★ 親カテゴリ（6028）も引く設定のときだけ、そこから数件だけ足して見る。
+        //   出品者が車のカテゴリに間違えて出した純正部品を拾うため。
+        //   純正品番の形でないものは下の 3b で落ちるので、車の部品が混ざっても入らない。
+        //   既定は無効（config/ebay.php の collect_parent_category）。呼び出し数が増えるため。
+        $parentCategory = trim((string) config('ebay.collect_parent_category', '')) ?: null;
+        $parentDetailLimit = max(0, (int) config('ebay.sync.parent_detail_limit', 0));
+
+        if ($parentCategory !== null && $parentDetailLimit > 0 && $parentCategory !== $categoryId) {
+            $parentSearch = $source->search($query, $parentCategory, [], $searchLimit);
+            $parentPool = [];
+
+            foreach ($parentSearch['items'] as $item) {
+                $itemId = (string) ($item['itemId'] ?? '');
+                if ($itemId === '' || isset($seen[$itemId])) {
+                    continue;
+                }
+
+                $seen[$itemId] = true;
+                $parentPool[] = $item;
+            }
+
+            $perQuery['（親カテゴリ '.$parentCategory.'）'.$query] = count($parentPool);
+            $toInspect = array_merge($toInspect, array_slice($parentPool, 0, $parentDetailLimit));
+        }
+
         $makerSlug = $model->manufacturer->slug ?? null;
 
         $rows = [];
@@ -183,7 +211,7 @@ final class EbayPartSync
         // 「何が入ってきているか」を目で見るためのもの。保存はしない
         $categories = [];
 
-        foreach (array_slice($items, 0, $detailLimit) as $summary) {
+        foreach ($toInspect as $summary) {
             $itemId = (string) ($summary['itemId'] ?? '');
             if ($itemId === '') {
                 continue;
@@ -199,14 +227,10 @@ final class EbayPartSync
                 ?: ('categoryId '.($this->extractor->categoryId($item, $summary) ?? '不明'));
             $categories[$categoryLabel] = ($categories[$categoryLabel] ?? 0) + 1;
 
-            // ★ 0. バイク以外のカテゴリの出品は、そもそも見ない。
-            //   いちばん先に見るのは、検索カテゴリを変えたときに「何件が車の部品だったか」が
-            //   そのまま読めるようにするため（あとに回すと、車種名なし等で先に落ちてしまう）。
-            if ($this->classifier->isOtherCategoryListing($this->extractor->categoryIdPath($item))) {
-                $dropped['other_category']++;
-
-                continue;
-            }
+            // ★ バイク以外のカテゴリかどうかは、ここでは落とさずに覚えておく。
+            //   落とすのは品番ごと（下の 3b）。純正品番の形のものは、出品者が車のカテゴリに
+            //   間違えて出していてもバイクの部品なので残す。
+            $isOtherCategory = $this->classifier->isOtherCategoryListing($this->extractor->categoryIdPath($item));
 
             // ★ 1. タイトルにその車種の名前が出てこない出品は入れない
             if (! $this->classifier->titleMentionsModel($title, $aliases)) {
@@ -267,6 +291,18 @@ final class EbayPartSync
                 // ★ 3. 別のメーカーだけが使う形の品番は入れない（取り違い）
                 if ($this->classifier->isForeignMakerNumber($found['part_number'], $makerSlug)) {
                     $dropped['foreign_maker']++;
+
+                    continue;
+                }
+
+                // ★ 3b. バイク以外のカテゴリの出品は「社外品の品番」だけ落とす。
+                //   出品者が車のカテゴリ（9886 Other Car & Truck Parts など）に間違えて
+                //   出していることがあり、カテゴリだけで落とすとバイクの純正品番まで消える
+                //   （2026-12-07 に recheck で163件消えた）。
+                //   純正品番の形は「どのメーカーの純正か」まで決まっている強い手がかりなので、
+                //   ここまでの条件（車種名・排気量・型式・年式）を通っていれば残す。
+                if ($isOtherCategory && ! $this->classifier->looksLikeOemNumber($found['part_number'])) {
+                    $dropped['other_category']++;
 
                     continue;
                 }

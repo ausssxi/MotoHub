@@ -257,17 +257,20 @@ it('見直しは理由を1つずつ分けて出し、理由ごとの件数も出
     expect(EbayPart::count())->toBe(3);
 });
 
-it('見直しで「バイク以外のカテゴリ」を理由に出す（カテゴリ不明は消さない）', function () {
+it('見直しで「バイク以外のカテゴリ」で落とすのは社外品だけ（純正品番の形は残す）', function () {
     $model = commandModel();
     config(['ebay.apply_enabled' => true]);
 
     $cases = [
-        // 車の部品のカテゴリ（33559）→ 消える
-        ['mpn' => '18590-31000', 'path' => '6000|6028|33559', 'removed' => true],
+        // 車の部品のカテゴリ（33559）に出ている社外品 → 消える
+        ['mpn' => 'TBW1333', 'brand' => 'Kitaco', 'path' => '6000|6028|33559'],
+        // ★ 車のカテゴリ（9886 Other Car & Truck Parts）でも、純正品番の形なら残す
+        //   出品者がカテゴリを間違えているだけ（2026-12-07 にこれでバイクの純正品番を163件消した）
+        ['mpn' => '18590-31000', 'brand' => 'Suzuki', 'path' => '6000|6028|9886'],
         // バイクの部品（10063 の下）→ 残る
-        ['mpn' => '13370-31010', 'path' => '6000|6028|10063|177925', 'removed' => false],
+        ['mpn' => '13370-31010', 'brand' => 'Suzuki', 'path' => '6000|6028|10063|177925'],
         // カテゴリが分からない行 → 判断できないので残す
-        ['mpn' => '32110-31000', 'path' => null, 'removed' => false],
+        ['mpn' => '32110-31000', 'brand' => 'Suzuki', 'path' => null],
     ];
 
     foreach ($cases as $i => $case) {
@@ -275,7 +278,7 @@ it('見直しで「バイク以外のカテゴリ」を理由に出す（カテ�
             'bike_model_id' => $model->id,
             'mpn' => str_replace('-', '', $case['mpn']),
             'mpn_raw' => $case['mpn'],
-            'brand' => 'Suzuki',
+            'brand' => $case['brand'],
             'category' => 'aftermarket',
             'source' => 'mpn',
             'live_count' => 1,
@@ -297,7 +300,9 @@ it('見直しで「バイク以外のカテゴリ」を理由に出す（カテ�
         ->expectsOutputToContain('［バイク以外のカテゴリ］1件')
         ->assertSuccessful();
 
-    expect(EbayPart::where('mpn', '1859031000')->exists())->toBeFalse()
+    expect(EbayPart::where('mpn', 'TBW1333')->exists())->toBeFalse()
+        // ★ 車のカテゴリでも純正品番の形は残る
+        ->and(EbayPart::where('mpn', '1859031000')->exists())->toBeTrue()
         ->and(EbayPart::where('mpn', '1337031010')->exists())->toBeTrue()
         // カテゴリが分からない品番は消さない
         ->and(EbayPart::where('mpn', '3211031000')->exists())->toBeTrue();
@@ -397,4 +402,49 @@ it('昇格には確認した人・系統・部品名が要る（eBayから作ら
         ->assertFailed();
 
     expect(ModelPart::count())->toBe(0);
+});
+
+it('消す前に品番の一覧をファイルに残す（消したら戻せないため）', function () {
+    $model = commandModel();
+    config(['ebay.apply_enabled' => true]);
+
+    $part = EbayPart::create([
+        'bike_model_id' => $model->id,
+        'mpn' => 'TBW1333',
+        'mpn_raw' => 'TBW1333',
+        'brand' => 'Kitaco',
+        'category' => 'aftermarket',
+        'source' => 'mpn',
+        'live_count' => 1,
+        'first_seen_at' => now(),
+        'last_seen_at' => now(),
+    ]);
+    $part->sources()->create([
+        'item_id' => 'v1|removelog|0',
+        'title' => 'Kitaco muffler for scooters',   // 車種名が無いので消える
+        'item_web_url' => 'https://www.ebay.com/itm/removelog',
+        'is_live' => true,
+        'checked_at' => now(),
+    ]);
+
+    $before = glob(storage_path('logs/ebay-recheck-removed-*.tsv')) ?: [];
+
+    $this->artisan('parts:ebay-recheck --apply')
+        ->expectsOutputToContain('消した品番の一覧:')
+        ->assertSuccessful();
+
+    $after = glob(storage_path('logs/ebay-recheck-removed-*.tsv')) ?: [];
+    $created = array_values(array_diff($after, $before));
+
+    expect($created)->toHaveCount(1);
+
+    $content = (string) file_get_contents($created[0]);
+
+    expect($content)->toContain('TBW1333')
+        ->toContain('gt750')
+        ->toContain('車種名が無い')
+        // 根拠の出品IDも残す（あとから確かめられるように）
+        ->toContain('v1|removelog|0');
+
+    unlink($created[0]);
 });

@@ -71,7 +71,7 @@ it('集めると品番と根拠の出品が入る', function () {
         ->and(EbayPart::where('mpn', '1337031010')->sole()->live_count)->toBe(3);
 });
 
-it('バイク以外のカテゴリの出品は根拠にせず、カテゴリを保存する', function () {
+it('バイク以外のカテゴリで落とすのは社外品だけ（純正品番の形は残す）', function () {
     $model = syncModel();
 
     $items = [
@@ -86,15 +86,26 @@ it('バイク以外のカテゴリの出品は根拠にせず、カテゴリを�
             'categoryPath' => 'eBay Motors|Parts & Accessories|Motorcycle & Scooter Parts & Accessories|Brakes',
             'itemWebUrl' => 'https://www.ebay.com/itm/2001',
         ],
-        // 車の部品（33559 = 車のブレーキ）。6028 の下だが 10063 の下ではない
+        // 車のカテゴリ（33559 = 車のブレーキ）に出ている社外品 → 落とす
         [
             'itemId' => 'v1|2002|0',
-            'title' => 'Suzuki GT750 knock sensor',
-            'brand' => 'Suzuki',
-            'mpn' => '30530-PCX-003',
+            'title' => 'Kitaco Suzuki GT750 sport muffler',
+            'brand' => 'Kitaco',
+            'mpn' => 'TBW1333',
             'categoryId' => '33559',
             'categoryIdPath' => '6000|6028|33559',
             'itemWebUrl' => 'https://www.ebay.com/itm/2002',
+        ],
+        // ★ 車のカテゴリに出ていても、純正品番の形なら残す
+        //   （出品者がカテゴリを間違えているだけ。2026-12-07 にこれで163件消した）
+        [
+            'itemId' => 'v1|2004|0',
+            'title' => 'Suzuki GT750 oil pump genuine',
+            'brand' => 'Suzuki',
+            'mpn' => '16110-31001',
+            'categoryId' => '9886',
+            'categoryIdPath' => '6000|6028|9886',
+            'itemWebUrl' => 'https://www.ebay.com/itm/2004',
         ],
         // カテゴリが分からない出品は落とさない（判断できないものは消さない）
         [
@@ -109,8 +120,11 @@ it('バイク以外のカテゴリの出品は根拠にせず、カテゴリを�
     $result = app(EbayPartSync::class)->collectModel($model, new EbayMockSource($items), true);
 
     expect($result['dropped']['other_category'])->toBe(1)
-        ->and(EbayPart::count())->toBe(2)
-        ->and(EbayPart::where('mpn', '30530PCX003')->exists())->toBeFalse();
+        ->and(EbayPart::count())->toBe(3)
+        // 社外品はカテゴリで落ちる
+        ->and(EbayPart::where('mpn', 'TBW1333')->exists())->toBeFalse()
+        // ★ 純正品番の形は、車のカテゴリに出ていても残す
+        ->and(EbayPart::where('mpn', '1611031001')->exists())->toBeTrue();
 
     // 出品のカテゴリは保存する（あとから見直せるように）
     $source = EbayPartSource::where('item_id', 'v1|2001|0')->sole();
