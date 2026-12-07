@@ -38,8 +38,10 @@ return [
             'name' => 'マッスル',
             'url' => env('BUYBACK_MUSCLE_URL'),
             'imp_url' => env('BUYBACK_MUSCLE_IMP_URL'),
-            // ★ 公式サイトの記載を確認できたら1行で書く（未確認のうちは空のまま）
-            'note' => '',
+            // 出典: https://kaitori-muscle.com/（2026-12-07 に確認。robots.txt は /ap/ /cp/ /customer/ /test/ のみ Disallow）
+            //   「電話番号の登録なしに専用ページ上で各買取業者の査定額を比較できます」
+            //   「出張査定を依頼するかはユーザーさんの任意です」
+            'note' => '電話番号の登録なしで各社の査定額を比較。出張査定の依頼は任意。',
         ],
 
         [
@@ -47,6 +49,10 @@ return [
             'name' => 'バイクパッション',
             'url' => env('BUYBACK_PASSION_URL'),
             'imp_url' => env('BUYBACK_PASSION_IMP_URL'),
+            // ★ 公式サイト（https://www.bike-passion.net/）は 2026-12-07 時点で
+            //   こちらからの取得が 403 で弾かれ、本文を直接確認できなかった
+            //   （robots.txt は /api/* のみ Disallow。UAを偽装して取りに行くことはしない）。
+            //   公式の文言を確認できたら、ここに1行入れる。
             'note' => '',
         ],
 
