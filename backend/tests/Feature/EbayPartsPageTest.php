@@ -335,3 +335,27 @@ it('対応表の状況と車種ごとの件数を一覧できる', function () {
         ->expectsOutputToContain('/bikes/suzuki/gt750/parts')
         ->assertSuccessful();
 });
+
+it('対応表の部品キーは part_zones に実在する', function () {
+    // ★ 対応表（config/ebay_part_zones.php）に書き間違いがあると、
+    //   その品番がどの行にも出ないまま気づけない。実在するキーかどうかを見張る。
+    $partKeys = [];
+    foreach ((array) config('part_zones', []) as $zone) {
+        foreach (array_values($zone['items'] ?? []) as $item) {
+            $partKeys[] = (string) ($item['key'] ?? '');
+        }
+    }
+
+    $map = (array) config('ebay_part_zones', []);
+    expect($map)->not->toBeEmpty();
+
+    foreach ($map as $categoryId => $keys) {
+        // キーはeBayのカテゴリID（数字の文字列）
+        expect((string) $categoryId)->toMatch('/^\d+$/');
+
+        foreach ((array) $keys as $key) {
+            expect(in_array($key, $partKeys, true))
+                ->toBeTrue('カテゴリ '.$categoryId.' の「'.$key.'」が part_zones に無い');
+        }
+    }
+});
