@@ -21,6 +21,8 @@ final class AftermarketFitmentService
     /** 1車種のページに出す品番の数 */
     private const DISPLAY_LIMIT = 12;
 
+    public function __construct(private readonly ModelFrameYears $frameYears) {}
+
     /**
      * 車種ページ・パーツマップに出す行。
      *
@@ -31,13 +33,24 @@ final class AftermarketFitmentService
      *   型式ごとに足すと同じショップを二重に数えることになる。
      *   モールが違えばショップも違うので、そちらは足してよい。
      *
+     * ★ 出すのはその車種ページの世代の型式だけ（ModelFrameYears::currentGeneration）。
+     *   1つの車種ページには世代の違う型式がぶら下がるので、
+     *   旧世代の型式（レブル250 の MC13 など）の適合を出すと、別の世代のものを出すことになる。
+     *   行そのものは消さない（「CR6HSA は MC13 のプラグ」は事実なので保存は残す）。
+     *
      * @return array<int, array<string, mixed>>
      */
     public function forModel(BikeModel $model): array
     {
+        $generation = $this->frameYears->currentGeneration($model);
+        if ($generation === []) {
+            return [];
+        }
+
         $rows = AftermarketFitment::query()
             ->visible()
             ->where('bike_model_id', $model->id)
+            ->whereIn('frame_code', $generation)
             ->orderByDesc('shop_count')
             ->orderBy('part_number')
             ->get();
@@ -118,15 +131,27 @@ final class AftermarketFitmentService
      *
      * メーカー品番（正規化）=> ショップ数・複数ショップ記載か・型式。
      *
+     * ★ forModel と同じく、その車種ページの世代の型式だけを見る。
+     *
      * @return array<string, array{shop_count: int, multi: bool, frame_codes: array<int, string>}>
      */
     public function indexForModel(BikeModel $model): array
     {
         $minShops = max(1, (int) config('mall_fitments.min_shops_for_multi', 2));
 
+        $generation = $this->frameYears->currentGeneration($model);
+        if ($generation === []) {
+            return [];
+        }
+
         $index = [];
 
-        foreach (AftermarketFitment::query()->visible()->where('bike_model_id', $model->id)->get() as $row) {
+        $rows = AftermarketFitment::query()->visible()
+            ->where('bike_model_id', $model->id)
+            ->whereIn('frame_code', $generation)
+            ->get();
+
+        foreach ($rows as $row) {
             $key = (string) $row->part_number_normalized;
 
             $index[$key] ??= ['shop_count' => 0, 'multi' => false, 'frame_codes' => [], 'shops_by_mall' => []];

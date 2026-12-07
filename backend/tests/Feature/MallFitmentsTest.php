@@ -30,6 +30,20 @@ beforeEach(function () {
     ]);
 });
 
+/**
+ * 型式ごとの販売年（ModelFrameYears::yearsOf が返す形）。
+ * MC49 は現行（2017年〜）、MC13 は旧CMX250（1985-2016）。
+ *
+ * @return array<string, array{start: int|null, end: int|null}>
+ */
+function mallFrameYears(): array
+{
+    return [
+        'MC49' => ['start' => 2017, 'end' => null],
+        'MC13' => ['start' => 1985, 'end' => 2016],
+    ];
+}
+
 function mallModel(?string $modelCode = '2BK-MC49'): BikeModel
 {
     $mfr = Manufacturer::where('slug', 'honda')->first()
@@ -95,6 +109,7 @@ function fakeMalls(array $rakuten, array $yahoo = []): void
 
 it('適合の見出しの中にその車種の型式があるものだけを採る', function () {
     $extractor = app(MallFitmentExtractor::class);
+    $years = mallFrameYears();
     $known = ['MC49'];
 
     // 見出しがあり、その範囲に型式がある → 採用
@@ -103,8 +118,7 @@ it('適合の見出しの中にその車種の型式があるものだけを採�
         "■適合車種 レブル250（MC49）2017年〜2023年\n■注意 取り付けは専門店へ",
         null,
         $known,
-        2017,
-        null,
+        $years,
     );
     expect($adopted['status'])->toBe(MallFitmentExtractor::STATUS_ADOPTED)
         ->and($adopted['frame_codes'])->toBe(['MC49'])
@@ -114,27 +128,28 @@ it('適合の見出しの中にその車種の型式があるものだけを採�
         ->and($adopted['maker'])->toBe('ハリケーン');
 
     // 見出しが無い（汎用品）→ 採らない
-    expect($extractor->evaluate('汎用 バイク フィルター HB7-9999', 'MC49にも使える高品質なフィルターです。', null, $known, 2017, null)['status'])
+    expect($extractor->evaluate('汎用 バイク フィルター HB7-9999', 'MC49にも使える高品質なフィルターです。', null, $known, $years)['status'])
         ->toBe(MallFitmentExtractor::STATUS_NO_HEADING);
 
     // 車種名だけで型式が無い → 採らない
-    expect($extractor->evaluate('シート レブル250 用 HB6-1234', '【適合車種】レブル250', null, $known, 2017, null)['status'])
+    expect($extractor->evaluate('シート レブル250 用 HB6-1234', '【適合車種】レブル250', null, $known, $years)['status'])
         ->toBe(MallFitmentExtractor::STATUS_NO_FRAME_CODE);
 
     // 別の車種の型式しか無い → 採らない
-    expect($extractor->evaluate('シート HB6-1234', '【適合車種】レブル500（PC60）', null, $known, 2017, null)['status'])
+    expect($extractor->evaluate('シート HB6-1234', '【適合車種】レブル500（PC60）', null, $known, $years)['status'])
         ->toBe(MallFitmentExtractor::STATUS_NO_FRAME_CODE);
 });
 
 it('否定の近くにある型式は採らない', function () {
     $extractor = app(MallFitmentExtractor::class);
+    $years = mallFrameYears();
 
     foreach ([
         '【適合車種】レブル500 ※MC49には付きません',
         '【適合車種】レブル500（MC49は不適合）',
         '【適合車種】レブル250 MC49（加工が必要）',
     ] as $description) {
-        expect($extractor->evaluate('シート HB6-1234', $description, null, ['MC49'], 2017, null)['status'])
+        expect($extractor->evaluate('シート HB6-1234', $description, null, ['MC49'], $years)['status'])
             ->toBe(MallFitmentExtractor::STATUS_NEGATED, '「'.$description.'」は採らない');
     }
 
@@ -145,24 +160,25 @@ it('否定の近くにある型式は採らない', function () {
         '非適合車種：MC49',
         '未適合車種：MC49',
     ] as $description) {
-        expect($extractor->evaluate('シート HB6-1234', $description, null, ['MC49'], 2017, null)['status'])
+        expect($extractor->evaluate('シート HB6-1234', $description, null, ['MC49'], $years)['status'])
             ->toBe(MallFitmentExtractor::STATUS_NO_HEADING, '「'.$description.'」は見出しにしない');
     }
 });
 
 it('年式が書いてあって、その車種の販売年と重ならないものは採らない', function () {
     $extractor = app(MallFitmentExtractor::class);
+    $years = mallFrameYears();
 
     // 2008〜2012年 は 2017年〜 と重ならない
-    expect($extractor->evaluate('シート HB6-1234', '【適合車種】レブル250 MC49 2008年〜2012年', null, ['MC49'], 2017, null)['status'])
+    expect($extractor->evaluate('シート HB6-1234', '【適合車種】レブル250 MC49 2008年〜2012年', null, ['MC49'], $years)['status'])
         ->toBe(MallFitmentExtractor::STATUS_YEAR_MISMATCH);
 
     // 重なれば採る
-    expect($extractor->evaluate('シート HB6-1234', '【適合車種】レブル250 MC49 2017年07月〜2023年03月', null, ['MC49'], 2017, null)['status'])
+    expect($extractor->evaluate('シート HB6-1234', '【適合車種】レブル250 MC49 2017年07月〜2023年03月', null, ['MC49'], $years)['status'])
         ->toBe(MallFitmentExtractor::STATUS_ADOPTED);
 
     // 年式が書いていなければ、年式なしとして採る（推測で埋めない）
-    $noYear = $extractor->evaluate('シート HB6-1234', '【適合車種】レブル250 MC49', null, ['MC49'], 2017, null);
+    $noYear = $extractor->evaluate('シート HB6-1234', '【適合車種】レブル250 MC49', null, ['MC49'], $years);
     expect($noYear['status'])->toBe(MallFitmentExtractor::STATUS_ADOPTED)
         ->and($noYear['year_start'])->toBeNull()
         ->and($noYear['year_end'])->toBeNull();
@@ -170,9 +186,10 @@ it('年式が書いてあって、その車種の販売年と重ならないも�
 
 it('メーカー品番が取れないものは採らない（品番ラベルがあれば採る）', function () {
     $extractor = app(MallFitmentExtractor::class);
+    $years = mallFrameYears();
 
     // 商品名にも説明文にも品番が無い
-    expect($extractor->evaluate('レブル250 用 カスタムシート', '【適合車種】レブル250 MC49', null, ['MC49'], 2017, null)['status'])
+    expect($extractor->evaluate('レブル250 用 カスタムシート', '【適合車種】レブル250 MC49', null, ['MC49'], $years)['status'])
         ->toBe(MallFitmentExtractor::STATUS_NO_PART_NUMBER);
 
     // 説明文の「品番：」から拾う（キタコの 674-1423000 のような形は商品名からは取れない）
@@ -181,25 +198,144 @@ it('メーカー品番が取れないものは採らない（品番ラベルが�
         "【適合車種】レブル250 MC49\n品番：674-1423000",
         null,
         ['MC49'],
-        2017,
-        null,
+        $years,
     );
     expect($labelled['status'])->toBe(MallFitmentExtractor::STATUS_ADOPTED)
         ->and($labelled['part_number'])->toBe('674-1423000')
         ->and($labelled['maker'])->toBe('キタコ');
 
     // 型式そのものは品番にしない
-    expect($extractor->evaluate('シート MC49', '【適合車種】レブル250 MC49', null, ['MC49'], 2017, null)['status'])
+    expect($extractor->evaluate('シート MC49', '【適合車種】レブル250 MC49', null, ['MC49'], $years)['status'])
         ->toBe(MallFitmentExtractor::STATUS_NO_PART_NUMBER);
 });
 
 it('メーカーの適合表を貼っただけの商品は採らない', function () {
     $extractor = app(MallFitmentExtractor::class);
+    $years = mallFrameYears();
 
     $table = '【適合車種】レブル250 MC49／CB250R MC52／PCX JF81／JF84／AA07／AA08／JA44';
 
-    expect($extractor->evaluate('NGK プラグ CR8EH-9', $table, null, ['MC49'], 2017, null)['status'])
+    expect($extractor->evaluate('NGK プラグ CR8EH-9', $table, null, ['MC49'], $years)['status'])
         ->toBe(MallFitmentExtractor::STATUS_FITMENT_TABLE);
+});
+
+it('ありえない年式は、その適合ごと捨てる', function () {
+    $extractor = app(MallFitmentExtractor::class);
+    $years = mallFrameYears();
+
+    // 1965年 は MC49（2017年〜）も MC13（1985-2016）も重ならない
+    expect($extractor->evaluate('シート HB6-1234', '【適合車種】レブル250 MC49 1965年', null, ['MC49'], $years)['status'])
+        ->toBe(MallFitmentExtractor::STATUS_YEAR_MISMATCH);
+
+    // ★ 販売年が分からない型式は、年式が書いてあっても採用しない
+    expect($extractor->evaluate('シート HB6-1234', '【適合車種】レブル250 MC49 2019年', null, ['MC49'], [])['status'])
+        ->toBe(MallFitmentExtractor::STATUS_YEAR_MISMATCH);
+
+    // 年式が書いていなければ、販売年が分からなくても採る（書いていないことを推測で埋めない）
+    expect($extractor->evaluate('シート HB6-1234', '【適合車種】レブル250 MC49', null, ['MC49'], [])['status'])
+        ->toBe(MallFitmentExtractor::STATUS_ADOPTED);
+
+    // 年式が重なる型式だけを残す（旧世代の年式なら旧世代の型式として採る）
+    $old = $extractor->evaluate('シート HB6-1234', '【適合車種】レブル250 MC49 MC13 1995年', null, ['MC49', 'MC13'], $years);
+    expect($old['status'])->toBe(MallFitmentExtractor::STATUS_ADOPTED)
+        ->and($old['frame_codes'])->toBe(['MC13']);
+});
+
+it('純正品番の形は社外の適合にしない', function () {
+    $extractor = app(MallFitmentExtractor::class);
+    $years = mallFrameYears();
+
+    // ★ ブランドが社外（キジマ）でも、品番が純正の形なら採らない
+    //   （純正部品の品番であって、その社外メーカーの商品の品番ではない）
+    //   実データでは説明文の「品番：」から拾われていた形
+    foreach ([
+        ['キジマ オイルフィルター', '15412-MGS-D21'],   // ホンダ 5桁-3桁-3桁
+        ['デイトナ オイルフィルター', '16510-03G00'],    // スズキ 5桁-5桁
+        ['NTB ウインカー', '5YR-H5540-00'],              // ヤマハ
+    ] as [$name, $partNumber]) {
+        $verdict = $extractor->evaluate(
+            $name,
+            "【適合車種】レブル250 MC49\n品番：".$partNumber,
+            null,
+            ['MC49'],
+            $years,
+        );
+
+        expect($verdict['status'])->toBe(MallFitmentExtractor::STATUS_OEM_NUMBER, '「'.$partNumber.'」は純正品番の形')
+            ->and($verdict['part_number'])->toBe($partNumber);
+    }
+
+    // 商品名に純正品番だけが書かれている商品も採らない（品番として取り出せないため）
+    expect($extractor->evaluate('キジマ 15412-MGS-D21 オイルフィルター', '【適合車種】レブル250 MC49', null, ['MC49'], $years)['status'])
+        ->toBe(MallFitmentExtractor::STATUS_NO_PART_NUMBER);
+
+    // 社外の品番の形なら採る
+    expect($extractor->evaluate('キタコ HB6-1234 オイルフィルター', '【適合車種】レブル250 MC49', null, ['MC49'], $years)['status'])
+        ->toBe(MallFitmentExtractor::STATUS_ADOPTED);
+});
+
+it('型式ごとの販売年は config の frame_years を正とする', function () {
+    $model = mallModel();   // slug rebel-250 / model_code 2BK-MC49
+    $frameYears = app(App\Services\Parts\ModelFrameYears::class);
+
+    config(['ebay_model_aliases.rebel-250' => [
+        'aliases' => ['Rebel 250', 'MC49'],
+        'start_year' => 2017,
+        'frame_years' => ['MC49' => [2017, null], 'MC13' => [1985, 2016]],
+    ]]);
+
+    expect($frameYears->yearsOf($model))
+        ->toMatchArray([
+            'MC49' => ['start' => 2017, 'end' => null],
+            'MC13' => ['start' => 1985, 'end' => 2016],
+        ]);
+
+    // 画面に出すのは、車種の販売年（2017年〜）と重なる型式だけ
+    expect($frameYears->currentGeneration($model))->toBe(['MC49']);
+});
+
+it('旧世代の型式は保存するが画面には出さない', function () {
+    $model = mallModel();
+
+    config(['ebay_model_aliases.rebel-250' => [
+        'aliases' => ['Rebel 250', 'MC49'],
+        'start_year' => 2017,
+        'frame_years' => ['MC49' => [2017, null], 'MC13' => [1985, 2016]],
+    ]]);
+
+    foreach ([['MC49', 'HB6-1234'], ['MC13', 'CR6HSA-9']] as [$frameCode, $partNumber]) {
+        AftermarketFitment::create([
+            'bike_model_id' => $model->id,
+            'frame_code' => $frameCode,
+            'maker' => 'ハリケーン',
+            'part_number' => $partNumber,
+            'part_number_normalized' => AftermarketFitment::normalize($partNumber),
+            'mall' => 'rakuten',
+            'shop_count' => 2,
+            'first_seen_at' => now(),
+            'last_seen_at' => now(),
+        ]);
+    }
+
+    // 保存は型式ごとに残る（「CR6HSA-9 は MC13 のもの」は事実）
+    expect(AftermarketFitment::count())->toBe(2);
+
+    // 画面に出るのは現行世代（MC49）だけ
+    $display = app(AftermarketFitmentService::class)->forModel($model);
+    expect($display)->toHaveCount(1)
+        ->and($display[0]['part_number'])->toBe('HB6-1234');
+
+    // モールの商品の印も、現行世代の品番にしか付かない
+    $service = app(AftermarketFitmentService::class);
+    $index = $service->indexForModel($model);
+    expect($service->badgeFor($index, 'ハリケーン HB6-1234 ハンドル'))->not->toBeNull()
+        ->and($service->badgeFor($index, 'NGK CR6HSA-9 プラグ'))->toBeNull();
+
+    $this->get(route('bikes.model_parts', [$model->manufacturer->slug, $model->slug]))
+        ->assertOk()
+        ->assertSee('HB6-1234')
+        ->assertDontSee('CR6HSA-9')
+        ->assertDontSee('MC13');
 });
 
 it('型式を持っていない車種は集めない', function () {
