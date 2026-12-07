@@ -73,12 +73,37 @@ it('説明は設定に書かれたものだけを出す（こちらで文言を�
         ->not->toContain('買取価格No');
 });
 
-it('既存のアフィリエイトリンクにも sponsored / noopener が付いている', function () {
-    // ★ target="_blank" のリンクに noopener が無いのは作法として直す（2026-12-07）
+it('買取の導線は1つの枠にまとまっている（結果カードの中に大きいボタンを置かない）', function () {
+    // ★ 2026-12-07：バイクワン・バイクBOONの大きいボタンをやめて、下の枠に5つまとめた。
+    //   既定の config には2つのA8のURLが入っているので、.env が無くても出る。
     $html = $this->get(route('sell.index'))->assertOk()->getContent();
 
-    expect(substr_count($html, 'rel="nofollow sponsored noopener"'))->toBeGreaterThanOrEqual(2)
-        ->and($html)->not->toContain('target="_blank" rel="nofollow" class="relative block');
+    expect($html)
+        // 結果カードの中は「比べる」リンクだけ
+        ->toContain('この金額で売るなら、買取査定サービスを比べる')
+        ->toContain('href="#buyback-services"')
+        ->toContain('id="buyback-services"')
+        // 2つは枠の中に、同じ形で出る
+        ->toContain('カスタム車・改造車もOK')
+        ->toContain('旧車・ハーレー・大型車に強い')
+        // もとの大きいボタン（グラデーション）は残っていない
+        ->not->toContain('from-blue-500 to-blue-600')
+        ->not->toContain('from-red-500 to-red-600')
+        ->not->toContain('今すぐ正確な金額を査定してみる');
+
+    // 外部リンクの作法は5つとも同じ（既定で出るのは2つ）
+    expect(substr_count($html, 'rel="nofollow sponsored noopener"'))->toBe(2);
+});
+
+it('並び順は config の順番どおりに変えられる', function () {
+    config(['buyback.services' => [
+        ['key' => 'b', 'name' => 'Bサービス', 'url' => 'https://example.com/b', 'imp_url' => '', 'note' => ''],
+        ['key' => 'a', 'name' => 'Aサービス', 'url' => 'https://example.com/a', 'imp_url' => '', 'note' => ''],
+    ]]);
+
+    $html = $this->get(route('sell.index'))->assertOk()->getContent();
+
+    expect(strpos($html, 'https://example.com/b'))->toBeLessThan(strpos($html, 'https://example.com/a'));
 });
 
 it('表示計測用の画像は、設定されているサービスにだけ出す', function () {

@@ -13,7 +13,8 @@
 @endphp
 
 @if($buybackServices->isNotEmpty())
-    <section class="max-w-4xl mx-auto px-4 mt-16" aria-labelledby="buyback-services-heading">
+    {{-- 結果カードの中のリンク（#buyback-services）から、ここへ飛ぶ --}}
+    <section id="buyback-services" class="max-w-4xl mx-auto px-4 mt-16 scroll-mt-24" aria-labelledby="buyback-services-heading">
         <div class="bg-white rounded-3xl shadow-sm border border-gray-100 p-6 sm:p-8">
             <div class="flex flex-wrap items-center gap-2 mb-1">
                 <h2 id="buyback-services-heading" class="text-lg font-black text-gray-900">バイクの買取査定を申し込む</h2>
@@ -43,12 +44,14 @@
                                 {{ $service['name'] }}で査定
                                 <i data-lucide="external-link" class="w-4 h-4"></i>
                             </a>
-
-                            {{-- 表示計測用の画像（1×1）。.env に入っているサービスだけ出す --}}
-                            @if(trim((string) ($service['imp_url'] ?? '')) !== '')
-                                <img src="{{ $service['imp_url'] }}" width="1" height="1" alt="" style="border:0">
-                            @endif
                         </div>
+
+                        {{-- 表示計測用の画像（1×1）。.env に入っているサービスだけ出す。
+                             ★ 上の flex（justify-between）の中に置かないこと。
+                               3つ目の要素になってボタンが中央に寄る。 --}}
+                        @if(trim((string) ($service['imp_url'] ?? '')) !== '')
+                            <img src="{{ $service['imp_url'] }}" width="1" height="1" alt="" style="border:0">
+                        @endif
                     </li>
                 @endforeach
             </ul>
