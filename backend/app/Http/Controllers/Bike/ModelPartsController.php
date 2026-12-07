@@ -67,12 +67,20 @@ final class ModelPartsController extends Controller
             ->flatMap(fn (array $zone) => collect($zone['items'])->pluck('key'))
             ->filter()->unique()->values()->all();
 
+        // ★ 行を閉じたままでも品番があることが分かるように、件数をページ描画時に数える
+        //   （開いたときだけ呼ぶモールAPIとは別。こちらはDBを読むだけ）。
+        $zones = $this->withPartNumberCounts(
+            $map['zones'],
+            $this->ebayParts->countsByPartKey($model, $partKeys),
+            $this->aftermarketFitments->countsByPartKey($model, $partKeys),
+        );
+
         return view('bikes.model_parts', [
             'model' => $model,
             'groups' => $groups,
             'partsCount' => $parts->count(),
             'lastVerifiedAt' => $parts->max('verified_at'),
-            'zones' => $map['zones'],
+            'zones' => $zones,
             'bodyType' => $map['body_type'],
             'hotspots' => $this->partZones->hotspots($map['body_type']),
             'modelCode' => $map['model_code'],
@@ -87,5 +95,46 @@ final class ModelPartsController extends Controller
             // 「適合」が1件も無いページは noindex（側面図と検索リンクだけの薄いページを量産しない）
             'hasVerified' => ($map['verified_count'] + $parts->count()) > 0,
         ]);
+    }
+
+    /**
+     * 部品の行と部位の見出しに、品番の件数（と代表の品番）を足す。
+     *
+     * 行に足すもの:
+     *   ebay_count / ebay_top_mpn / ebay_top_more … 純正品番（eBay出品）
+     *   shop_count                                … 社外品（ショップ記載の適合）
+     * 部位の見出しに足すもの: ebay_count / shop_count（その部位の合計）
+     *
+     * @param  array<int, array<string, mixed>>  $zones
+     * @param  array<string, array{count: int, top_mpn: string|null, top_listing_count: int}>  $ebayCounts
+     * @param  array<string, int>  $shopCounts
+     * @return array<int, array<string, mixed>>
+     */
+    private function withPartNumberCounts(array $zones, array $ebayCounts, array $shopCounts): array
+    {
+        foreach ($zones as $zoneIndex => $zone) {
+            $zoneEbay = 0;
+            $zoneShop = 0;
+
+            foreach ($zone['items'] as $itemIndex => $item) {
+                $key = (string) ($item['key'] ?? '');
+                $ebay = $ebayCounts[$key] ?? ['count' => 0, 'top_mpn' => null, 'top_listing_count' => 0];
+                $shop = (int) ($shopCounts[$key] ?? 0);
+
+                $zones[$zoneIndex]['items'][$itemIndex]['ebay_count'] = $ebay['count'];
+                $zones[$zoneIndex]['items'][$itemIndex]['ebay_top_mpn'] = $ebay['top_mpn'];
+                // 「17210-K26-G00 ほか2件」の「ほか2件」のぶん
+                $zones[$zoneIndex]['items'][$itemIndex]['ebay_top_more'] = max(0, $ebay['count'] - 1);
+                $zones[$zoneIndex]['items'][$itemIndex]['shop_count'] = $shop;
+
+                $zoneEbay += $ebay['count'];
+                $zoneShop += $shop;
+            }
+
+            $zones[$zoneIndex]['ebay_count'] = $zoneEbay;
+            $zones[$zoneIndex]['shop_count'] = $zoneShop;
+        }
+
+        return $zones;
     }
 }

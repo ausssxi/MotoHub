@@ -294,8 +294,12 @@ it('対応表にあるカテゴリの純正品番は、部品の行に出て下�
 
     expect($page)->toContain('eBayで出品中の品番')
         ->toContain('54401-31000')
-        ->toContain('13370-31010')
-        ->not->toContain('59100-31010');
+        ->toContain('13370-31010');
+
+    // ★ まとめ枠（見出しより後ろ）には、行に出したものを出さない。
+    //   行の2行目には品番が出るので、ページ全体で探すと当たってしまう
+    $summarySection = Illuminate\Support\Str::after($page, 'eBayで出品中の品番');
+    expect($summarySection)->not->toContain('59100-31010');
 });
 
 it('社外パーツの品番は部品の行に出さない（枠のラベルは純正品番）', function () {
@@ -358,4 +362,103 @@ it('対応表の部品キーは part_zones に実在する', function () {
                 ->toBeTrue('カテゴリ '.$categoryId.' の「'.$key.'」が part_zones に無い');
         }
     }
+});
+
+it('行を閉じたままでも、品番があることがバッジと品番で分かる', function () {
+    $model = pageModel();
+
+    config([
+        'services.rakuten.app_id' => '', 'services.rakuten.access_key' => '',
+        'services.yahoo_shopping.client_id' => '',
+        'ebay_part_zones' => ['177925' => ['brake_pad_front', 'brake_pad_rear']],
+    ]);
+
+    // ブレーキパッドのカテゴリに純正品番を3件（出品数の多い順に代表が選ばれる）
+    foreach ([['59100-31010', 3], ['59100-31020', 2], ['59100-31030', 1]] as [$mpn, $live]) {
+        $part = EbayPart::create([
+            'bike_model_id' => $model->id,
+            'mpn' => str_replace('-', '', $mpn),
+            'mpn_raw' => $mpn,
+            'brand' => 'Suzuki',
+            'category' => 'genuine',
+            'source' => 'mpn',
+            'live_count' => $live,
+            'first_seen_at' => now(),
+            'last_seen_at' => now(),
+        ]);
+
+        for ($n = 0; $n < $live; $n++) {
+            $part->sources()->create([
+                'item_id' => 'v1|badge'.$part->id.$n.'|0',
+                'title' => $mpn.' brake pad',
+                'category_id' => '177925',
+                'category_path' => '6000|6028|10063|177925',
+                'item_web_url' => 'https://www.ebay.com/itm/badge'.$part->id.$n,
+                'is_live' => true,
+                'checked_at' => now(),
+            ]);
+        }
+    }
+
+    $html = $this->get(route('bikes.model_parts', ['suzuki', 'gt750']))->assertOk()->getContent();
+
+    // 部品の行のバッジ（件数つき）と、代表の品番＋ほかN件
+    expect($html)->toContain('純正品番 3件')
+        ->toContain('59100-31010')
+        ->toContain('ほか2件')
+        // 部位の見出しにも同じ形で出る（前後の行は別の部位なので、部位ごとに3件）
+        ->toContain('rounded-full bg-ink-700 px-2.5 py-0.5 text-[11px] font-bold text-base-100">純正品番 3件')
+        // 「適合（MotoHub確認済み）」のオレンジとは別の色にしている
+        ->toContain('bg-ink-700')
+        // 押すと行が開いて品番までスクロールする
+        ->toContain('requestScroll()');
+});
+
+it('MotoHub確認済みの品番がある行は、そちらを出して自動収集はバッジだけにする', function () {
+    $model = pageModel();
+
+    config([
+        'services.rakuten.app_id' => '', 'services.rakuten.access_key' => '',
+        'services.yahoo_shopping.client_id' => '',
+        // プラグの行に純正品番を対応づける（177958 = Spark Plugs）
+        'ebay_part_zones' => ['177958' => ['plug']],
+    ]);
+
+    // プラグの確認済み適合（model_fitments）→ 行の2行目は確認済みの型番が出る
+    App\Models\ModelFitment::create([
+        'bike_model_id' => $model->id,
+        'task' => 'plug',
+        'frame_code' => '',
+        'year_range' => '',
+        'recommended_part_no' => 'CR8HSA',
+        'verified_at' => '2026-12-01',
+    ]);
+
+    $part = EbayPart::create([
+        'bike_model_id' => $model->id,
+        'mpn' => '0947100230',
+        'mpn_raw' => '09471-00230',
+        'brand' => 'Suzuki',
+        'category' => 'genuine',
+        'source' => 'mpn',
+        'live_count' => 1,
+        'first_seen_at' => now(),
+        'last_seen_at' => now(),
+    ]);
+    $part->sources()->create([
+        'item_id' => 'v1|plugbadge|0',
+        'title' => '09471-00230 spark plug',
+        'category_id' => '177958',
+        'category_path' => '6000|6028|10063|177958',
+        'item_web_url' => 'https://www.ebay.com/itm/plugbadge',
+        'is_live' => true,
+        'checked_at' => now(),
+    ]);
+
+    $html = $this->get(route('bikes.model_parts', ['suzuki', 'gt750']))->assertOk()->getContent();
+
+    // 確認済みの型番が2行目に出て、eBayの品番はバッジだけ
+    expect($html)->toContain('CR8HSA')
+        ->toContain('純正品番 1件')
+        ->not->toContain('09471-00230');
 });
