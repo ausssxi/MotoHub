@@ -21,6 +21,8 @@ final class AftermarketFitment extends Model
         'year_start' => 'integer',
         'year_end' => 'integer',
         'shop_count' => 'integer',
+        'shop_count_rakuten' => 'integer',
+        'shop_count_yahoo' => 'integer',
         'is_hidden' => 'boolean',
         'first_seen_at' => 'datetime',
         'last_seen_at' => 'datetime',
@@ -43,14 +45,41 @@ final class AftermarketFitment extends Model
         return $query->where('is_hidden', false);
     }
 
-    /** モール名の表示（楽天 / Yahoo!ショッピング）。 */
-    public function mallLabel(): string
+    /**
+     * 記載があったモールの表示。
+     *
+     * ★ 行は「車種×品番×型式」で1つにまとめてあり、モールはショップ数の列で持つ。
+     *   数が入っているモールだけを返す。
+     *
+     * @return array<int, string>
+     */
+    public function mallLabels(): array
     {
-        return match ($this->mall) {
-            'rakuten' => '楽天',
-            'yahoo' => 'Yahoo!ショッピング',
-            default => (string) $this->mall,
-        };
+        $out = [];
+
+        if ((int) $this->shop_count_rakuten > 0) {
+            $out[] = '楽天';
+        }
+        if ((int) $this->shop_count_yahoo > 0) {
+            $out[] = 'Yahoo!ショッピング';
+        }
+
+        return $out;
+    }
+
+    /** 同じ品番×型式を書いていたショップの数（モールの合計）。 */
+    public function totalShopCount(): int
+    {
+        return max(
+            (int) $this->shop_count,
+            (int) $this->shop_count_rakuten + (int) $this->shop_count_yahoo,
+        );
+    }
+
+    /** 2ショップ以上が書いていたか（「複数ショップ記載」の判定）。 */
+    public function isMultiShop(): bool
+    {
+        return $this->totalShopCount() >= max(1, (int) config('mall_fitments.min_shops_for_multi', 2));
     }
 
     /**

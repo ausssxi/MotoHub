@@ -167,10 +167,10 @@ final class MallFitmentCollector
                 $normalized = AftermarketFitment::normalize((string) $verdict['part_number']);
 
                 foreach ($verdict['frame_codes'] as $frameCode) {
-                    $key = $mall.'|'.$normalized.'|'.$frameCode;
+                    // ★ 行は「品番×型式」で1つ。楽天とYahoo!は分けない（ショップ数は合計する）
+                    $key = $normalized.'|'.$frameCode;
 
                     $rows[$key] ??= [
-                        'mall' => $mall,
                         'frame_code' => $frameCode,
                         // 画面に出すのはその車種の世代の型式だけ（保存は型式ごとに行う）
                         'displayed' => in_array($frameCode, $displayCodes, true),
@@ -188,9 +188,10 @@ final class MallFitmentCollector
                     $rows[$key]['year_start'] ??= $verdict['year_start'];
                     $rows[$key]['year_end'] ??= $verdict['year_end'];
 
-                    // ショップ名は「数」を出すためだけに使う（保存も返却もしない）
-                    if ($shop !== '') {
-                        $shops[$key][$shop] = true;
+                    // ショップ名は「数」を出すためだけに使う（保存も返却もしない）。
+                    // モールごとに数えてから足す（同じ店名が両モールにあっても別の店として数える）
+                    if ($shop !== '' && $mall !== '') {
+                        $shops[$key][$mall][$shop] = true;
                     }
                 }
             }
@@ -202,7 +203,13 @@ final class MallFitmentCollector
         }
 
         foreach ($rows as $key => $row) {
-            $rows[$key]['shop_count'] = max(1, count($shops[$key] ?? []));
+            $rakuten = count($shops[$key]['rakuten'] ?? []);
+            $yahoo = count($shops[$key]['yahoo'] ?? []);
+
+            $rows[$key]['shop_count_rakuten'] = $rakuten;
+            $rows[$key]['shop_count_yahoo'] = $yahoo;
+            // 「複数ショップ記載」はまとめた後のショップ数で判定するので、合計を持つ
+            $rows[$key]['shop_count'] = max(1, $rakuten + $yahoo);
         }
 
         // メーカー別の採用件数（どのメーカーで歩留まりが出ているかを見る）
@@ -288,7 +295,6 @@ final class MallFitmentCollector
                     'bike_model_id' => $model->id,
                     'part_number_normalized' => $row['part_number_normalized'],
                     'frame_code' => $row['frame_code'],
-                    'mall' => $row['mall'],
                 ]);
 
                 if ($fitment->exists) {
@@ -304,6 +310,8 @@ final class MallFitmentCollector
                 $fitment->year_start = $row['year_start'];
                 $fitment->year_end = $row['year_end'];
                 $fitment->shop_count = $row['shop_count'];
+                $fitment->shop_count_rakuten = $row['shop_count_rakuten'];
+                $fitment->shop_count_yahoo = $row['shop_count_yahoo'];
                 $fitment->last_seen_at = $now;
                 $fitment->save();
             }
