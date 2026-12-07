@@ -343,6 +343,30 @@ final class EbayPartExtractor
         return false;
     }
 
+    /**
+     * 明細（出品の詳細）を取りに行く優先度。
+     *
+     * ★ 検索結果に入っているタイトルだけで決める。追加のAPIは叩かない。
+     *   明細の件数には上限（detail_limit）があり、検索の並び順どおりに上から20件見ると、
+     *   純正狙いの検索（OEM / Genuine）で見つかった出品まで届かない
+     *   （2026-12-07 の実測：新しい出品が80件以上見つかったのに純正品番が増えなかった）。
+     *
+     *   2 … タイトルに純正品番の形がある（12345-ABC-000 / 12345-12345）
+     *   1 … タイトルに OEM / Genuine がある
+     *   0 … それ以外（検索の並び順のまま）
+     */
+    public function oemPriority(string $title): int
+    {
+        foreach (self::OEM_TITLE_PATTERNS as $pattern) {
+            if (preg_match($pattern, $title) === 1) {
+                return 2;
+            }
+        }
+
+        // 語の切れ目を見る（「Genuinely」「OEMs」のような語に当てない）
+        return preg_match('/\b(oem|genuine)\b/i', $title) === 1 ? 1 : 0;
+    }
+
     /** 品番の出どころの強さ（mpn > aspects > title）。 */
     public function rank(string $sourceField): int
     {

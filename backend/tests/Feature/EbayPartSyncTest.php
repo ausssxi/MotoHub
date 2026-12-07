@@ -477,3 +477,62 @@ it('収集する車種はクリックの多い順→掲載台数の多い順→�
     $order = app(EbayPartSync::class)->modelsForTonight(5)->pluck('slug')->all();
     expect($order[0])->toBe($plain->slug);
 });
+
+it('明細は、純正の手がかりがあるタイトルを先に見る（件数は増やさない）', function () {
+    $model = syncModel();
+
+    // 手がかりの無い出品を先に20件、純正の手がかりがある出品を後ろに置く
+    // （検索の並び順どおり上から見ると、後ろの3件に届かない）
+    $items = [];
+    for ($i = 0; $i < 20; $i++) {
+        $items[] = [
+            'itemId' => 'v1|plain'.$i.'|0',
+            'title' => 'Kitaco Suzuki GT750 custom part '.$i,
+            'brand' => 'Kitaco',
+            'mpn' => 'TBW'.(2000 + $i),
+            'itemWebUrl' => 'https://www.ebay.com/itm/plain'.$i,
+        ];
+    }
+
+    // 純正品番の形がタイトルにある（優先度2）
+    $items[] = [
+        'itemId' => 'v1|oem1|0',
+        'title' => 'Suzuki GT750 cylinder 11210-31000 NOS',
+        'brand' => 'Suzuki',
+        'mpn' => '11210-31000',
+        'itemWebUrl' => 'https://www.ebay.com/itm/oem1',
+    ];
+    // タイトルに Genuine（優先度1）
+    $items[] = [
+        'itemId' => 'v1|oem2|0',
+        'title' => 'Genuine Suzuki GT750 oil pump',
+        'brand' => 'Suzuki',
+        'mpn' => '16110-31001',
+        'itemWebUrl' => 'https://www.ebay.com/itm/oem2',
+    ];
+    // タイトルに OEM（優先度1）
+    $items[] = [
+        'itemId' => 'v1|oem3|0',
+        'title' => 'OEM Suzuki GT750 points plate',
+        'brand' => 'Suzuki',
+        'mpn' => '32110-31000',
+        'itemWebUrl' => 'https://www.ebay.com/itm/oem3',
+    ];
+
+    // 明細は3件だけ見る（API の上限は変えずに、選び方だけを見る）
+    config(['ebay.sync.detail_limit' => 3, 'ebay.sync.search_limit' => 50]);
+
+    $result = app(EbayPartSync::class)->collectModel($model, new EbayMockSource($items), true);
+
+    // 見た明細は3件のまま
+    expect($result['inspected'])->toBe(3);
+
+    // ★ 後ろに置いた純正の3件が選ばれている
+    expect(EbayPart::pluck('mpn')->sort()->values()->all())
+        ->toBe(['1121031000', '1611031001', '3211031000']);
+
+    // 純正品番の形（優先度2）がいちばん先
+    expect(app(App\Services\Parts\EbayPartExtractor::class)->oemPriority('Suzuki GT750 cylinder 11210-31000 NOS'))->toBe(2)
+        ->and(app(App\Services\Parts\EbayPartExtractor::class)->oemPriority('Genuine Suzuki GT750 oil pump'))->toBe(1)
+        ->and(app(App\Services\Parts\EbayPartExtractor::class)->oemPriority('Kitaco Suzuki GT750 custom part'))->toBe(0);
+});
