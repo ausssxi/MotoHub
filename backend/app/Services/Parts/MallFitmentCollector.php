@@ -47,14 +47,32 @@ final class MallFitmentCollector
     /**
      * 1車種ぶん集める。
      *
-     * @param  array<int, string>  $keywords  検索語に足す部品名（既定は config）
+     * ★ 検索語は「{車種名} {部品名}」と「{車種名} {メーカー名}」の2本立て。
+     *   部品名だけだと、適合を書いているのがプラグ（NGK）にかたよるため
+     *   （2026-12-07 の本番 dry-run：625商品で採用19件、ほぼNGKのプラグ）。
+     *
+     * @param  array<int, string>  $keywords  検索語に足す部品名（既定は config の part_keywords）
+     * @param  array<int, string>|null  $makers  検索語に足すメーカー名。
+     *                                           null なら config の maker_keywords、空配列ならメーカー名では引かない
      * @return array<string, mixed>
      */
-    public function collectModel(BikeModel $model, bool $apply = false, ?int $hits = null, array $keywords = []): array
-    {
+    public function collectModel(
+        BikeModel $model,
+        bool $apply = false,
+        ?int $hits = null,
+        array $keywords = [],
+        ?array $makers = null,
+    ): array {
         $hits = $hits ?? (int) config('mall_fitments.hits', 20);
         $keywords = $keywords !== [] ? $keywords : (array) config('mall_fitments.part_keywords', []);
+        $makers = $makers ?? (array) config('mall_fitments.maker_keywords', []);
         $sleep = max(0, (int) config('mall_fitments.request_interval', 2));
+
+        // 部品名とメーカー名を1つの並びにする（どちらも「車種名 + 語」で引くので扱いは同じ）
+        $keywords = array_values(array_unique(array_merge(
+            array_map('strval', $keywords),
+            array_map('strval', $makers),
+        )));
 
         $knownCodes = $this->knownFrameCodes($model);
         $years = $this->classifier->modelYears($model);
@@ -62,7 +80,7 @@ final class MallFitmentCollector
 
         // 型式ごとの販売年（年式の照合に使う）と、画面に出してよい型式（世代）
         $frameYears = $this->frameYears->yearsOf($model);
-        $displayCodes = $this->frameYears->currentGeneration($model);
+        $displayCodes = $this->frameYears->displayableCodes($model);
 
         $dropped = array_fill_keys([
             MallFitmentExtractor::STATUS_NO_DESCRIPTION,
@@ -89,6 +107,7 @@ final class MallFitmentCollector
             'new_rows' => 0,
             'updated_rows' => 0,
             'maker_unknown' => 0,
+            'by_maker' => [],
             'errors' => [],
             'applied' => false,
             'note' => null,
@@ -185,6 +204,15 @@ final class MallFitmentCollector
         foreach ($rows as $key => $row) {
             $rows[$key]['shop_count'] = max(1, count($shops[$key] ?? []));
         }
+
+        // メーカー別の採用件数（どのメーカーで歩留まりが出ているかを見る）
+        $byMaker = [];
+        foreach ($rows as $row) {
+            $maker = $row['maker'] ?? '（メーカー名なし）';
+            $byMaker[$maker] = ($byMaker[$maker] ?? 0) + 1;
+        }
+        arsort($byMaker);
+        $result['by_maker'] = $byMaker;
 
         // 根拠のショップ数の多い順 → 品番順（見せる順番を安定させる）
         uasort($rows, fn (array $a, array $b) => [$b['shop_count'], $a['part_number']] <=> [$a['shop_count'], $b['part_number']]);

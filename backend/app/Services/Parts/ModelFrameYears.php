@@ -10,7 +10,7 @@ use App\Models\ModelPart;
 use App\Support\MallSearchLink;
 
 /**
- * 型式ごとの販売年と、「その車種ページの世代の型式」を1か所で決める。
+ * 型式ごとの販売年と、「その車種ページに出してよい型式」を1か所で決める。
  *
  * ■ なぜ要るか
  *   1つの車種ページ（nameplate）には、世代の違う型式がぶら下がる。
@@ -20,8 +20,17 @@ use App\Support\MallSearchLink;
  *   2017年〜のページに MC13 の適合を出すと、別の世代のものを出すことになる。
  *
  * ■ 2つの役割
- *   1. yearsOf()         … 型式 => 販売年。取り込み時に「年式が重なるか」を見るのに使う
- *   2. currentGeneration() … その車種ページに出してよい型式
+ *   1. yearsOf()          … 型式 => 販売年。取り込み時に「年式が重なるか」を見るのに使う
+ *   2. displayableCodes() … その車種ページに出してよい型式
+ *
+ * ■ 表示してよいかの判定（displayableCodes）
+ *   ★ 「現行の世代だけ」ではない。**その型式の販売年が、車種の販売年（start_year〜）と
+ *     重なるか**で決める。だから1つのページに複数の世代が並ぶことはある
+ *     （モンキー125 は JB05 と JB03 の両方が 2022年〜 と重なるので、両方出す）。
+ *   ★ 年式が分からない型式は出さない。終わりが開いた curated データ（「2018/02〜」）だけでは、
+ *     旧世代と現行を区別できないため（モンキー125 の JB02 がその形）。
+ *     出なかった型式は parts:mall-fitments の出力に「保存のみ」と出るので、
+ *     根拠が分かったものを config に足していく。
  *
  * ■ 年式の出どころ（この順で強い）
  *   1. config/ebay_model_aliases.php の frame_years（手で足す正。旧世代の終わりを書ける）
@@ -29,9 +38,16 @@ use App\Support\MallSearchLink;
  *   3. その車種自身の型式（bike_models.model_code）は、車種の販売年を使う
  *
  *   2 を混ぜるのは、旧世代の年式が既にそこに入っているため（手で写すと二重管理になる）。
- *   ただし 2 の year_range は「2018/02〜」のように終わりが開いている行が多く、
- *   旧世代なのに現行と重なって見える。だから **表示してよいかの判断（currentGeneration）には
- *   使わない**。表示を許すのは config に書いた型式と、その車種自身の型式だけ。
+ *   ただし 2 は終わりが開いている行が多いので、**表示の許可には使わない**
+ *   （取り込み時の年式チェックにだけ使う）。表示を許すのは 1 と 3 だけ。
+ *
+ * ■ 年式の根拠をどこに書くか
+ *   frame_years の各行には、その年式の根拠をコメントで併記する。根拠に使えるのは：
+ *     - model_fitments / model_parts の year_range（内田が確かめた行。いちばん手近な根拠）
+ *     - 型式の規制記号（2BJ＝平成28年規制／8BJ＝令和2年規制 など）。
+ *       同じ車名で規制記号が変わっていれば、そこが世代の切れ目だと分かる
+ *     - メーカーの発表（プレスリリース・諸元表）
+ *   根拠が無い年式は書かない（書けば「分かっている」ことになってしまう）。
  */
 final class ModelFrameYears
 {
@@ -71,7 +87,11 @@ final class ModelFrameYears
     /**
      * その車種ページに出してよい型式。
      *
-     * 出してよいのは次の2つだけ：
+     * 判定は「その型式の販売年が、車種の販売年（start_year〜）と重なるか」。
+     * 現行の1世代だけに絞るのではないので、重なる世代が複数あれば複数出る
+     * （モンキー125：JB05 と JB03 はどちらも 2022年〜 と重なる）。
+     *
+     * 出してよいのは次の2つ：
      *   - その車種自身の型式（bike_models.model_code）
      *   - config の frame_years に書かれていて、年式がその車種の販売年と重なる型式
      *
@@ -81,7 +101,7 @@ final class ModelFrameYears
      *
      * @return array<int, string>
      */
-    public function currentGeneration(BikeModel $model): array
+    public function displayableCodes(BikeModel $model): array
     {
         $out = [];
 

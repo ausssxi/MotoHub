@@ -76,7 +76,9 @@ function fakeMalls(array $rakuten, array $yahoo = []): void
         'services.yahoo_shopping.valuecommerce_sid' => '',
         'services.yahoo_shopping.valuecommerce_pid' => '',
         // テストでは1検索だけにして、待機も入れない
+        // （メーカー名の検索も止める。止めないと同じフェイクが何度も返って件数が増える）
         'mall_fitments.part_keywords' => ['パーツ'],
+        'mall_fitments.maker_keywords' => [],
         'mall_fitments.request_interval' => 0,
     ]);
 
@@ -291,7 +293,7 @@ it('型式ごとの販売年は config の frame_years を正とする', functio
         ]);
 
     // 画面に出すのは、車種の販売年（2017年〜）と重なる型式だけ
-    expect($frameYears->currentGeneration($model))->toBe(['MC49']);
+    expect($frameYears->displayableCodes($model))->toBe(['MC49']);
 });
 
 it('旧世代の型式は保存するが画面には出さない', function () {
@@ -336,6 +338,66 @@ it('旧世代の型式は保存するが画面には出さない', function () {
         ->assertSee('HB6-1234')
         ->assertDontSee('CR6HSA-9')
         ->assertDontSee('MC13');
+});
+
+it('販売年が重なる型式は、世代が違っても画面に出す', function () {
+    // モンキー125：ページの型式は JB05（2022年〜）。JB03（2021/09〜）も 2022年〜 と重なる
+    $mfr = Manufacturer::where('slug', 'honda')->first()
+        ?? Manufacturer::forceCreate(['name' => 'ホンダ', 'slug' => 'honda']);
+
+    $model = BikeModel::forceCreate([
+        'manufacturer_id' => $mfr->id,
+        'name' => 'モンキー125',
+        'display_name' => 'モンキー125',
+        'slug' => 'monkey-125',
+        'displacement' => 124,
+        'model_code' => 'ホンダ・8BJ-JB05',
+    ]);
+
+    config(['ebay_model_aliases.monkey-125' => [
+        'aliases' => ['Monkey 125', 'JB05'],
+        'start_year' => 2022,
+        'frame_years' => ['JB03' => [2021, null], 'JB02' => [2018, 2021]],
+    ]]);
+
+    $codes = app(App\Services\Parts\ModelFrameYears::class)->displayableCodes($model);
+
+    // JB05（ページの型式）と JB03（2021年〜で重なる）は出す。JB02（2018-2021）は出さない
+    expect($codes)->toContain('JB05')
+        ->toContain('JB03')
+        ->not->toContain('JB02');
+});
+
+it('メーカー名でも検索する（部品名だけだとプラグにかたよるため）', function () {
+    $model = mallModel();
+
+    fakeMalls([
+        ['name' => 'キタコ HB6-1234 ハンドル レブル250', 'caption' => '【適合車種】レブル250 MC49', 'shop' => 'ショップA'],
+    ]);
+
+    // fakeMalls は部品名を1つに絞るので、メーカー名はここで与える
+    $result = app(MallFitmentCollector::class)->collectModel($model, false, 20, ['パーツ'], ['キタコ', 'デイトナ']);
+
+    expect($result['queries'])->toBe([
+        'レブル250 パーツ',
+        'レブル250 キタコ',
+        'レブル250 デイトナ',
+    ]);
+
+    // メーカー別の採用件数を出す
+    expect($result['by_maker'])->toBe(['キタコ' => 1]);
+});
+
+it('メーカー名で引かない指定もできる', function () {
+    $model = mallModel();
+
+    fakeMalls([
+        ['name' => 'キタコ HB6-1234 ハンドル レブル250', 'caption' => '【適合車種】レブル250 MC49', 'shop' => 'ショップA'],
+    ]);
+
+    $result = app(MallFitmentCollector::class)->collectModel($model, false, 20, ['パーツ'], []);
+
+    expect($result['queries'])->toBe(['レブル250 パーツ']);
 });
 
 it('型式を持っていない車種は集めない', function () {

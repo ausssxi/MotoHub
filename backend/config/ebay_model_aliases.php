@@ -143,7 +143,16 @@ return [
     'majesty-s' => ['Majesty S', 'SG52J'],
     'maxam' => ['Maxam', 'SG21J'],
     'monkey' => ['Monkey', 'AB27'],
-    'monkey-125' => ['aliases' => ['Monkey 125', 'JB05'], 'start_year' => 2022],
+    // JB05（この車種ページの型式）と JB03 はどちらも 2022年〜 と重なるので、両方を画面に出す。
+    //   JB03 … 2021/09〜。根拠: model_fitments の battery 行「8BJ-JB03（2021/09〜）」
+    //   JB02 … 2018/07〜2021。根拠: model_fitments の battery 行「2BJ-JB02（2018/07〜）」と、
+    //          後継 8BJ-JB03 の 2021/09。規制記号が 2BJ（平成28年規制）→ 8BJ（令和2年規制）で
+    //          変わっており、ここが世代の切れ目
+    'monkey-125' => [
+        'aliases' => ['Monkey 125', 'JB05'],
+        'start_year' => 2022,
+        'frame_years' => ['JB03' => [2021, null], 'JB02' => [2018, 2021]],
+    ],
     'mt-03' => ['MT-03', 'RH25J'],
     'mt-07' => ['MT-07', 'RM48J'],
     'mt-09' => ['MT-09', 'RN87J'],
@@ -167,7 +176,9 @@ return [
     'pcx-125' => ['PCX125', 'JK05'],
     'pcx-160' => ['PCX160', 'KF47'],
     'rebel-1100' => ['Rebel 1100', 'SC87'],
-    // MC49は2017年〜。旧CMX250（1985-2016＝MC13）を外すため
+    // MC49は2017年〜。旧CMX250（MC13）を外すため
+    //   MC49 … 2017年〜。根拠: model_fitments の plug 行「MC49（2017/04〜）」
+    //   MC13 … 1985-2016。根拠: 旧CMX250（レブル）の販売期間。MC49 が2017年に出るまでの世代
     'rebel-250' => [
         'aliases' => ['Rebel 250', 'MC49'],
         'start_year' => 2017,
@@ -185,8 +196,13 @@ return [
         'start_year' => 2022,
         'frame_years' => ['JA59' => [2022, null], 'JA61' => [2022, null]],
     ],
-    // AA09が現行。AA01（2007/09〜2012/04）・AA04（2012/05〜2017/10）は別の世代
-    // （年式は model_fitments の year_range に入っていたものを使った）
+    // AA09が現行。AA01・AA04 は別の世代
+    //   AA09 … 2017/11〜。根拠: model_fitments の plug 行「AA09（2017/11〜）」
+    //   AA04 … 2012/05〜2017/10。根拠: model_fitments の plug 行（終わりまで入っている）
+    //   AA01 … 2007/09〜2012/04。根拠: 同上
+    // ★ AA06 は curated 行では「2BH-AA06/2BH-AA09（2018/02〜）」と AA09 と同じ行に並んでいる。
+    //   年式だけでは AA09 の世代と区別できない（兄弟車の型式の可能性）ので、ここには入れない＝画面に出さない。
+    //   AA06 が何かの根拠が取れたら足すこと。
     'super-cub-50' => [
         'aliases' => ['Super Cub 50', 'AA09'],
         'start_year' => 2022,
