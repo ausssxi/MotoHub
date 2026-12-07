@@ -223,3 +223,115 @@ it('管理画面のeBay品番一覧は管理者だけが開け、非表示に切
 
     expect($part->fresh()->is_hidden)->toBeTrue();
 });
+
+// ------------------------------------------------------------------
+// パーツマップの部品の行に出す「純正品番（eBay出品）」。
+//   対応表は config/ebay_part_zones.php（出品の末端カテゴリ → 部品のキー）。
+// ------------------------------------------------------------------
+
+/**
+ * 品番1件と、その根拠の出品1件を作る。
+ *
+ * @param  array<string, mixed>  $attrs
+ */
+function zonePart(BikeModel $model, string $mpn, ?string $categoryId, array $attrs = []): EbayPart
+{
+    $part = EbayPart::create(array_merge([
+        'bike_model_id' => $model->id,
+        'mpn' => str_replace('-', '', $mpn),
+        'mpn_raw' => $mpn,
+        'brand' => 'Suzuki',
+        'category' => 'genuine',
+        'source' => 'mpn',
+        'live_count' => 1,
+        'first_seen_at' => now(),
+        'last_seen_at' => now(),
+    ], $attrs));
+
+    $part->sources()->create([
+        'item_id' => 'v1|zone'.$part->id.'|0',
+        'title' => $mpn.' のタイトル',
+        'category_id' => $categoryId,
+        'category_path' => $categoryId === null ? null : '6000|6028|10063|'.$categoryId,
+        'item_web_url' => 'https://www.ebay.com/itm/zone'.$part->id,
+        'is_live' => true,
+        'checked_at' => now(),
+    ]);
+
+    return $part;
+}
+
+it('対応表にあるカテゴリの純正品番は、部品の行に出て下のまとめ枠からは消える', function () {
+    $model = pageModel();
+
+    // モールAPIは叩かせない（キーを空にすると searchProducts が空を返す）
+    config([
+        'services.rakuten.app_id' => '', 'services.rakuten.access_key' => '',
+        'services.yahoo_shopping.client_id' => '',
+        // 177925 = Brake Pads → ブレーキパッド（前・後）
+        'ebay_part_zones' => ['177925' => ['brake_pad_front', 'brake_pad_rear'], '177926' => []],
+    ]);
+
+    zonePart($model, '59100-31010', '177925');   // ブレーキパッドのカテゴリ
+    zonePart($model, '54401-31000', '177926');   // 対応なしのカテゴリ
+    zonePart($model, '13370-31010', null);       // カテゴリが分からない品番
+
+    // 部品の行（front_wheel の2番目＝ブレーキパッド（前））
+    $html = $this->get(route('bikes.model_part_items', ['suzuki', 'gt750', 'front_wheel', 1]))
+        ->assertOk()->getContent();
+
+    expect($html)->toContain('純正品番（eBay出品）')
+        ->toContain('59100-31010')
+        ->toContain('MotoHubは適合を確認していません')
+        ->toContain('rel="noopener sponsored"')
+        ->toContain('data-part-click="ebay"')
+        // 別のカテゴリの品番は、この部品の行には出さない
+        ->not->toContain('54401-31000')
+        ->not->toContain('13370-31010');
+
+    // 下のまとめ枠からは、行に出したものが消えている（二重に出さない）
+    $page = $this->get(route('bikes.model_parts', ['suzuki', 'gt750']))->assertOk()->getContent();
+
+    expect($page)->toContain('eBayで出品中の品番')
+        ->toContain('54401-31000')
+        ->toContain('13370-31010')
+        ->not->toContain('59100-31010');
+});
+
+it('社外パーツの品番は部品の行に出さない（枠のラベルは純正品番）', function () {
+    $model = pageModel();
+
+    config([
+        'services.rakuten.app_id' => '', 'services.rakuten.access_key' => '',
+        'services.yahoo_shopping.client_id' => '',
+        'ebay_part_zones' => ['177925' => ['brake_pad_front']],
+    ]);
+
+    zonePart($model, 'KITACO-9999', '177925', ['category' => 'aftermarket', 'brand' => 'Kitaco']);
+
+    $html = $this->get(route('bikes.model_part_items', ['suzuki', 'gt750', 'front_wheel', 1]))
+        ->assertOk()->getContent();
+
+    expect($html)->not->toContain('純正品番（eBay出品）')
+        ->not->toContain('KITACO-9999');
+
+    // 社外は下のまとめ枠に残る
+    $page = $this->get(route('bikes.model_parts', ['suzuki', 'gt750']))->assertOk()->getContent();
+    expect($page)->toContain('社外パーツ')->toContain('KITACO-9999');
+});
+
+it('対応表の状況と車種ごとの件数を一覧できる', function () {
+    $model = pageModel();
+
+    config(['ebay_part_zones' => ['177925' => ['brake_pad_front', 'brake_pad_rear']]]);
+
+    zonePart($model, '59100-31010', '177925');
+    zonePart($model, '54401-31000', '177999');   // 対応表にないカテゴリ
+
+    $this->artisan('parts:ebay-zone-coverage')
+        ->expectsOutputToContain('カテゴリ別')
+        ->expectsOutputToContain('★ 対応表にないカテゴリ: 1件')
+        ->expectsOutputToContain('車種別')
+        ->expectsOutputToContain('/bikes/suzuki/gt750/parts')
+        ->assertSuccessful();
+});

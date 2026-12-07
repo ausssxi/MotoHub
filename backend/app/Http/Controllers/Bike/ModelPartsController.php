@@ -60,6 +60,13 @@ final class ModelPartsController extends Controller
 
         $map = $this->partZones->forModel($model);
 
+        // ★ 部品の行に出す純正品番は、下のまとめ枠からは外す（同じ品番を二重に出さない）。
+        //   対応表（config/ebay_part_zones.php）にあっても、その部品がこのページに無ければ
+        //   下の枠に残る。
+        $partKeys = collect($map['zones'])
+            ->flatMap(fn (array $zone) => collect($zone['items'])->pluck('key'))
+            ->filter()->unique()->values()->all();
+
         return view('bikes.model_parts', [
             'model' => $model,
             'groups' => $groups,
@@ -69,8 +76,12 @@ final class ModelPartsController extends Controller
             'bodyType' => $map['body_type'],
             'hotspots' => $this->partZones->hotspots($map['body_type']),
             'modelCode' => $map['model_code'],
-            // eBayで出品中の品番（自動収集）。適合データとは別枠で出す
-            'ebayParts' => $this->ebayParts->forModel($model),
+            // eBayで出品中の品番（自動収集）。適合データとは別枠で出す。
+            // 部品の行に出すものは、この枠からは外す
+            'ebayParts' => $this->ebayParts->forModel(
+                $model,
+                $this->ebayParts->partIdsInZones($model, $partKeys),
+            ),
             // 社外品の適合（ショップ記載・自動収集）。MotoHub確認済みの適合とは別枠・別ラベル
             'aftermarketFitments' => $this->aftermarketFitments->forModel($model),
             // 「適合」が1件も無いページは noindex（側面図と検索リンクだけの薄いページを量産しない）

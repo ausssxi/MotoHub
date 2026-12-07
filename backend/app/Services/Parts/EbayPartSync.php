@@ -491,6 +491,7 @@ final class EbayPartSync
             //   取れたときだけ入れる（取れなかったときに消さない）
             'category_id' => $fresh['category_id'] ?? $row->category_id,
             'category_path' => $fresh['category_path'] ?? $row->category_path,
+            'category_name_path' => $fresh['category_name_path'] ?? $row->category_name_path,
             'image_url' => $fresh['image_url'] ?? $row->image_url,
             'item_web_url' => $fresh['item_web_url'] ?? $row->item_web_url,
             'item_affiliate_web_url' => $fresh['item_affiliate_web_url'] ?? $row->item_affiliate_web_url,

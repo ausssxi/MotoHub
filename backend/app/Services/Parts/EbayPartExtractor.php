@@ -147,6 +147,8 @@ final class EbayPartExtractor
             // 出品のカテゴリ。「本当にバイクの部品か」を後からでも判断できるように残す
             'category_id' => $this->categoryId($item, $summary),
             'category_path' => $this->categoryIdPath($item),
+            // 名前の並びは対応表（config/ebay_part_zones.php）を作るときに読むためだけに持つ
+            'category_name_path' => $this->categoryNamePath($item),
             // 画像はeBayのURLをそのまま使う（ダウンロード・保存はしない）
             'image_url' => $this->firstUrl([
                 $item['image']['imageUrl'] ?? null,
@@ -212,6 +214,22 @@ final class EbayPartExtractor
     public function categoryIdPath(array $item): ?string
     {
         $path = trim((string) ($item['categoryIdPath'] ?? ''));
+
+        return $path === '' ? null : mb_substr($path, 0, 255);
+    }
+
+    /**
+     * 出品のカテゴリ名の並び（eBayの categoryPath）。
+     *
+     * 「eBay Motors|Parts & Accessories|Motorcycle & Scooter Parts|Brakes & Brake Parts|Brake Pads」
+     *
+     * ★ 判定には使わない（判定はIDの並び）。対応表を作るときに人が読むためだけに持つ。
+     *
+     * @param  array<string, mixed>  $item
+     */
+    public function categoryNamePath(array $item): ?string
+    {
+        $path = trim((string) ($item['categoryPath'] ?? ''));
 
         return $path === '' ? null : mb_substr($path, 0, 255);
     }

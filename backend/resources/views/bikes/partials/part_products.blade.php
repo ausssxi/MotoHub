@@ -26,6 +26,53 @@
         </p>
     @endif
 
+    {{-- 純正品番（eBay出品）。この部品に対応づけられたカテゴリの品番だけ（config/ebay_part_zones.php）。
+         ★ 「適合（MotoHub確認済み）」とは別のラベル。MotoHubは適合を確認していない。
+         ★ 出るのは「出品中」かつ「6時間以内に確認した」出品だけ（規約 8.1(c)）。
+         ★ 価格はその出品の価格をそのまま出す（平均・相場は出さない＝8.1(d)）。 --}}
+    @if(!empty($ebayParts))
+        <div class="mt-3 rounded-xl border border-line bg-white p-3">
+            <p class="text-xs font-bold text-ink">純正品番（eBay出品）</p>
+            <p class="mt-0.5 text-[11px] leading-relaxed text-muted">
+                eBay（アメリカ）の出品から自動で集めた品番です。MotoHubは適合を確認していません。
+                購入前に商品ページで適合をご確認ください。
+            </p>
+
+            <ul class="mt-2 space-y-2">
+                @foreach($ebayParts as $ebayPart)
+                    @php($ebaySource = $ebayPart['sources'][0] ?? null)
+                    <li class="flex flex-wrap items-center gap-2 border-t border-line pt-2 first:border-t-0 first:pt-0">
+                        <span class="font-numeric text-sm font-bold text-ink">{{ $ebayPart['mpn'] }}</span>
+
+                        @if($ebayPart['brand'])
+                            <span class="text-[11px] text-muted">{{ $ebayPart['brand'] }}</span>
+                        @endif
+
+                        <span @class([
+                            'rounded-full px-2 py-0.5 text-[11px]',
+                            'bg-base-100 font-bold text-ink' => $ebayPart['has_frame_code'],
+                            'text-muted' => ! $ebayPart['has_frame_code'],
+                        ])>{{ $ebayPart['frame_code_label'] }}</span>
+
+                        @if($ebaySource && $ebaySource['price'])
+                            <span class="font-numeric text-[11px] text-muted">{{ $ebaySource['price'] }}</span>
+                        @endif
+
+                        @if($ebaySource && $ebaySource['url'])
+                            <a href="{{ $ebaySource['url'] }}" target="_blank" rel="noopener sponsored"
+                               data-part-click="ebay"
+                               data-part-zone="{{ $item['zone'] }}"
+                               data-part-key="{{ $item['key'] }}"
+                               class="ml-auto inline-flex min-h-[36px] shrink-0 items-center rounded-full bg-base-100 px-3 text-xs font-bold text-ink transition-colors hover:text-accent-text">
+                                eBayで見る
+                            </a>
+                        @endif
+                    </li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
     @if($products !== [])
         <ul class="mt-3 space-y-2">
             @foreach($products as $product)
