@@ -145,3 +145,44 @@ it('説明には数字を入れない（査定額・実績件数などを書か�
             ->toBe(0, '「'.($service['name'] ?? '?').'」の説明に数字が入っている: '.$note);
     }
 });
+
+// ------------------------------------------------------------------
+// 車種ページの買取CTA（株式会社パッション）。
+// ★ model_detail は SQLite では描画できないので、ブレードの静的ガードで見る
+//   （ModelInventoryPlacementTest と同じやり方）。
+// ------------------------------------------------------------------
+
+function buybackModelDetailBlade(): string
+{
+    return (string) file_get_contents(resource_path('views/bikes/model_detail.blade.php'));
+}
+
+it('車種ページの買取CTAは、config/buyback.php の passion を使う', function () {
+    $blade = buybackModelDetailBlade();
+
+    expect($blade)->toContain("BuybackServices::find('passion')")
+        // URLと計測画像は buyback 側から取る
+        ->toContain("\$passionBuyback['url']")
+        ->toContain("\$passionBuyback['imp_url']")
+        // 古い config のURL・計測URLはもう読まない
+        ->not->toContain("config('bike.passion_affiliate.url')")
+        ->not->toContain("config('bike.passion_affiliate.imp_url')")
+        // 表示の文言（提供元・ボタン）は今までどおり
+        ->toContain("config('bike.passion_affiliate.provider')")
+        ->toContain("config('bike.passion_affiliate.label')");
+});
+
+it('車種ページから /sell のまとめ枠へ飛べる', function () {
+    $blade = buybackModelDetailBlade();
+
+    expect($blade)->toContain('ほかの買取サービスも比べる')
+        ->toContain("route('sell.index') }}#buyback-services");
+});
+
+it('車種ページの買取枠は1つだけ（増やさない）', function () {
+    $blade = buybackModelDetailBlade();
+
+    // 買取の枠を増やすときは、この数を意図して変えること
+    expect(substr_count($blade, 'buyback_services'))->toBe(0)
+        ->and(substr_count($blade, 'BuybackServices::find'))->toBe(1);
+});

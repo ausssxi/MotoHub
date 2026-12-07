@@ -59,18 +59,18 @@ return [
     // 実データ検証済（在庫あり店=1・top店share≈100%）。在庫0個店ページを「全国在庫への入口」として
     // 最適化する唯一の対象（店舗別型/混在型は付けない＝従来通り自店在庫・一切変更しない）。
     'chains' => [
-        'red-baron'   => ['name' => 'レッドバロン', 'patterns' => ['レッドバロン', 'red baron'], 'national_stock' => true],
-        'bikeo'       => ['name' => 'バイク王',     'pattern' => 'バイク王'],
-        'bikekan'     => ['name' => 'バイク館',     'pattern' => 'バイク館', 'guide_slug' => 'bikekan-used-bike-guide-2026'],
-        'scs'         => ['name' => 'SCS',          'pattern' => 'SCS'],
-        'naps'        => ['name' => 'ナップス',     'pattern' => 'ナップス', 'national_stock' => true],
-        'ricoland'    => ['name' => 'ライコランド', 'pattern' => 'ライコランド'],
-        'sox'         => ['name' => 'バイカーズステーションSOX', 'patterns' => ['ソックス', 'sox']],
-        'bikeland'    => ['name' => 'バイクランド', 'pattern' => 'バイクランド'],
+        'red-baron' => ['name' => 'レッドバロン', 'patterns' => ['レッドバロン', 'red baron'], 'national_stock' => true],
+        'bikeo' => ['name' => 'バイク王',     'pattern' => 'バイク王'],
+        'bikekan' => ['name' => 'バイク館',     'pattern' => 'バイク館', 'guide_slug' => 'bikekan-used-bike-guide-2026'],
+        'scs' => ['name' => 'SCS',          'pattern' => 'SCS'],
+        'naps' => ['name' => 'ナップス',     'pattern' => 'ナップス', 'national_stock' => true],
+        'ricoland' => ['name' => 'ライコランド', 'pattern' => 'ライコランド'],
+        'sox' => ['name' => 'バイカーズステーションSOX', 'patterns' => ['ソックス', 'sox']],
+        'bikeland' => ['name' => 'バイクランド', 'pattern' => 'バイクランド'],
         'honda-dream' => ['name' => 'ホンダドリーム', 'pattern' => 'ホンダドリーム'],
         'kawasaki-plaza' => ['name' => 'カワサキプラザ', 'pattern' => 'カワサキプラザ'],
-        'ysp'         => ['name' => 'YSP',         'pattern' => 'YSP'],
-        'sbs'         => ['name' => 'SBS（スズキバイクショップ）', 'pattern' => 'ＳＢＳ'],
+        'ysp' => ['name' => 'YSP',         'pattern' => 'YSP'],
+        'sbs' => ['name' => 'SBS（スズキバイクショップ）', 'pattern' => 'ＳＢＳ'],
         // 追加（在庫確認済）。REVERSE AUTO / Reverse Auto の英字表記も吸収。
         'reverse-auto' => ['name' => 'リバースオート', 'patterns' => ['リバースオート', 'reverse auto']],
     ],
@@ -82,18 +82,18 @@ return [
     // ★キーは public/js/riders/map.js の BRAND_DEALERS と一致させること（色/ラベルは map.js 側）。
     // 別名は Shop::makerDealer 内で同じ正規化（全角→半角・小文字・空白/中黒除去）をかけて部分一致。
     'maker_dealer_brands' => [
-        'harley'        => ['ハーレー', 'harley'],
-        'triumph'       => ['トライアンフ', 'triumph'],
-        'bmw'           => ['bmw'],
-        'ktm'           => ['ktm'],
-        'ducati'        => ['ドゥカティ', 'ducati'],
-        'husqvarna'     => ['ハスクバーナ', 'husqvarna', 'husq'],
-        'vespa'         => ['ベスパ', 'vespa'],
-        'kymco'         => ['キムコ', 'kymco'],
-        'aprilia'       => ['アプリリア', 'aprilia'],
-        'indian'        => ['インディアン', 'indian'],
+        'harley' => ['ハーレー', 'harley'],
+        'triumph' => ['トライアンフ', 'triumph'],
+        'bmw' => ['bmw'],
+        'ktm' => ['ktm'],
+        'ducati' => ['ドゥカティ', 'ducati'],
+        'husqvarna' => ['ハスクバーナ', 'husqvarna', 'husq'],
+        'vespa' => ['ベスパ', 'vespa'],
+        'kymco' => ['キムコ', 'kymco'],
+        'aprilia' => ['アプリリア', 'aprilia'],
+        'indian' => ['インディアン', 'indian'],
         'royal-enfield' => ['ロイヤルエンフィールド', 'royalenfield', 'royal enfield'],
-        'beta'          => ['ベータ', 'beta'],
+        'beta' => ['ベータ', 'beta'],
     ],
 
     // ランキングの設定
@@ -106,12 +106,16 @@ return [
 
     // 車種詳細「相場・価格」タブの買取CTA（株式会社パッション・個人情報不要の相場シミュレーター）。
     // url 未設定なら枠を出さない（theft/school affiliate と同型）。本番は config:cache 前提のため blade からは config() 経由で参照する。
+    // ★ 2026-12-07：リンクURLと計測URLは config/buyback.php の passion
+    //   （.env の BUYBACK_PASSION_URL / BUYBACK_PASSION_IMP_URL）に一本化した。
+    //   /sell のまとめ枠と車種ページの買取CTAで同じURLを使うため。
+    //   下の url / imp_url はもう読んでいない（PASSION_AFFILIATE_URL / _IMP_URL も不要）。
+    //   provider / label は表示の文言としてこのまま使う。
     'passion_affiliate' => [
-        'url'      => env('PASSION_AFFILIATE_URL', ''),
-        // 任意: インプレッション計測URL。設定時のみ 1x1 img を出す。
-        'imp_url'  => env('PASSION_AFFILIATE_IMP_URL', ''),
+        'url' => env('PASSION_AFFILIATE_URL', ''),      // 未使用（BUYBACK_PASSION_URL を見る）
+        'imp_url' => env('PASSION_AFFILIATE_IMP_URL', ''),  // 未使用（BUYBACK_PASSION_IMP_URL を見る）
         'provider' => env('PASSION_AFFILIATE_PROVIDER', '株式会社パッション'),
         // CTAボタンのアンカーテキスト。
-        'label'    => env('PASSION_AFFILIATE_LABEL', '無料で買取相場を見る'),
+        'label' => env('PASSION_AFFILIATE_LABEL', '無料で買取相場を見る'),
     ],
 ];
