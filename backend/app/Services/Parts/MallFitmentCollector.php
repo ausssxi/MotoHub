@@ -173,6 +173,10 @@ final class MallFitmentCollector
 
                     $rows[$key] ??= [
                         'frame_code' => $frameCode,
+                        // モールのジャンル（事実）。パーツマップの部品に対応づけるのに使う
+                        'rakuten_genre_id' => null,
+                        'yahoo_category_id' => null,
+                        'yahoo_category_name' => null,
                         // 画面に出すのはその車種の世代の型式だけ（保存は型式ごとに行う）
                         'displayed' => in_array($frameCode, $displayCodes, true),
                         'maker' => $verdict['maker'],
@@ -188,6 +192,16 @@ final class MallFitmentCollector
                     $rows[$key]['jan'] ??= $verdict['jan'];
                     $rows[$key]['year_start'] ??= $verdict['year_start'];
                     $rows[$key]['year_end'] ??= $verdict['year_end'];
+
+                    // ジャンルはモールごとに持つ（最初に見つかったものを採る）
+                    $genreId = trim((string) ($product['genre_id'] ?? ''));
+                    if ($genreId !== '' && $mall === 'rakuten') {
+                        $rows[$key]['rakuten_genre_id'] ??= $genreId;
+                    }
+                    if ($genreId !== '' && $mall === 'yahoo') {
+                        $rows[$key]['yahoo_category_id'] ??= $genreId;
+                        $rows[$key]['yahoo_category_name'] ??= trim((string) ($product['genre_name'] ?? '')) ?: null;
+                    }
 
                     // ショップ名は「数」を出すためだけに使う（保存も返却もしない）。
                     // モールごとに数えてから足す（同じ店名が両モールにあっても別の店として数える）
@@ -359,6 +373,10 @@ final class MallFitmentCollector
                 $fitment->shop_count = $row['shop_count'];
                 $fitment->shop_count_rakuten = $row['shop_count_rakuten'];
                 $fitment->shop_count_yahoo = $row['shop_count_yahoo'];
+                // ジャンルは取れたときだけ入れる（取れなかったときに消さない）
+                $fitment->rakuten_genre_id = $row['rakuten_genre_id'] ?? $fitment->rakuten_genre_id;
+                $fitment->yahoo_category_id = $row['yahoo_category_id'] ?? $fitment->yahoo_category_id;
+                $fitment->yahoo_category_name = $row['yahoo_category_name'] ?? $fitment->yahoo_category_name;
                 $fitment->last_seen_at = $now;
                 $fitment->save();
             }

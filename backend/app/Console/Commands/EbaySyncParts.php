@@ -99,6 +99,13 @@ final class EbaySyncParts extends Command
 
             $this->line('  送信: '.json_encode($model['params'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
 
+            // 検索語ごとに、新しく増えた出品の数（純正狙いの効き具合）
+            if (count($model['queries'] ?? []) > 1) {
+                foreach ($model['queries'] as $queryText => $added) {
+                    $this->line('    「'.$queryText.'」→ 新しく '.$added.'件');
+                }
+            }
+
             if ($model['retried_without_compatibility']) {
                 $this->warn('  適合（Year/Make/Model）付きでは取れなかったので、適合を外して引き直しました。');
             } elseif ($model['compatibility_skipped']) {

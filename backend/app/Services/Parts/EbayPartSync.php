@@ -97,10 +97,17 @@ final class EbayPartSync
      *
      * @param  string|null  $categoryId  検索に使うカテゴリ（省略時は config('ebay.category_id')）。
      *                                   カテゴリを変えて件数を比べる parts:ebay-category-compare 用。
+     * @param  bool  $withOemQueries  純正狙いの検索語（OEM / Genuine）も使うか。
+     *                                件数を比べる parts:ebay-query-compare 用に切れるようにしている。
      * @return array<string, mixed>
      */
-    public function collectModel(BikeModel $model, BrowseSource $source, bool $apply = false, ?string $categoryId = null): array
-    {
+    public function collectModel(
+        BikeModel $model,
+        BrowseSource $source,
+        bool $apply = false,
+        ?string $categoryId = null,
+        bool $withOemQueries = true,
+    ): array {
         $apply = $apply && $this->applyEnabled();
 
         // ★ 別名（config/ebay_model_aliases.php）が無い車種は収集しない。
@@ -110,7 +117,8 @@ final class EbayPartSync
             return $this->emptyResult($model, 'この車種は別名表（config/ebay_model_aliases.php）に無いので収集しません。');
         }
 
-        $query = $this->extractor->query($model);
+        $queries = $this->extractor->queries($model, $withOemQueries);
+        $query = $queries[0];
         $categoryId = trim((string) ($categoryId ?? config('ebay.category_id', '10063'))) ?: null;
         $searchLimit = (int) config('ebay.sync.search_limit', 50);
         $detailLimit = (int) config('ebay.sync.detail_limit', 20);
@@ -124,6 +132,34 @@ final class EbayPartSync
         if ($compatibility !== [] && (! $search['ok'] || $search['items'] === [])) {
             $search = $source->search($query, $categoryId, [], $searchLimit);
             $retried = true;
+        }
+
+        // ★ 2本目以降（純正狙い）の検索。適合は付けない（1本目で判断済み）。
+        //   同じ出品は itemId で重複を除くので、明細を2度取りに行くことはない。
+        $items = $search['items'];
+        $seen = [];
+        foreach ($items as $item) {
+            $seen[(string) ($item['itemId'] ?? '')] = true;
+        }
+
+        $perQuery = [$query => count($items)];
+
+        foreach (array_slice($queries, 1) as $extraQuery) {
+            $extra = $source->search($extraQuery, $categoryId, [], $searchLimit);
+            $added = 0;
+
+            foreach ($extra['items'] as $item) {
+                $itemId = (string) ($item['itemId'] ?? '');
+                if ($itemId === '' || isset($seen[$itemId])) {
+                    continue;
+                }
+
+                $seen[$itemId] = true;
+                $items[] = $item;
+                $added++;
+            }
+
+            $perQuery[$extraQuery] = $added;
         }
 
         $makerSlug = $model->manufacturer->slug ?? null;
@@ -147,7 +183,7 @@ final class EbayPartSync
         // 「何が入ってきているか」を目で見るためのもの。保存はしない
         $categories = [];
 
-        foreach (array_slice($search['items'], 0, $detailLimit) as $summary) {
+        foreach (array_slice($items, 0, $detailLimit) as $summary) {
             $itemId = (string) ($summary['itemId'] ?? '');
             if ($itemId === '') {
                 continue;
@@ -285,6 +321,8 @@ final class EbayPartSync
         return [
             'model' => $model,
             'query' => $query,
+            // 検索語ごとに「新しく増えた出品の数」（純正狙いの効き具合を見る）
+            'queries' => $perQuery,
             'params' => $search['params'],
             'ok' => $search['ok'],
             'total' => $search['total'],
@@ -292,7 +330,7 @@ final class EbayPartSync
             'error' => $search['error'] ?? null,
             'retried_without_compatibility' => $retried,
             'compatibility_skipped' => (bool) ($search['compatibility_skipped'] ?? false),
-            'searched' => count($search['items']),
+            'searched' => count($items),
             'inspected' => $inspected,
             'skipped_no_part_number' => $skipped,
             'dropped' => $dropped,
@@ -315,6 +353,7 @@ final class EbayPartSync
         return [
             'model' => $model,
             'query' => '',
+            'queries' => [],
             'params' => [],
             'ok' => true,
             'total' => null,

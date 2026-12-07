@@ -106,6 +106,8 @@ final class PartProductListService
             'products' => $this->withShopFitments($model, $result['products']),
             // この部品に対応づけられたeBayの純正品番（config/ebay_part_zones.php）
             'ebayParts' => $this->ebayParts->forPartKey($model, (string) ($item['key'] ?? '')),
+            // この部品に対応づけられた社外品の適合（config/mall_part_zones.php）
+            'shopFitments' => $this->shopFitments->forPartKey($model, (string) ($item['key'] ?? '')),
             'query' => $query,
             'fallback_used' => $fallbackUsed,
             'unavailable' => $result['unavailable'],

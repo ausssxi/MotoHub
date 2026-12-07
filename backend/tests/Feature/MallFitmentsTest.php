@@ -91,6 +91,8 @@ function fakeMalls(array $rakuten, array $yahoo = []): void
                 'itemPrice' => 3000,
                 'itemUrl' => 'https://item.rakuten.co.jp/shop/item'.$n,
                 'shopName' => $i['shop'] ?? 'ショップA',
+                // 楽天はジャンルIDを返す（ジャンル名は返さない）
+                'genreId' => $i['genre'] ?? '',
                 'mediumImageUrls' => [],
             ]], $rakuten, array_keys($rakuten)),
         ]),
@@ -103,6 +105,8 @@ function fakeMalls(array $rakuten, array $yahoo = []): void
                 'url' => 'https://store.shopping.yahoo.co.jp/shop/item'.$n,
                 'seller' => ['name' => $i['shop'] ?? 'ショップY'],
                 'brand' => ['name' => $i['brand'] ?? ''],
+                // Yahoo!はジャンルIDと名前を返す
+                'genreCategory' => ['id' => $i['genre'] ?? '', 'name' => $i['genre_name'] ?? ''],
                 'image' => [],
             ], $yahoo, array_keys($yahoo)),
         ]),
@@ -701,4 +705,103 @@ it('コマンドは既定 dry-run で、採用した適合と捨てた理由を�
         ->assertSuccessful();
 
     expect(AftermarketFitment::count())->toBe(0);
+});
+
+it('モールのジャンルを保存し、対応表にあるジャンルは部品の行に出す', function () {
+    $model = mallModel();
+
+    fakeMalls(
+        [[
+            'name' => 'キタコ HB6-1234 ブレーキパッド レブル250',
+            'caption' => '【適合車種】レブル250 MC49',
+            'shop' => 'ショップA',
+            'genre' => '565730',
+        ]],
+        [[
+            'name' => 'キタコ HB6-1234 ブレーキパッド',
+            'description' => '【適合車種】レブル250 MC49',
+            'shop' => 'ヤフー店',
+            'brand' => 'KITACO',
+            'genre' => '2502',
+            'genre_name' => 'ブレーキパッド',
+        ]],
+    );
+
+    app(MallFitmentCollector::class)->collectModel($model, true);
+
+    $row = AftermarketFitment::sole();
+    expect($row->rakuten_genre_id)->toBe('565730')
+        ->and($row->yahoo_category_id)->toBe('2502')
+        ->and($row->yahoo_category_name)->toBe('ブレーキパッド');
+
+    // 対応表に無いうちは、部品の行には出ない（まとめ枠に出る）
+    $service = app(AftermarketFitmentService::class);
+    expect($service->forPartKey($model, 'brake_pad_front'))->toBe([])
+        ->and($service->forModel($model))->toHaveCount(1);
+
+    // 対応表に足すと、部品の行に出る
+    config(['mall_part_zones' => [
+        'rakuten' => ['565730' => ['brake_pad_front', 'brake_pad_rear']],
+        'yahoo' => ['2502' => ['brake_pad_front']],
+    ]]);
+
+    $inZone = $service->forPartKey($model, 'brake_pad_front');
+    expect($inZone)->toHaveCount(1)
+        ->and($inZone[0]['part_number'])->toBe('HB6-1234')
+        ->and($inZone[0]['maker'])->toBe('キタコ')
+        ->and($inZone[0]['shop_count'])->toBe(2)
+        ->and($inZone[0]['multi'])->toBeTrue()
+        ->and($inZone[0]['search_url'])->toContain('HB6-1234');
+
+    // 対応づけていない部品の行には出ない
+    expect($service->forPartKey($model, 'plug'))->toBe([]);
+});
+
+it('対応表のジャンルと車種ごとの件数を一覧できる', function () {
+    $model = mallModel();
+
+    AftermarketFitment::create([
+        'bike_model_id' => $model->id,
+        'frame_code' => 'MC49',
+        'maker' => 'キタコ',
+        'part_number' => 'HB6-1234',
+        'part_number_normalized' => 'HB61234',
+        'shop_count' => 2,
+        'shop_count_rakuten' => 2,
+        'rakuten_genre_id' => '565730',
+        'first_seen_at' => now(),
+        'last_seen_at' => now(),
+    ]);
+
+    config(['mall_part_zones' => ['rakuten' => [], 'yahoo' => []]]);
+
+    $this->artisan('parts:mall-zone-coverage')
+        ->expectsOutputToContain('ジャンル別：楽天')
+        ->expectsOutputToContain('★ 対応表にないジャンル: 1件')
+        ->expectsOutputToContain('車種別')
+        ->expectsOutputToContain('/bikes/honda/rebel-250/parts')
+        ->assertSuccessful();
+});
+
+it('対応表の部品キーは part_zones に実在する（モール側）', function () {
+    // ★ 書き間違えると、その適合がどの行にも出ないまま気づけない
+    expect(config('mall_part_zones'))->toBeArray();
+
+    $partKeys = [];
+    foreach ((array) config('part_zones', []) as $zone) {
+        foreach (array_values($zone['items'] ?? []) as $item) {
+            $partKeys[] = (string) ($item['key'] ?? '');
+        }
+    }
+
+    foreach (['rakuten', 'yahoo'] as $mall) {
+        foreach ((array) config('mall_part_zones.'.$mall, []) as $genreId => $keys) {
+            expect((string) $genreId)->toMatch('/^\d+$/');
+
+            foreach ((array) $keys as $key) {
+                expect(in_array($key, $partKeys, true))
+                    ->toBeTrue($mall.' のジャンル '.$genreId.' の「'.$key.'」が part_zones に無い');
+            }
+        }
+    }
 });
