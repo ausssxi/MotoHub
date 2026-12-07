@@ -80,3 +80,33 @@ it('既存のアフィリエイトリンクにも sponsored / noopener が付い
     expect(substr_count($html, 'rel="nofollow sponsored noopener"'))->toBeGreaterThanOrEqual(2)
         ->and($html)->not->toContain('target="_blank" rel="nofollow" class="relative block');
 });
+
+it('表示計測用の画像は、設定されているサービスにだけ出す', function () {
+    config(['buyback.services' => [
+        ['key' => 'muscle', 'name' => 'マッスル', 'url' => 'https://example.com/muscle',
+            'imp_url' => 'https://example.com/imp-muscle.gif', 'note' => ''],
+        // 計測URLが無いサービス
+        ['key' => 'passion', 'name' => 'バイクパッション', 'url' => 'https://example.com/passion',
+            'imp_url' => '', 'note' => ''],
+    ]]);
+
+    $html = $this->get(route('sell.index'))->assertOk()->getContent();
+
+    expect($html)->toContain('<img src="https://example.com/imp-muscle.gif" width="1" height="1" alt="" style="border:0">')
+        // 計測URLが無いサービスには出さない
+        ->not->toContain('imp-passion');
+
+    // 1×1の画像は、設定した1件だけ
+    expect(substr_count($html, 'width="1" height="1" alt="" style="border:0"'))->toBe(1);
+});
+
+it('リンクURLが無ければ、計測用の画像も出さない', function () {
+    config(['buyback.services' => [
+        ['key' => 'muscle', 'name' => 'マッスル', 'url' => '',
+            'imp_url' => 'https://example.com/imp-muscle.gif', 'note' => ''],
+    ]]);
+
+    $html = $this->get(route('sell.index'))->assertOk()->getContent();
+
+    expect($html)->not->toContain('imp-muscle');
+});
