@@ -359,6 +359,40 @@ final class EbayPartClassifier
     }
 
     /**
+     * バイク以外のカテゴリの出品か（＝品番の根拠にしない）。
+     *
+     * ★ 判断材料は出品のカテゴリの親子（eBayの categoryIdPath。「6000|6028|10063|177925」）。
+     *   config('ebay.motorcycle_category_id')（10063）が並びのどこかに出てくれば、バイクの部品。
+     *
+     * ★ カテゴリが分からない出品は false を返す（＝落とさない）。
+     *   「判断できない」と「バイク以外」は別物で、分からないものを消すと、
+     *   カテゴリを保存する前に集めた品番が一度に消えてしまう。
+     *   refresh が categoryIdPath を取ってきて埋め、その次の見直しで判断できるようになる。
+     *
+     * @param  string|null  $categoryPath  ebay_part_sources.category_path（categoryIdPath）
+     */
+    public function isOtherCategoryListing(?string $categoryPath): bool
+    {
+        $root = trim((string) config('ebay.motorcycle_category_id', '10063'));
+        $path = trim((string) $categoryPath);
+
+        if ($root === '' || $path === '') {
+            return false;
+        }
+
+        $ids = array_map('trim', explode('|', $path));
+
+        if (in_array($root, $ids, true)) {
+            return false;
+        }
+
+        // 親が分からない（末端のIDが1つだけ）ときも落とさない。
+        // eBayの categoryIdPath は必ず親から並ぶので、1つだけの値は
+        // 「古い行に末端IDだけが入っている」等の判断できない状態として扱う
+        return count($ids) > 1;
+    }
+
+    /**
      * まとめ売りの出品か。
      *
      * ★ まとめ売りは「どの品番がいくらなのか」が分からないので、品番の根拠にしない。

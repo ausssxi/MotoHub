@@ -71,6 +71,56 @@ it('集めると品番と根拠の出品が入る', function () {
         ->and(EbayPart::where('mpn', '1337031010')->sole()->live_count)->toBe(3);
 });
 
+it('バイク以外のカテゴリの出品は根拠にせず、カテゴリを保存する', function () {
+    $model = syncModel();
+
+    $items = [
+        // バイクの部品（10063 の下）
+        [
+            'itemId' => 'v1|2001|0',
+            'title' => 'Suzuki GT750 Carburetor Float Valve',
+            'brand' => 'Suzuki',
+            'mpn' => '13370-31010',
+            'categoryId' => '177925',
+            'categoryIdPath' => '6000|6028|10063|177925',
+            'categoryPath' => 'eBay Motors|Parts & Accessories|Motorcycle & Scooter Parts & Accessories|Brakes',
+            'itemWebUrl' => 'https://www.ebay.com/itm/2001',
+        ],
+        // 車の部品（33559 = 車のブレーキ）。6028 の下だが 10063 の下ではない
+        [
+            'itemId' => 'v1|2002|0',
+            'title' => 'Suzuki GT750 knock sensor',
+            'brand' => 'Suzuki',
+            'mpn' => '30530-PCX-003',
+            'categoryId' => '33559',
+            'categoryIdPath' => '6000|6028|33559',
+            'itemWebUrl' => 'https://www.ebay.com/itm/2002',
+        ],
+        // カテゴリが分からない出品は落とさない（判断できないものは消さない）
+        [
+            'itemId' => 'v1|2003|0',
+            'title' => 'Suzuki GT750 points plate assembly',
+            'brand' => 'Suzuki',
+            'mpn' => '32110-31000',
+            'itemWebUrl' => 'https://www.ebay.com/itm/2003',
+        ],
+    ];
+
+    $result = app(EbayPartSync::class)->collectModel($model, new EbayMockSource($items), true);
+
+    expect($result['dropped']['other_category'])->toBe(1)
+        ->and(EbayPart::count())->toBe(2)
+        ->and(EbayPart::where('mpn', '30530PCX003')->exists())->toBeFalse();
+
+    // 出品のカテゴリは保存する（あとから見直せるように）
+    $source = EbayPartSource::where('item_id', 'v1|2001|0')->sole();
+    expect($source->category_id)->toBe('177925')
+        ->and($source->category_path)->toBe('6000|6028|10063|177925');
+
+    // カテゴリが分からない出品は空のまま（refresh が埋める）
+    expect(EbayPartSource::where('item_id', 'v1|2003|0')->sole()->category_path)->toBeNull();
+});
+
 it('EBAY_APPLY_ENABLED=false なら collect も refresh も書き込まない', function () {
     $model = syncModel();
     config(['ebay.apply_enabled' => false]);

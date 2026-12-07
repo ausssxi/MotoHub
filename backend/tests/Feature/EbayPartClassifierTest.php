@@ -189,6 +189,27 @@ it('ヤマハ純正の形（BS8-／93399-999Y3）も純正として扱う', func
         ->toBe(EbayPartClassifier::GENUINE);
 });
 
+it('バイク以外のカテゴリの出品は根拠にしない', function () {
+    $classifier = app(EbayPartClassifier::class);
+
+    // 10063（Motorcycle & Scooter Parts & Accessories）が親にいればバイクの部品
+    expect($classifier->isOtherCategoryListing('6000|6028|10063|177925'))->toBeFalse()
+        // 末端が 10063 そのものでもよい
+        ->and($classifier->isOtherCategoryListing('6000|6028|10063'))->toBeFalse()
+        // 車の部品（33559 = 車のブレーキ）は 10063 の下に無い
+        ->and($classifier->isOtherCategoryListing('6000|6028|33559'))->toBeTrue();
+
+    // ★ カテゴリが分からない行は落とさない（「判断できない」と「バイク以外」は別物）。
+    //   カテゴリを保存する前に集めた品番が、一度に消えてしまわないように
+    expect($classifier->isOtherCategoryListing(null))->toBeFalse()
+        ->and($classifier->isOtherCategoryListing(''))->toBeFalse()
+        // 末端のIDだけで親が分からないときも落とさない
+        ->and($classifier->isOtherCategoryListing('177925'))->toBeFalse();
+
+    // 「10063」が別のIDの一部に当たることはない（100630 を含んでいても別物）
+    expect($classifier->isOtherCategoryListing('6000|100630'))->toBeTrue();
+});
+
 it('まとめ売りは根拠にしない', function () {
     $classifier = app(EbayPartClassifier::class);
 

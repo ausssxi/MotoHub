@@ -257,6 +257,67 @@ it('見直しは理由を1つずつ分けて出し、理由ごとの件数も出
     expect(EbayPart::count())->toBe(3);
 });
 
+it('見直しで「バイク以外のカテゴリ」を理由に出す（カテゴリ不明は消さない）', function () {
+    $model = commandModel();
+    config(['ebay.apply_enabled' => true]);
+
+    $cases = [
+        // 車の部品のカテゴリ（33559）→ 消える
+        ['mpn' => '18590-31000', 'path' => '6000|6028|33559', 'removed' => true],
+        // バイクの部品（10063 の下）→ 残る
+        ['mpn' => '13370-31010', 'path' => '6000|6028|10063|177925', 'removed' => false],
+        // カテゴリが分からない行 → 判断できないので残す
+        ['mpn' => '32110-31000', 'path' => null, 'removed' => false],
+    ];
+
+    foreach ($cases as $i => $case) {
+        $part = EbayPart::create([
+            'bike_model_id' => $model->id,
+            'mpn' => str_replace('-', '', $case['mpn']),
+            'mpn_raw' => $case['mpn'],
+            'brand' => 'Suzuki',
+            'category' => 'aftermarket',
+            'source' => 'mpn',
+            'live_count' => 1,
+            'first_seen_at' => now(),
+            'last_seen_at' => now(),
+        ]);
+        $part->sources()->create([
+            'item_id' => 'v1|category'.$i.'|0',
+            'title' => 'Suzuki GT750 part '.$i,
+            'category_path' => $case['path'],
+            'item_web_url' => 'https://www.ebay.com/itm/cat'.$i,
+            'is_live' => true,
+            'checked_at' => now(),
+        ]);
+    }
+
+    $this->artisan('parts:ebay-recheck --show=5 --apply')
+        ->expectsOutputToContain('消える品番: 1件')
+        ->expectsOutputToContain('［バイク以外のカテゴリ］1件')
+        ->assertSuccessful();
+
+    expect(EbayPart::where('mpn', '1859031000')->exists())->toBeFalse()
+        ->and(EbayPart::where('mpn', '1337031010')->exists())->toBeTrue()
+        // カテゴリが分からない品番は消さない
+        ->and(EbayPart::where('mpn', '3211031000')->exists())->toBeTrue();
+});
+
+it('検索カテゴリを変えて件数を比べられる（dry-run・書き込みなし）', function () {
+    commandModel();
+    config(['services.ebay.client_id' => '', 'services.ebay.client_secret' => '']);
+
+    $this->artisan('parts:ebay-category-compare --models=gt750 --categories=6028,10063 --detail-limit=3')
+        ->expectsOutputToContain('[dry-run・DBへは書き込みません]')
+        ->expectsOutputToContain('比べるカテゴリ: 6028 / 10063')
+        ->expectsOutputToContain('まとめ（6028 → 10063）')
+        ->assertSuccessful();
+
+    // 読み取り専用。品番は1件も入らない
+    expect(EbayPart::count())->toBe(0)
+        ->and(EbayPartSource::count())->toBe(0);
+});
+
 it('別名表に無いせいで品番が0件になる車種を一覧に出す', function () {
     $mfr = Manufacturer::where('slug', 'suzuki')->first()
         ?? Manufacturer::forceCreate(['name' => 'スズキ', 'slug' => 'suzuki']);

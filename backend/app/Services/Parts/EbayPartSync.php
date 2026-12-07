@@ -95,9 +95,11 @@ final class EbayPartSync
     /**
      * 1車種ぶん集める。
      *
+     * @param  string|null  $categoryId  検索に使うカテゴリ（省略時は config('ebay.category_id')）。
+     *                                   カテゴリを変えて件数を比べる parts:ebay-category-compare 用。
      * @return array<string, mixed>
      */
-    public function collectModel(BikeModel $model, BrowseSource $source, bool $apply = false): array
+    public function collectModel(BikeModel $model, BrowseSource $source, bool $apply = false, ?string $categoryId = null): array
     {
         $apply = $apply && $this->applyEnabled();
 
@@ -109,7 +111,7 @@ final class EbayPartSync
         }
 
         $query = $this->extractor->query($model);
-        $categoryId = (string) config('ebay.category_id', '6028') ?: null;
+        $categoryId = trim((string) ($categoryId ?? config('ebay.category_id', '10063'))) ?: null;
         $searchLimit = (int) config('ebay.sync.search_limit', 50);
         $detailLimit = (int) config('ebay.sync.detail_limit', 20);
 
@@ -132,6 +134,7 @@ final class EbayPartSync
         $ownFrameCode = $this->classifier->frameCodeOf($model->model_code);
         $years = $this->classifier->modelYears($model);
         $dropped = [
+            'other_category' => 0,
             'no_model_name' => 0,
             'other_displacement' => 0,
             'other_generation' => 0,
@@ -140,6 +143,9 @@ final class EbayPartSync
             'too_many_models' => 0,
             'foreign_maker' => 0,
         ];
+        // 見た出品のカテゴリの内訳（名前 => 件数）。検索カテゴリを変えたときに
+        // 「何が入ってきているか」を目で見るためのもの。保存はしない
+        $categories = [];
 
         foreach (array_slice($search['items'], 0, $detailLimit) as $summary) {
             $itemId = (string) ($summary['itemId'] ?? '');
@@ -152,6 +158,19 @@ final class EbayPartSync
             $inspected++;
 
             $title = (string) ($item['title'] ?? $summary['title'] ?? '');
+
+            $categoryLabel = trim((string) ($item['categoryPath'] ?? ''))
+                ?: ('categoryId '.($this->extractor->categoryId($item, $summary) ?? '不明'));
+            $categories[$categoryLabel] = ($categories[$categoryLabel] ?? 0) + 1;
+
+            // ★ 0. バイク以外のカテゴリの出品は、そもそも見ない。
+            //   いちばん先に見るのは、検索カテゴリを変えたときに「何件が車の部品だったか」が
+            //   そのまま読めるようにするため（あとに回すと、車種名なし等で先に落ちてしまう）。
+            if ($this->classifier->isOtherCategoryListing($this->extractor->categoryIdPath($item))) {
+                $dropped['other_category']++;
+
+                continue;
+            }
 
             // ★ 1. タイトルにその車種の名前が出てこない出品は入れない
             if (! $this->classifier->titleMentionsModel($title, $aliases)) {
@@ -277,6 +296,8 @@ final class EbayPartSync
             'inspected' => $inspected,
             'skipped_no_part_number' => $skipped,
             'dropped' => $dropped,
+            'categories' => $categories,
+            'category_id' => $categoryId,
             'parts' => $parts,
             'new_parts' => $newParts,
             'applied' => $apply,
@@ -305,6 +326,7 @@ final class EbayPartSync
             'inspected' => 0,
             'skipped_no_part_number' => 0,
             'dropped' => [
+                'other_category' => 0,
                 'no_model_name' => 0,
                 'other_displacement' => 0,
                 'other_generation' => 0,
@@ -313,6 +335,8 @@ final class EbayPartSync
                 'too_many_models' => 0,
                 'foreign_maker' => 0,
             ],
+            'categories' => [],
+            'category_id' => null,
             'parts' => [],
             'new_parts' => 0,
             'applied' => false,
@@ -463,6 +487,10 @@ final class EbayPartSync
 
         $row->update([
             'title' => $fresh['title'] ?? $row->title,
+            // ★ カテゴリは、保存する前に集めた行が空のまま残っている。
+            //   取れたときだけ入れる（取れなかったときに消さない）
+            'category_id' => $fresh['category_id'] ?? $row->category_id,
+            'category_path' => $fresh['category_path'] ?? $row->category_path,
             'image_url' => $fresh['image_url'] ?? $row->image_url,
             'item_web_url' => $fresh['item_web_url'] ?? $row->item_web_url,
             'item_affiliate_web_url' => $fresh['item_affiliate_web_url'] ?? $row->item_affiliate_web_url,

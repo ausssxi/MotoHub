@@ -121,7 +121,8 @@ final class EbaySyncParts extends Command
             $this->line('  eBayの総件数(total): '.($model['total'] ?? '-')
                 .' / 受け取り '.$model['searched'].'件 → 明細 '.$model['inspected'].'件を確認'
                 .'（品番なし '.$model['skipped_no_part_number'].'件）');
-            $this->line('  捨てた出品: 車種名なし '.$model['dropped']['no_model_name'].'件'
+            $this->line('  捨てた出品: バイク以外のカテゴリ '.$model['dropped']['other_category'].'件'
+                .' / 車種名なし '.$model['dropped']['no_model_name'].'件'
                 .' / 排気量ちがい '.$model['dropped']['other_displacement'].'件'
                 .' / 別の型式 '.$model['dropped']['other_generation'].'件'
                 .' / 年式ちがい '.$model['dropped']['other_years'].'件'
