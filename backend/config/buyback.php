@@ -49,11 +49,11 @@ return [
             'name' => 'バイクパッション',
             'url' => env('BUYBACK_PASSION_URL'),
             'imp_url' => env('BUYBACK_PASSION_IMP_URL'),
-            // ★ 公式サイト（https://www.bike-passion.net/）は 2026-12-07 時点で
-            //   こちらからの取得が 403 で弾かれ、本文を直接確認できなかった
-            //   （robots.txt は /api/* のみ Disallow。UAを偽装して取りに行くことはしない）。
-            //   公式の文言を確認できたら、ここに1行入れる。
-            'note' => '',
+            // 出典: https://www.bike-passion.net/（2026-12-07 に内田が公式で確認）
+            //   「北海道を除く日本全国でオートバイの出張買取査定に対応」
+            // ★ このサイトはこちらからの取得が 403 で弾かれる（robots.txt は /api/* のみ Disallow）。
+            //   UAを偽装して取りに行くことはしないので、文言の確認は人が行う。
+            'note' => '北海道を除く全国で出張査定に対応。',
         ],
 
         [
