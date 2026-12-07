@@ -123,14 +123,13 @@ final class MallFitments extends Command
 
             if ($result['rows'] !== []) {
                 $this->table(
-                    ['型式', 'メーカー', 'メーカー品番', 'JAN', 'モール', 'ショップ数', '年式'],
+                    ['型式', 'メーカー', 'メーカー品番', 'JAN', 'ショップ数（楽天/Yahoo!）', '年式'],
                     array_map(fn (array $r) => [
                         $r['frame_code'].($r['displayed'] ? '' : '（保存のみ）'),
                         $r['maker'] ?? '-',
                         $r['part_number'],
                         $r['jan'] ?? '-',
-                        $r['mall'] === 'rakuten' ? '楽天' : 'Yahoo!',
-                        $r['shop_count'],
+                        $this->shopLabel($r),
                         $this->yearLabel($r),
                     ], array_slice(array_values($result['rows']), 0, 15)),
                 );
@@ -181,15 +180,14 @@ final class MallFitments extends Command
             $this->newLine();
             $this->line('---- 採用例（最大10件）----');
             $this->table(
-                ['車種', '型式', 'メーカー', 'メーカー品番', 'JAN', 'モール', 'ショップ数', '年式'],
+                ['車種', '型式', 'メーカー', 'メーカー品番', 'JAN', 'ショップ数（楽天/Yahoo!）', '年式'],
                 array_map(fn (array $r) => [
                     $r['slug'],
                     $r['frame_code'].(($r['displayed'] ?? true) ? '' : '（保存のみ）'),
                     $r['maker'] ?? '-',
                     $r['part_number'],
                     $r['jan'] ?? '-',
-                    $r['mall'] === 'rakuten' ? '楽天' : 'Yahoo!',
-                    $r['shop_count'],
+                    $this->shopLabel($r),
                     $this->yearLabel($r),
                 ], $examples),
             );
@@ -220,6 +218,17 @@ final class MallFitments extends Command
         }
 
         return implode(' / ', $parts);
+    }
+
+    /**
+     * 「3（楽天2/Yahoo!1）」のような表示。合計とモール別を一度に見せる。
+     *
+     * @param  array<string, mixed>  $row
+     */
+    private function shopLabel(array $row): string
+    {
+        return $row['shop_count']
+            .'（楽天'.($row['shop_count_rakuten'] ?? 0).'/Yahoo!'.($row['shop_count_yahoo'] ?? 0).'）';
     }
 
     /** @param array<string, mixed> $row */

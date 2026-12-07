@@ -459,29 +459,65 @@ final class MallFitmentExtractor
     /**
      * メーカー名。
      *
-     * モールが返したメーカー名（Yahoo!の brand.name）があればそれを使う。
-     * 無ければ商品名を config('mall_fitments.makers') と照らす。
-     * どちらでも分からなければ null（商品名から推測はしない）。
+     * ★ 表記は config('mall_fitments.makers') のキー（カタカナ）に統一する。
+     *   モールが返したメーカー名（Yahoo!の brand.name）も、そのままでは使わない。
+     *   Yahoo!は「KITACO」と返してくるので、表を通して「キタコ」に直す
+     *   （直さないと KITACO と キタコ が別のメーカーとして並ぶ）。
+     * ★ 表に無いブランド名は、返ってきた文字列をそのまま使う（モールが言っている事実）。
+     *   商品名からも分からなければ null（商品名から推測はしない）。
      */
     public function maker(string $name, ?string $brand = null): ?string
     {
         $brand = trim((string) $brand);
+
         if ($brand !== '') {
-            return mb_substr($brand, 0, 50);
+            return $this->canonicalMaker($brand) ?? mb_substr($brand, 0, 50);
         }
 
-        $haystack = strtoupper($this->normalize($name));
+        return $this->canonicalMaker($name);
+    }
+
+    /**
+     * 表記ゆれの表（config('mall_fitments.makers')）に当てはまるメーカー名を返す。
+     * 当てはまらなければ null。
+     */
+    public function canonicalMaker(string $text): ?string
+    {
+        $haystack = strtoupper($this->normalize($text));
+        if ($haystack === '') {
+            return null;
+        }
 
         foreach ((array) config('mall_fitments.makers', []) as $canonical => $aliases) {
             foreach ((array) $aliases as $alias) {
-                $alias = strtoupper($this->normalize((string) $alias));
-                if ($alias !== '' && str_contains($haystack, $alias)) {
+                if ($this->mentionsAlias($haystack, (string) $alias)) {
                     return mb_substr((string) $canonical, 0, 50);
                 }
             }
         }
 
         return null;
+    }
+
+    /**
+     * メーカー名の表記が、商品名（やブランド欄）に出てくるか。
+     *
+     * ★ 英数字だけの表記は語の切れ目を見る。見ないと「ENGINE COVER」の中の「OVER」に
+     *   当たって、オーヴァーレーシングの商品だと誤判定する。
+     *   日本語の表記には語の切れ目が無いので、そのまま含まれるかを見る。
+     */
+    private function mentionsAlias(string $haystackUpper, string $alias): bool
+    {
+        $alias = strtoupper($this->normalize($alias));
+        if ($alias === '') {
+            return false;
+        }
+
+        if (preg_match("/^[A-Z0-9.'&\\- ]+$/", $alias) === 1) {
+            return preg_match('/(?<![A-Z0-9])'.preg_quote($alias, '/').'(?![A-Z0-9])/u', $haystackUpper) === 1;
+        }
+
+        return str_contains($haystackUpper, $alias);
     }
 
     /**
@@ -501,12 +537,35 @@ final class MallFitmentExtractor
         ]);
 
         foreach ($candidates as $candidate) {
+            $candidate = $this->stripTrailingLabel($candidate);
+
             if ($this->usablePartNumber($candidate, $knownCodes)) {
                 return mb_substr(trim($candidate), 0, 40);
             }
         }
 
         return null;
+    }
+
+    /**
+     * 品番の後ろにくっついた次の見出しを落とす。
+     *
+     * 実データ（2026-12-07 の本番 dry-run）:
+     *   「品番：EGH021JANコード：4547…」→ EGH021JAN として拾ってしまっていた
+     *   「品番：EHZ2729BKJANコード…」  → EHZ2729BK が正
+     *
+     * 品番の文字種（英数字とハイフン）が続くかぎり拾うため、次の見出しが英字で始まると
+     * そのまま繋がってしまう。日本語の見出し（「重量」等）は文字種が違うので勝手に切れる。
+     * 繋がりうるのは JAN（JANコード）だけなので、そこだけを落とす。
+     */
+    public function stripTrailingLabel(string $value): string
+    {
+        $value = trim($value);
+
+        $stripped = (string) preg_replace('/JAN(?:CODE)?$/iu', '', $value);
+
+        // 落とした結果が品番として短すぎるなら、落とさない（元が「JAN...」という品番のとき）
+        return strlen(AftermarketFitment::normalize($stripped)) >= 6 ? $stripped : $value;
     }
 
     /** 説明文の「品番：XXXX」から拾う（ラベルがあるものだけ）。 */

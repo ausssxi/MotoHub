@@ -312,7 +312,7 @@ it('旧世代の型式は保存するが画面には出さない', function () {
             'maker' => 'ハリケーン',
             'part_number' => $partNumber,
             'part_number_normalized' => AftermarketFitment::normalize($partNumber),
-            'mall' => 'rakuten',
+            'shop_count_rakuten' => 2,
             'shop_count' => 2,
             'first_seen_at' => now(),
             'last_seen_at' => now(),
@@ -338,6 +338,57 @@ it('旧世代の型式は保存するが画面には出さない', function () {
         ->assertSee('HB6-1234')
         ->assertDontSee('CR6HSA-9')
         ->assertDontSee('MC13');
+});
+
+it('品番の後ろにくっついた「JAN」を品番に含めない', function () {
+    $extractor = app(MallFitmentExtractor::class);
+    $years = mallFrameYears();
+
+    // 実データ（2026-12-07 の本番 dry-run）で見つかった2例
+    foreach ([
+        ['EGH021JANコード：4547836123456', 'EGH021'],
+        ['EHZ2729BKJANコード：4547836123457', 'EHZ2729BK'],
+    ] as [$written, $expected]) {
+        $verdict = $extractor->evaluate(
+            'エフェックス ハンドル レブル250',
+            "【適合車種】レブル250 MC49\n品番：".$written,
+            null,
+            ['MC49'],
+            $years,
+        );
+
+        expect($verdict['status'])->toBe(MallFitmentExtractor::STATUS_ADOPTED)
+            ->and($verdict['part_number'])->toBe($expected);
+    }
+
+    // 「JAN」で終わる値しか無いときは落とさない（品番が短くなりすぎる場合）
+    expect($extractor->stripTrailingLabel('JAN'))->toBe('JAN');
+});
+
+it('メーカー名の表記ゆれをカタカナにまとめる', function () {
+    $extractor = app(MallFitmentExtractor::class);
+
+    // ★ Yahoo!は brand.name に英字で返してくる（KITACO）。表を通してカタカナにする
+    expect($extractor->maker('ハンドル レブル250', 'KITACO'))->toBe('キタコ')
+        ->and($extractor->maker('ハンドル レブル250', 'HURRICANE'))->toBe('ハリケーン')
+        ->and($extractor->maker('ハンドル', 'SP武川'))->toBe('スペシャルパーツ武川')
+        ->and($extractor->maker('ハンドル', 'EFFEX'))->toBe('エフェックス')
+        ->and($extractor->maker('ハンドル', 'KIJIMA'))->toBe('キジマ')
+        ->and($extractor->maker('ハンドル', 'POSH'))->toBe('ポッシュ')
+        ->and($extractor->maker('ハンドル', 'DAYTONA'))->toBe('デイトナ')
+        ->and($extractor->maker('ハンドル', 'YOSHIMURA'))->toBe('ヨシムラ')
+        ->and($extractor->maker('ハンドル', 'ENDURANCE'))->toBe('エンデュランス');
+
+    // 商品名から拾うときも同じ表記になる
+    expect($extractor->maker('KITACO キタコ ハンドル'))->toBe('キタコ')
+        ->and($extractor->maker('スペシャルパーツ武川 ハンドル'))->toBe('スペシャルパーツ武川');
+
+    // 表に無いブランド名は、モールが返した文字列をそのまま使う
+    expect($extractor->maker('ハンドル', 'MotoHub特製'))->toBe('MotoHub特製');
+
+    // ★ 英字の表記は語の切れ目を見る（「ENGINE COVER」の中の「OVER」に当てない）
+    expect($extractor->maker('HONDA ENGINE COVER レブル250'))->toBeNull()
+        ->and($extractor->maker('OVER RACING マフラー'))->toBe('オーヴァーレーシング');
 });
 
 it('販売年が重なる型式は、世代が違っても画面に出す', function () {
@@ -438,10 +489,12 @@ it('dry-run では書き込まず、--apply で事実だけを保存する', fun
         ->and($row->part_number)->toBe('HB6-1234')
         ->and($row->part_number_normalized)->toBe('HB61234')
         ->and($row->maker)->toBe('ハリケーン')
-        ->and($row->mall)->toBe('rakuten')
+        ->and($row->mallLabels())->toBe(['楽天'])
         ->and($row->year_start)->toBe(2017)
         ->and($row->year_end)->toBe(2023)
         ->and($row->shop_count)->toBe(1)
+        ->and($row->shop_count_rakuten)->toBe(1)
+        ->and($row->shop_count_yahoo)->toBe(0)
         ->and($row->last_seen_at)->not->toBeNull();
 
     // ★ 商品名・ショップ名・商品URL・モールの商品IDはどこにも入っていない
@@ -475,12 +528,15 @@ it('同じ品番×型式を2ショップ以上が書いていたら「複数シ�
 
     app(MallFitmentCollector::class)->collectModel($model, true);
 
-    // 行はモールごと（楽天2ショップ・Yahoo!1ショップ）
-    expect(AftermarketFitment::count())->toBe(2)
-        ->and(AftermarketFitment::where('mall', 'rakuten')->sole()->shop_count)->toBe(2)
-        ->and(AftermarketFitment::where('mall', 'yahoo')->sole()->shop_count)->toBe(1);
+    // ★ 楽天とYahoo!は1行にまとめる（モールごとの数も持つ）
+    $row = AftermarketFitment::sole();
+    expect($row->shop_count)->toBe(3)
+        ->and($row->shop_count_rakuten)->toBe(2)
+        ->and($row->shop_count_yahoo)->toBe(1)
+        ->and($row->mallLabels())->toBe(['楽天', 'Yahoo!ショッピング'])
+        // 「複数ショップ記載」はまとめた後のショップ数で判定する
+        ->and($row->isMultiShop())->toBeTrue();
 
-    // 表示では1行にまとめ、モールをまたいで足した数で「複数ショップ記載」を判断する
     $display = app(AftermarketFitmentService::class)->forModel($model);
 
     expect($display)->toHaveCount(1)
@@ -502,7 +558,7 @@ it('パーツマップに「適合（ショップ記載）」が出て、確認�
         'maker' => 'ハリケーン',
         'part_number' => 'HB6-1234',
         'part_number_normalized' => 'HB61234',
-        'mall' => 'rakuten',
+        'shop_count_rakuten' => 2,
         'shop_count' => 2,
         'year_start' => 2017,
         'year_end' => 2023,
@@ -530,7 +586,7 @@ it('隠した行（is_hidden）は画面に出ない', function () {
         'maker' => 'ハリケーン',
         'part_number' => 'HB6-1234',
         'part_number_normalized' => 'HB61234',
-        'mall' => 'rakuten',
+        'shop_count_rakuten' => 2,
         'shop_count' => 2,
         'is_hidden' => true,
         'first_seen_at' => now(),
@@ -553,7 +609,7 @@ it('モールの商品に印を付けるのは、適合が入っている品番�
         'maker' => 'ハリケーン',
         'part_number' => 'HB6-1234',
         'part_number_normalized' => 'HB61234',
-        'mall' => 'rakuten',
+        'shop_count_rakuten' => 2,
         'shop_count' => 2,
         'first_seen_at' => now(),
         'last_seen_at' => now(),

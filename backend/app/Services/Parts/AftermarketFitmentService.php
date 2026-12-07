@@ -28,10 +28,9 @@ final class AftermarketFitmentService
      *
      * 同じメーカー品番は1行にまとめる（型式は並べて出す）。
      *
-     * ★ ショップ数の数え方：モールごとに「いちばん多かった型式の数」を採り、モールをまたいで足す。
-     *   同じ品番が同じモールで複数の型式に出てくる場合、書いているショップはたいてい同じなので、
-     *   型式ごとに足すと同じショップを二重に数えることになる。
-     *   モールが違えばショップも違うので、そちらは足してよい。
+     * ★ ショップ数は、行が持っている合計（楽天＋Yahoo!）をそのまま使う。
+     *   同じ品番が複数の型式に出てくる場合は、いちばん多かった型式の数を採る
+     *   （書いているショップはたいてい同じなので、型式ごとに足すと二重に数えることになる）。
      *
      * ★ 出すのは「販売年がその車種の販売年と重なる型式」だけ（ModelFrameYears::displayableCodes）。
      *   1つの車種ページには世代の違う型式がぶら下がるので、
@@ -75,7 +74,7 @@ final class AftermarketFitmentService
                 'frame_codes' => [],
                 'year_label' => $row->yearLabel(),
                 'malls' => [],
-                'shops_by_mall' => [],
+                'shop_count' => 0,
                 'last_seen_at' => $row->last_seen_at,
             ];
 
@@ -84,13 +83,14 @@ final class AftermarketFitmentService
             if (! in_array($row->frame_code, $group['frame_codes'], true)) {
                 $group['frame_codes'][] = (string) $row->frame_code;
             }
-            if (! in_array($row->mallLabel(), $group['malls'], true)) {
-                $group['malls'][] = $row->mallLabel();
+            foreach ($row->mallLabels() as $mallLabel) {
+                if (! in_array($mallLabel, $group['malls'], true)) {
+                    $group['malls'][] = $mallLabel;
+                }
             }
 
-            // モールごとに、いちばん多かったショップ数を持つ
-            $mall = (string) $row->mall;
-            $group['shops_by_mall'][$mall] = max($group['shops_by_mall'][$mall] ?? 0, (int) $row->shop_count);
+            // 型式が複数あるときは、いちばん多かった型式の数を採る（同じ店を二重に数えない）
+            $group['shop_count'] = max($group['shop_count'], $row->totalShopCount());
 
             $group['maker'] ??= $row->maker;
             $group['jan'] ??= $row->jan;
@@ -107,12 +107,8 @@ final class AftermarketFitmentService
         $out = [];
 
         foreach ($grouped as $group) {
-            $shopCount = array_sum($group['shops_by_mall']);
-            unset($group['shops_by_mall']);
-
             $out[] = $group + [
-                'shop_count' => $shopCount,
-                'multi' => $shopCount >= $minShops,
+                'multi' => $group['shop_count'] >= $minShops,
                 'display_name' => trim(((string) $group['maker']).' '.$group['part_number']),
                 // 購入導線は「メーカー品番＋車種名」の検索（商品URLは持っていない）
                 'search_url' => MallSearchLink::motohub(
@@ -155,10 +151,9 @@ final class AftermarketFitmentService
         foreach ($rows as $row) {
             $key = (string) $row->part_number_normalized;
 
-            $index[$key] ??= ['shop_count' => 0, 'multi' => false, 'frame_codes' => [], 'shops_by_mall' => []];
+            $index[$key] ??= ['shop_count' => 0, 'multi' => false, 'frame_codes' => []];
 
-            $mall = (string) $row->mall;
-            $index[$key]['shops_by_mall'][$mall] = max($index[$key]['shops_by_mall'][$mall] ?? 0, (int) $row->shop_count);
+            $index[$key]['shop_count'] = max($index[$key]['shop_count'], $row->totalShopCount());
 
             if (! in_array($row->frame_code, $index[$key]['frame_codes'], true)) {
                 $index[$key]['frame_codes'][] = (string) $row->frame_code;
@@ -166,13 +161,7 @@ final class AftermarketFitmentService
         }
 
         foreach ($index as $key => $entry) {
-            $count = array_sum($entry['shops_by_mall']);
-
-            $index[$key] = [
-                'shop_count' => $count,
-                'multi' => $count >= $minShops,
-                'frame_codes' => $entry['frame_codes'],
-            ];
+            $index[$key]['multi'] = $entry['shop_count'] >= $minShops;
         }
 
         return $index;
