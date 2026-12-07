@@ -6,6 +6,7 @@ namespace App\Services\Parts;
 
 use App\Models\AftermarketFitment;
 use App\Models\BikeModel;
+use App\Models\MallFitmentState;
 use App\Models\ModelFitment;
 use App\Models\ModelPart;
 use App\Support\MallSearchLink;
@@ -232,6 +233,12 @@ final class MallFitmentCollector
             $result['new_rows'] = $saved['new'];
             $result['updated_rows'] = $saved['updated'];
             $result['applied'] = true;
+
+            // 毎晩N車種ずつ回すための記録（これが無いと同じ車種ばかり見ることになる）
+            MallFitmentState::updateOrCreate(
+                ['bike_model_id' => $model->id],
+                ['last_collected_at' => Carbon::now(), 'last_found_rows' => count($rows)],
+            );
         }
 
         return $result;
@@ -248,21 +255,24 @@ final class MallFitmentCollector
      */
     public function knownFrameCodes(BikeModel $model): array
     {
-        $raw = [];
-
-        $modelCode = MallSearchLink::normalizeModelCode($model->model_code);
-        if ($modelCode !== null) {
-            $raw[] = $modelCode;
-        }
-
-        $raw = array_merge(
-            $raw,
+        return $this->frameCodesFrom(array_merge(
+            [(string) MallSearchLink::normalizeModelCode($model->model_code)],
             ModelFitment::where('bike_model_id', $model->id)->pluck('frame_code')->all(),
             ModelPart::where('bike_model_id', $model->id)->pluck('frame_code')->all(),
-        );
+        ));
+    }
 
+    /**
+     * 型式らしき値の並びから、照合に使える裸の型式だけを取り出す。
+     *
+     * @param  array<int, mixed>  $values
+     * @return array<int, string>
+     */
+    private function frameCodesFrom(array $values): array
+    {
         $out = [];
-        foreach ($raw as $value) {
+
+        foreach ($values as $value) {
             // 「2BK-DN11A/8BK-DN12B」→ [DN11A, DN12B]（規制記号を落として分割）
             foreach (FitmentTextExtractor::normalizeFrameCodesForMatching((string) $value) as $code) {
                 if (preg_match(self::FRAME_CODE_SHAPE, $code) === 1) {
@@ -272,6 +282,43 @@ final class MallFitmentCollector
         }
 
         return array_keys($out);
+    }
+
+    /**
+     * 別名表にあるのに型式を1つも持っていない車種（＝集めても確かめられない車種）。
+     *
+     * ★ 毎晩のスケジュールはこの車種を飛ばす。飛ばしたことが分かるよう、
+     *   コマンドが一覧をログに出す（型式を先に埋めるべき車種が見える）。
+     *
+     * @return Collection<int, BikeModel>
+     */
+    public function modelsWithoutFrameCode(): Collection
+    {
+        $slugs = array_keys((array) config('ebay_model_aliases', []));
+        if ($slugs === []) {
+            return collect();
+        }
+
+        $models = BikeModel::with('manufacturer')->whereIn('slug', $slugs)->get();
+        $ids = $models->pluck('id');
+
+        // 201車種ぶんを2クエリで読む（1車種ずつ引くと400クエリになる）
+        $byModel = [];
+        foreach (ModelFitment::whereIn('bike_model_id', $ids)->get(['bike_model_id', 'frame_code']) as $row) {
+            $byModel[$row->bike_model_id][] = $row->frame_code;
+        }
+        foreach (ModelPart::whereIn('bike_model_id', $ids)->get(['bike_model_id', 'frame_code']) as $row) {
+            $byModel[$row->bike_model_id][] = $row->frame_code;
+        }
+
+        return $models->filter(function (BikeModel $model) use ($byModel): bool {
+            $values = array_merge(
+                [(string) MallSearchLink::normalizeModelCode($model->model_code)],
+                $byModel[$model->id] ?? [],
+            );
+
+            return $this->frameCodesFrom($values) === [];
+        })->values();
     }
 
     /**
@@ -321,27 +368,56 @@ final class MallFitmentCollector
     }
 
     /**
-     * --models を付けないときに回す車種（パーツのクリックが多い順 → 掲載台数の多い順）。
+     * --models を付けないときに回す車種。
+     *
+     * 別名表（config/ebay_model_aliases.php）にある車種だけを、
+     * 一度も見ていない車種が先 → パーツのクリックが多い順 → 掲載台数の多い順 →
+     * 長く見ていない順に回す。毎晩N車種ずつで一周する。
+     *
+     * ★ 型式を1つも持っていない車種は飛ばす（集めても確かめられないので、枠を使わない）。
+     *   飛ばした車種は modelsWithoutFrameCode() で一覧にしてログに出す。
      *
      * @return Collection<int, BikeModel>
      */
     public function modelsForRun(?int $limit = null): Collection
     {
-        $limit ??= (int) config('mall_fitments.models_per_run', 5);
+        $limit = max(1, $limit ?? (int) config('mall_fitments.models_per_run', 5));
+
+        $slugs = array_keys((array) config('ebay_model_aliases', []));
+        if ($slugs === []) {
+            return collect();
+        }
+
         $clickSince = Carbon::now()->subDays(30);
 
-        return BikeModel::query()
+        $candidates = BikeModel::query()
             ->with('manufacturer')
-            ->whereNotNull('bike_models.slug')->where('bike_models.slug', '<>', '')
+            ->whereIn('bike_models.slug', $slugs)
+            ->leftJoin('mall_fitment_states', 'mall_fitment_states.bike_model_id', '=', 'bike_models.id')
+            // ★ select は withCount より先に（あとから select すると withCount の列が消える）
             ->select('bike_models.*')
             ->withCount([
                 'partClicks as recent_click_count' => fn ($q) => $q->where('created_at', '>=', $clickSince),
                 'listings as active_listings_count' => fn ($q) => $q->where('is_sold_out', false),
             ])
+            ->orderByRaw('mall_fitment_states.last_collected_at IS NULL DESC')
             ->orderByDesc('recent_click_count')
             ->orderByDesc('active_listings_count')
-            ->orderBy('bike_models.id')
-            ->limit(max(1, $limit))
+            ->orderByRaw('mall_fitment_states.last_collected_at ASC')
             ->get();
+
+        // 型式を持っている車種だけを、必要な数まで取る
+        // （201車種ぜんぶに型式の問い合わせをしないよう、揃ったところで止める）
+        $out = collect();
+        foreach ($candidates as $model) {
+            if ($out->count() >= $limit) {
+                break;
+            }
+            if ($this->knownFrameCodes($model) !== []) {
+                $out->push($model);
+            }
+        }
+
+        return $out;
     }
 }

@@ -451,6 +451,62 @@ it('メーカー名で引かない指定もできる', function () {
     expect($result['queries'])->toBe(['レブル250 パーツ']);
 });
 
+it('回す車種は別名表の中から、長く見ていない順に選ぶ（型式が無い車種は飛ばす）', function () {
+    $mfr = Manufacturer::where('slug', 'honda')->first()
+        ?? Manufacturer::forceCreate(['name' => 'ホンダ', 'slug' => 'honda']);
+
+    $make = function (string $slug, ?string $modelCode) use ($mfr) {
+        return BikeModel::forceCreate([
+            'manufacturer_id' => $mfr->id,
+            'name' => strtoupper($slug),
+            'display_name' => strtoupper($slug),
+            'slug' => $slug,
+            'displacement' => 124,
+            'model_code' => $modelCode,
+        ]);
+    };
+
+    $withCode = $make('with-code', 'ホンダ・8BJ-JA59');
+    $noCode = $make('no-code', null);
+    $seen = $make('seen-already', 'ホンダ・2BK-MC49');
+    $make('not-in-aliases', 'ホンダ・8BJ-JB05');   // 別名表に無い車種は回さない
+
+    config(['ebay_model_aliases' => [
+        'with-code' => ['With Code', 'JA59'],
+        'no-code' => ['No Code'],
+        'seen-already' => ['Seen Already', 'MC49'],
+    ]]);
+
+    // 見たことがある車種は後ろに回る
+    App\Models\MallFitmentState::create([
+        'bike_model_id' => $seen->id,
+        'last_collected_at' => now()->subDay(),
+        'last_found_rows' => 0,
+    ]);
+
+    $models = app(MallFitmentCollector::class)->modelsForRun(5);
+
+    expect($models->pluck('slug')->all())->toBe(['with-code', 'seen-already']);
+
+    // 型式が無い車種は「飛ばした車種」として一覧に出る
+    expect(app(MallFitmentCollector::class)->modelsWithoutFrameCode()->pluck('slug')->all())
+        ->toBe(['no-code']);
+});
+
+it('--apply すると、次に回す順番のために最後に見た時刻を記録する', function () {
+    $model = mallModel();
+
+    fakeMalls([
+        ['name' => 'ハリケーン HB6-1234 ハンドル レブル250', 'caption' => '【適合車種】レブル250 MC49', 'shop' => 'ショップA'],
+    ]);
+
+    app(MallFitmentCollector::class)->collectModel($model, true);
+
+    $state = App\Models\MallFitmentState::where('bike_model_id', $model->id)->sole();
+    expect($state->last_collected_at)->not->toBeNull()
+        ->and($state->last_found_rows)->toBe(1);
+});
+
 it('型式を持っていない車種は集めない', function () {
     $model = mallModel(modelCode: null);
 
