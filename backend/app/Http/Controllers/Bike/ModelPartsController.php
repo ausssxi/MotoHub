@@ -115,6 +115,10 @@ final class ModelPartsController extends Controller
         foreach ($zones as $zoneIndex => $zone) {
             $zoneEbay = 0;
             $zoneShop = 0;
+            // 部位の見出しに出す「品番 N件」。
+            // 数えるのは MotoHubが確認した品番 ＋ eBayの純正品番 ＋ 社外品の適合。
+            // スペック表記（タイヤサイズ等）は品番ではないので数えない。
+            $zonePartNumbers = 0;
 
             foreach ($zone['items'] as $itemIndex => $item) {
                 $key = (string) ($item['key'] ?? '');
@@ -129,10 +133,13 @@ final class ModelPartsController extends Controller
 
                 $zoneEbay += $ebay['count'];
                 $zoneShop += $shop;
+                $zonePartNumbers += $ebay['count'] + $shop
+                    + ($item['status'] === PartZoneService::STATUS_FITMENT ? 1 : 0);
             }
 
             $zones[$zoneIndex]['ebay_count'] = $zoneEbay;
             $zones[$zoneIndex]['shop_count'] = $zoneShop;
+            $zones[$zoneIndex]['part_number_count'] = $zonePartNumbers;
         }
 
         return $zones;

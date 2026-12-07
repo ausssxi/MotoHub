@@ -406,8 +406,10 @@ it('行を閉じたままでも、品番があることがバッジと品番で�
     expect($html)->toContain('純正品番 3件')
         ->toContain('59100-31010')
         ->toContain('ほか2件')
-        // 部位の見出しにも同じ形で出る（前後の行は別の部位なので、部位ごとに3件）
-        ->toContain('rounded-full bg-ink-700 px-2.5 py-0.5 text-[11px] font-bold text-base-100">純正品番 3件')
+        // 部位の見出しは「品番 N件」1つだけ（前後の行は別の部位なので、部位ごとに3件）
+        ->toContain('text-[11px] font-bold text-ink">品番 3件')
+        // 「要確認」「未登録」のバッジは出さない
+        ->not->toContain('>未登録<')
         // 「適合（MotoHub確認済み）」のオレンジとは別の色にしている
         ->toContain('bg-ink-700')
         // 押すと行が開いて品番までスクロールする

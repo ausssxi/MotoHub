@@ -5,7 +5,8 @@
     下：確認済みパーツ（model_parts の verified 行。無ければセクションごと出ない）
 
     ★ 「適合」と出すのは model_fitments / model_parts の verified 行だけ。
-      推測で適合を作らない。無い部品は「未登録」「要確認」として検索リンクにする。
+      推測で適合を作らない。確認済みデータが無い部品は、バッジを付けずに検索リンクだけ置く
+      （2026-12-07 に「未登録」「要確認」のバッジは出すのをやめた）。
     ★ 価格・在庫はDBに持たない。リンクは App\Support\MallSearchLink が組み立てる。
     ★ JSなしでも全部位が読めるよう、下にアコーディオンの全件一覧を出す。
     ★ Blade のコメント内でもディレクティブは展開される。アットマーク付きの語を書かないこと
@@ -110,17 +111,13 @@
                     @foreach($zones as $zone)
                         <details id="zone-{{ $zone['key'] }}" class="scroll-mt-20 overflow-hidden rounded-2xl border border-line bg-white" open>
                             <summary class="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-5 py-3">
-                                <span class="font-display text-base font-bold text-ink">{{ $zone['label'] }}</span>
-                                <span class="flex flex-wrap items-center justify-end gap-2">
-                                    @if($zone['verified'])
-                                        <span class="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold text-ink">適合データあり</span>
-                                    @endif
-                                    {{-- 自動で集めた品番。色は「適合データあり」（オレンジ）と区別する --}}
-                                    @if(!empty($zone['ebay_count']))
-                                        <span class="rounded-full bg-ink-700 px-2.5 py-0.5 text-[11px] font-bold text-base-100">純正品番 {{ $zone['ebay_count'] }}件</span>
-                                    @endif
-                                    @if(!empty($zone['shop_count']))
-                                        <span class="rounded-full border border-ink-500 px-2.5 py-0.5 text-[11px] font-bold text-ink">社外適合 {{ $zone['shop_count'] }}件</span>
+                                <span class="min-w-0 truncate font-display text-base font-bold text-ink">{{ $zone['label'] }}</span>
+                                {{-- ★ 見出しのバッジは1つだけ（その部位の品番の合計）。
+                                     モバイルでも1行に収まるよう、shrink-0 で縮めずに並べる。
+                                     0件のときは何も出さない。 --}}
+                                <span class="flex shrink-0 items-center gap-2">
+                                    @if(!empty($zone['part_number_count']))
+                                        <span class="shrink-0 rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold text-ink">品番 {{ $zone['part_number_count'] }}件</span>
                                     @endif
                                     <i data-lucide="chevron-down" class="h-4 w-4 text-muted"></i>
                                 </span>
@@ -136,12 +133,19 @@
                                             <div class="min-w-0">
                                                 <div class="flex flex-wrap items-center gap-2">
                                                     <span class="text-sm font-bold text-ink">{{ $item['label'] }}</span>
-                                                    <span class="rounded-full px-2.5 py-0.5 text-[11px] font-bold
-                                                        @if($item['status'] === \App\Services\Bike\PartZoneService::STATUS_FITMENT) bg-accent text-ink
-                                                        @elseif($item['status'] === \App\Services\Bike\PartZoneService::STATUS_SPEC) border border-line text-muted
-                                                        @else bg-base-200 text-muted @endif">
-                                                        {{ $item['badge'] }}
-                                                    </span>
+
+                                                    {{-- ★ 「要確認」「未登録」は出さない（データが無い行には何も付けない）。
+                                                         付けるのは「適合」（MotoHub確認済み）と「スペック表記」だけ --}}
+                                                    @if(in_array($item['status'], [
+                                                        \App\Services\Bike\PartZoneService::STATUS_FITMENT,
+                                                        \App\Services\Bike\PartZoneService::STATUS_SPEC,
+                                                    ], true))
+                                                        <span class="rounded-full px-2.5 py-0.5 text-[11px] font-bold
+                                                            @if($item['status'] === \App\Services\Bike\PartZoneService::STATUS_FITMENT) bg-accent text-ink
+                                                            @else border border-line text-muted @endif">
+                                                            {{ $item['badge'] }}
+                                                        </span>
+                                                    @endif
 
                                                     {{-- 自動で集めた品番があることを、行を閉じたままでも分かるようにする。
                                                          押すと行が開いて、品番の一覧までスクロールする（下の requestScroll）。
@@ -223,8 +227,9 @@
                 </div>
 
                 <p class="mt-4 text-xs leading-loose text-muted">
-                    適合はMotoHubが確認した情報です。購入前に商品ページの適合表もご確認ください。
-                    「要確認」「未登録」「スペック表記」は検索の入口で、適合を保証するものではありません。
+                    「適合」はMotoHubが確認した情報です。購入前に商品ページの適合表もご確認ください。
+                    バッジが付いていない部品は、検索の入口だけを置いています（適合を保証するものではありません）。
+                    「スペック表記」はメーカー公表値で、実車をご確認ください。
                 </p>
             </section>
 

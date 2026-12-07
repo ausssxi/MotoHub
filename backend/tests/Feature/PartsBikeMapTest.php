@@ -64,24 +64,26 @@ it('確認済みの適合があると「適合」バッジと値が出る', func
         ->assertSee('スパークプラグ');
 });
 
-it('verified_at が無い適合は「適合」として出さず「未登録」にする', function () {
+it('verified_at が無い適合は「適合」として出さない（バッジも付けない）', function () {
     $model = mapModel();
     mapFitment($model, 'plug', 'BPR6ES', ['verified_at' => null]);
 
     $res = $this->get(mapUrl($model))->assertOk();
 
+    // ★ 2026-12-07 変更：「未登録」「要確認」のバッジは出さない（データが無い行には何も付けない）
     $res->assertDontSee('BPR6ES')
-        ->assertSee('未登録');
+        ->assertDontSee('未登録')
+        ->assertDontSee('要確認</span>', false);
 });
 
-it('適合データが無い部品は「未登録」＋検索リンクに切り替わる', function () {
+it('適合データが無い部品は、バッジを付けずに検索リンクへ切り替わる', function () {
     $model = mapModel(['model_code' => '2BL-RH16J']);
 
     $res = $this->get(mapUrl($model))->assertOk();
     $html = $res->getContent();
 
-    // バッテリーは fitment 定義があるのでデータ無し＝未登録
-    expect($html)->toContain('未登録');
+    // バッジは出さないが、探す導線（検索リンク）は残す
+    expect($html)->not->toContain('未登録');
     // 検索リンクは「メーカー名 車種名 部品名」（型式は入れない）
     expect($html)->toContain(mapHref(MallSearchLink::amazon('ヤマハ SR400 バッテリー')));
 });
