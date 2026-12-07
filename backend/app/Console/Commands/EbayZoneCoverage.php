@@ -30,6 +30,7 @@ final class EbayZoneCoverage extends Command
 {
     protected $signature = 'parts:ebay-zone-coverage
         {--limit=30 : 車種別に出す件数}
+        {--sort=zones : 車種別の並び（zones=部品の行に出る数 / genuine=純正品番の数）}
         {--url=https://motohub.jp : 確認用URLのドメイン}';
 
     protected $description = 'eBayの品番がパーツマップのどの部品の行に出るかを数える（読み取り専用）';
@@ -135,7 +136,8 @@ final class EbayZoneCoverage extends Command
                 'url' => $base.'/bikes/'.($model->manufacturer->slug ?? '?').'/'.$model->slug.'/parts',
             ];
         })
-            ->sortByDesc('in_zones')
+            // --sort=genuine なら「純正品番の数」の多い順（車種ごとの件数を見たいとき）
+            ->sortByDesc(strtolower((string) $this->option('sort')) === 'genuine' ? 'genuine' : 'in_zones')
             ->values();
 
         $this->newLine();

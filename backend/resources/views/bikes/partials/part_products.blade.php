@@ -26,6 +26,50 @@
         </p>
     @endif
 
+    {{-- 社外品（ショップ記載の適合）。この部品に対応づけられたジャンルのものだけ
+         （config/mall_part_zones.php）。
+         ★ MotoHubが確認した適合ではない。名乗りは「ショップ記載」。
+         ★ 商品名・商品URLは持っていないので、メーカー名＋メーカー品番で名乗り、
+           導線は品番＋車種名での検索リンク。 --}}
+    @if(!empty($shopFitments))
+        <div class="mt-3 rounded-xl border border-line bg-white p-3">
+            <p class="text-xs font-bold text-ink">社外品（ショップ記載の適合）</p>
+            <p class="mt-0.5 text-[11px] leading-relaxed text-muted">
+                ショップの商品説明に書かれた適合です。MotoHubは確認していません。
+                購入前に商品ページの適合表もご確認ください。
+            </p>
+
+            <ul class="mt-2 space-y-2">
+                @foreach($shopFitments as $shopFitment)
+                    <li class="flex flex-wrap items-center gap-2 border-t border-line pt-2 first:border-t-0 first:pt-0">
+                        <span class="font-numeric text-sm font-bold text-ink">{{ $shopFitment['part_number'] }}</span>
+
+                        @if($shopFitment['maker'])
+                            <span class="text-[11px] text-muted">{{ $shopFitment['maker'] }}</span>
+                        @endif
+
+                        <span class="rounded-full bg-base-100 px-2 py-0.5 text-[11px] font-bold text-ink">
+                            {{ implode(' / ', $shopFitment['frame_codes']) }}
+                        </span>
+
+                        @if($shopFitment['multi'])
+                            <span class="rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-ink">複数ショップ記載</span>
+                        @endif
+
+                        @if($shopFitment['year_label'])
+                            <span class="text-[11px] text-muted">年式 {{ $shopFitment['year_label'] }}</span>
+                        @endif
+
+                        <a href="{{ $shopFitment['search_url'] }}"
+                           class="ml-auto inline-flex min-h-[36px] shrink-0 items-center rounded-full bg-base-100 px-3 text-xs font-bold text-ink transition-colors hover:text-accent-text">
+                            品番で探す
+                        </a>
+                    </li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
     {{-- 純正品番（eBay出品）。この部品に対応づけられたカテゴリの品番だけ（config/ebay_part_zones.php）。
          ★ 「適合（MotoHub確認済み）」とは別のラベル。MotoHubは適合を確認していない。
          ★ 出るのは「出品中」かつ「6時間以内に確認した」出品だけ（規約 8.1(c)）。

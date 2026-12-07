@@ -283,7 +283,13 @@ final class ProductSearchService
                     'maker' => '',
                     // 適合抽出の測定用。既定では含めない（キャプションは数KBあり通常用途では不要）。
                     // PartsController::formatRakutenItems と同じく strip_tags のみ通す。
-                    ...($withDescription ? ['description' => strip_tags((string) ($item['itemCaption'] ?? ''))] : []),
+                    // genre_id は「その商品が置かれているジャンル」。社外品の適合を
+                    // パーツマップの部品に対応づけるのに使う（config/mall_part_zones.php）。
+                    ...($withDescription ? [
+                        'description' => strip_tags((string) ($item['itemCaption'] ?? '')),
+                        'genre_id' => (string) ($item['genreId'] ?? ''),
+                        'genre_name' => '',   // 楽天の商品検索APIはジャンル名を返さない
+                    ] : []),
                 ];
             })->filter(fn ($i) => $i['name'] !== '' && $i['url'] !== '')->values()->all();
         } catch (\Throwable $e) {
@@ -373,8 +379,13 @@ final class ProductSearchService
                     'shop' => (string) ($item['seller']['name'] ?? ''),
                     // Yahoo! は brand.name でメーカー名を返す（例「NGK」）。無い商品もある。
                     'maker' => (string) ($item['brand']['name'] ?? ''),
-                    // 適合抽出の測定・取り込み用。既定では含めない（楽天の itemCaption と同じ扱い）
-                    ...($withDescription ? ['description' => strip_tags((string) ($item['description'] ?? ''))] : []),
+                    // 適合抽出の測定・取り込み用。既定では含めない（楽天の itemCaption と同じ扱い）。
+                    // Yahoo!はジャンル名も返すので一緒に持つ（対応表を書くときに読む）
+                    ...($withDescription ? [
+                        'description' => strip_tags((string) ($item['description'] ?? '')),
+                        'genre_id' => (string) ($item['genreCategory']['id'] ?? ''),
+                        'genre_name' => (string) ($item['genreCategory']['name'] ?? ''),
+                    ] : []),
                 ];
             })->filter(fn ($i) => $i['name'] !== '' && $i['url'] !== '')->values()->all();
         } catch (\Throwable $e) {

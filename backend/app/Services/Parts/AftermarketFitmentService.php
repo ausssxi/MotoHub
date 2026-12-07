@@ -21,6 +21,9 @@ final class AftermarketFitmentService
     /** 1車種のページに出す品番の数 */
     private const DISPLAY_LIMIT = 12;
 
+    /** パーツマップの部品1件の行に出す品番の数 */
+    private const PARTS_PER_ZONE_ITEM = 3;
+
     public function __construct(private readonly ModelFrameYears $frameYears) {}
 
     /**
@@ -121,6 +124,81 @@ final class AftermarketFitmentService
         usort($out, fn (array $a, array $b) => [$b['shop_count'], $a['part_number']] <=> [$a['shop_count'], $b['part_number']]);
 
         return array_slice($out, 0, self::DISPLAY_LIMIT);
+    }
+
+    /**
+     * パーツマップの部品1件ぶんの「社外品（ショップ記載の適合）」。
+     *
+     * ★ 対応表は config/mall_part_zones.php（モールのジャンル → part_zones の key）。
+     *   対応が無いジャンルの適合は、この行には出さず、まとめ枠（forModel）に出る。
+     * ★ 出すのは、その車種ページの世代の型式だけ（forModel と同じ）。
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function forPartKey(BikeModel $model, string $partKey): array
+    {
+        $genres = $this->genreIdsFor($partKey);
+        if ($genres['rakuten'] === [] && $genres['yahoo'] === []) {
+            return [];
+        }
+
+        $generation = $this->frameYears->displayableCodes($model);
+        if ($generation === []) {
+            return [];
+        }
+
+        $modelName = trim((string) ($model->display_name ?: $model->name));
+        $minShops = max(1, (int) config('mall_fitments.min_shops_for_multi', 2));
+
+        $rows = AftermarketFitment::query()
+            ->visible()
+            ->where('bike_model_id', $model->id)
+            ->whereIn('frame_code', $generation)
+            ->where(function ($q) use ($genres) {
+                if ($genres['rakuten'] !== []) {
+                    $q->orWhereIn('rakuten_genre_id', $genres['rakuten']);
+                }
+                if ($genres['yahoo'] !== []) {
+                    $q->orWhereIn('yahoo_category_id', $genres['yahoo']);
+                }
+            })
+            ->orderByDesc('shop_count')
+            ->orderBy('part_number')
+            ->limit(self::PARTS_PER_ZONE_ITEM)
+            ->get();
+
+        return $rows->map(fn (AftermarketFitment $row) => [
+            'part_number' => (string) $row->part_number,
+            'maker' => $row->maker,
+            'frame_codes' => [(string) $row->frame_code],
+            'year_label' => $row->yearLabel(),
+            'shop_count' => $row->totalShopCount(),
+            'multi' => $row->totalShopCount() >= $minShops,
+            'malls' => $row->mallLabels(),
+            'search_url' => MallSearchLink::motohub(
+                MallSearchLink::query($row->maker, $modelName, (string) $row->part_number)
+            ),
+        ])->all();
+    }
+
+    /**
+     * その部品に対応づけられたモールのジャンル。
+     *
+     * @return array{rakuten: array<int, string>, yahoo: array<int, string>}
+     */
+    public function genreIdsFor(string $partKey): array
+    {
+        $out = ['rakuten' => [], 'yahoo' => []];
+
+        foreach (['rakuten', 'yahoo'] as $mall) {
+            foreach ((array) config('mall_part_zones.'.$mall, []) as $genreId => $keys) {
+                if (in_array($partKey, (array) $keys, true)) {
+                    $out[$mall][] = (string) $genreId;
+                }
+            }
+        }
+
+        return $out;
     }
 
     /**

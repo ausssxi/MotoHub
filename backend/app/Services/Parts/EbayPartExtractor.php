@@ -234,6 +234,42 @@ final class EbayPartExtractor
         return $path === '' ? null : mb_substr($path, 0, 255);
     }
 
+    /**
+     * 1車種ぶんの検索語。
+     *
+     *   1本目 … 「メーカー名 車種名 parts」（今までと同じ）
+     *   2本目〜… 純正狙い（config('ebay.oem_query_templates')）。
+     *            「Honda OEM Monkey 125」「Genuine Honda Monkey 125」
+     *
+     * ★ 「parts」だけだと社外パーツが上位を占めて純正品番が少なくなるので、
+     *   eBayで純正を指す語（OEM / Genuine）でも引く。
+     * ★ 同じ出品は itemId で重複を除くので、明細を2度取りに行くことはない。
+     *
+     * @return array<int, string>
+     */
+    public function queries(BikeModel $model, bool $withOem = true): array
+    {
+        $queries = [$this->query($model)];
+
+        if (! $withOem) {
+            return $queries;
+        }
+
+        $maker = $this->englishMaker($model);
+        $name = $this->modelKeyword($model);
+
+        foreach ((array) config('ebay.oem_query_templates', []) as $template) {
+            $query = trim((string) preg_replace('/\s+/', ' ',
+                str_replace(['{maker}', '{model}'], [$maker, $name], (string) $template)));
+
+            if ($query !== '' && ! in_array($query, $queries, true)) {
+                $queries[] = $query;
+            }
+        }
+
+        return $queries;
+    }
+
     /** 検索語。「メーカー名 車種名 parts」。型式は入れない（商品名に入っていない）。 */
     public function query(BikeModel $model): string
     {
