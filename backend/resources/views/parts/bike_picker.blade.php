@@ -32,16 +32,22 @@
             @if($models->isEmpty())
                 <p class="rounded-2xl border border-line bg-white px-5 py-8 text-center text-sm text-muted">登録されている車種がありません。</p>
             @else
-                <ul class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {{-- ★ grid-cols-1 を必ず書くこと。
+                     書かないと暗黙の列が grid-auto-columns: auto（＝中身の幅）になり、
+                     中の truncate（white-space: nowrap）のせいで
+                     いちばん長い車種名が列幅を決めてしまう（375px で 442px になりページが横にずれた）。
+                     grid-cols-1 は repeat(1, minmax(0, 1fr)) なので、列が画面幅に収まり truncate が効く。 --}}
+                <ul class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                     @foreach($models as $m)
                         <li>
+                            {{-- モバイルは2行（車種名／排気量・掲載台数）、sm以上は1行で右寄せ --}}
                             <a href="{{ route('bikes.model_parts', [$manufacturer->slug, $m->slug]) }}"
-                               class="flex min-h-[48px] items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-2.5 text-sm transition-colors hover:border-accent">
+                               class="flex min-h-[48px] flex-col justify-center gap-0.5 rounded-xl border border-line bg-white px-4 py-2.5 text-sm transition-colors hover:border-accent sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                                 <span class="min-w-0 truncate font-bold text-ink">{{ $m->display_name ?: $m->name }}</span>
-                                <span class="shrink-0 text-right font-numeric text-xs text-muted">
+                                <span class="font-numeric text-xs text-muted sm:shrink-0 sm:text-right">
                                     @if($m->displacement){{ $m->displacement }}cc @endif
                                     @if($m->active_listings_count > 0)
-                                        <span class="block">掲載{{ number_format($m->active_listings_count) }}台</span>
+                                        <span class="sm:block">掲載{{ number_format($m->active_listings_count) }}台</span>
                                     @endif
                                 </span>
                             </a>
