@@ -267,6 +267,23 @@ it('メーカーの車種ピッカーから車種のパーツマップへ行け�
         ->assertSee('name="robots" content="noindex', false); // 内部ナビの受け皿
 });
 
+it('車種ピッカーの一覧は、モバイルで横にはみ出さない作りにする（回帰）', function () {
+    // ★ 2026-12-07 の不具合：grid に1列目の指定が無く、暗黙の列が grid-auto-columns: auto
+    //   （＝中身の幅）になっていた。中の truncate（white-space: nowrap）のせいで
+    //   いちばん長い車種名が列幅を決め、375px の画面で 442px になってページが横にずれた。
+    //   grid-cols-1（repeat(1, minmax(0, 1fr))）が消えると再発する。
+    mapModel();
+
+    $html = $this->get(route('parts.bikes', 'yamaha'))->assertOk()->getContent();
+
+    expect($html)->toContain('grid grid-cols-1 gap-2 sm:grid-cols-2')
+        // モバイルは2行（車種名／排気量・掲載台数）、sm以上は1行
+        ->toContain('flex-col justify-center gap-0.5')
+        ->toContain('sm:flex-row sm:items-center sm:justify-between')
+        // 右側（排気量・掲載台数）は sm 以上でだけ右寄せ・縮めない
+        ->toContain('sm:shrink-0 sm:text-right');
+});
+
 it('/parts からメーカーのピッカーへ行ける', function () {
     mapModel();
 
