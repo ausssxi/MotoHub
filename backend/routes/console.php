@@ -225,6 +225,18 @@ Schedule::command('parts:ebay-sync --collect --apply')
     ->dailyAt('03:40')->withoutOverlapping()
     ->appendOutputTo(storage_path('logs/ebay.log'));
 
+// 社外品の適合を集める（毎晩1回・20車種ずつ）。
+//   05:20: eBayの collect（03:40）とは別の時間に置く。04:50 の parts:rollup-clicks /
+//   poi:compute-nearest のあと、06:00 からの news 系の前の空きスロット。
+//   ★ リクエスト数は 20車種 ×（部品名4＋メーカー名10）× 2モール ＝ 約560回。
+//     検索1回ごとに2秒空けるので20分弱かかる（06:00 までに終わる）。
+//     モール側のレート制御は RakutenRateGate / YahooRateGate が持つ。
+//   ★ 別名表（config/ebay_model_aliases.php・201車種）を長く見ていない順に回すので、
+//     20車種/晩なら10日で一周する。型式が無い車種は飛ばし、一覧をログに出す。
+Schedule::command('parts:mall-fitments --model-count=20 --apply')
+    ->dailyAt('05:20')->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/parts.log'));
+
 // 出品の生死を見直す（6時間ごと）。規約対応の要。
 //   eBay API License Agreement 8.1(c)：出品情報を6時間以上古くしない
 //   8.1(b)(1)：公開されなくなったものは削除する

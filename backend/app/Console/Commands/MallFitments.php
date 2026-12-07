@@ -25,7 +25,8 @@ use Illuminate\Console\Command;
 final class MallFitments extends Command
 {
     protected $signature = 'parts:mall-fitments
-        {--models= : 車種slug をカンマ区切りで（省略時はパーツのクリックが多い順に config の車種数）}
+        {--models= : 車種slug をカンマ区切りで（省略時は別名表の車種を長く見ていない順に回す）}
+        {--model-count= : 1回に回す車種数（既定 config mall_fitments.models_per_run）}
         {--limit= : 1検索あたりに受け取る商品数（既定 config mall_fitments.hits）}
         {--keywords= : 検索語に足す部品名をカンマ区切りで（既定 config mall_fitments.part_keywords）}
         {--makers= : 検索語に足すメーカー名をカンマ区切りで（既定 config mall_fitments.maker_keywords / none で無し）}
@@ -193,6 +194,10 @@ final class MallFitments extends Command
             );
         }
 
+        // ★ 型式が無くて飛ばした車種を出す（型式を先に埋めるべき車種が見える）。
+        //   スケジュールは出力を logs/parts.log に追記するので、これがそのままログになる。
+        $this->reportModelsWithoutFrameCode($collector);
+
         if (! $apply) {
             $this->newLine();
             $this->warn('dry-run です。DBは何も変えていません（書き込むには --apply）。');
@@ -218,6 +223,30 @@ final class MallFitments extends Command
         }
 
         return implode(' / ', $parts);
+    }
+
+    /**
+     * 別名表にあるのに型式が無い車種（＝毎晩のスケジュールが飛ばす車種）を出す。
+     *
+     * 型式が無いと「その車種の型式が説明文に書かれているか」を確かめられないので集められない。
+     * 一覧を出しておけば、どの車種の型式（bike_models.model_code / model_fitments）を
+     * 先に埋めればよいかが分かる。
+     */
+    private function reportModelsWithoutFrameCode(MallFitmentCollector $collector): void
+    {
+        $models = $collector->modelsWithoutFrameCode();
+
+        $this->newLine();
+
+        if ($models->isEmpty()) {
+            $this->line('型式が無くて飛ばした車種: 0件');
+
+            return;
+        }
+
+        $this->warn('型式が無くて飛ばした車種: '.$models->count().'件（型式を埋めれば集められます）');
+
+        $this->line('  '.$models->map(fn ($model) => (string) $model->slug)->implode(' / '));
     }
 
     /**
@@ -254,7 +283,9 @@ final class MallFitments extends Command
             ->map(fn (string $s) => trim($s))->filter()->values()->all();
 
         if ($slugs === []) {
-            return $collector->modelsForRun()->all();
+            $count = $this->option('model-count') !== null ? max(1, (int) $this->option('model-count')) : null;
+
+            return $collector->modelsForRun($count)->all();
         }
 
         $models = BikeModel::with('manufacturer')->whereIn('slug', $slugs)->get()->keyBy('slug');
