@@ -7,6 +7,10 @@ declare(strict_types=1);
 // ★ リンクURLは .env に置く。未設定のサービスは画面に出さない（空のカードを出さない）。
 //     BUYBACK_MUSCLE_URL / BUYBACK_PASSION_URL / BUYBACK_GOODSPEED_URL
 //
+// ★ 表示計測用の画像（1×1）も .env に置く。設定されていればリンクの近くに出す。
+//     BUYBACK_MUSCLE_IMP_URL / BUYBACK_PASSION_IMP_URL / BUYBACK_GOODSPEED_IMP_URL
+//   未設定なら出さない。リンクURLだけ・計測URLだけ、どちらでも動く。
+//
 // ★ note（説明）に書いてよいのは、広告主の公式に書いてある事実だけ。
 //   査定額・「高く売れる」などの数字や効果は書かない（こちらで作らない）。
 //   公式の記載が確認できていないサービスは空のままにする＝名前とボタンだけ出る。
@@ -27,6 +31,7 @@ return [
             'key' => 'muscle',
             'name' => 'マッスル',
             'url' => env('BUYBACK_MUSCLE_URL'),
+            'imp_url' => env('BUYBACK_MUSCLE_IMP_URL'),
             // 公式の記載を確認できたら書く（未確認のうちは空）
             'note' => '',
         ],
@@ -35,6 +40,7 @@ return [
             'key' => 'passion',
             'name' => 'バイクパッション',
             'url' => env('BUYBACK_PASSION_URL'),
+            'imp_url' => env('BUYBACK_PASSION_IMP_URL'),
             'note' => '',
         ],
 
@@ -42,6 +48,7 @@ return [
             'key' => 'goodspeed',
             'name' => 'グッドスピード',
             'url' => env('BUYBACK_GOODSPEED_URL'),
+            'imp_url' => env('BUYBACK_GOODSPEED_IMP_URL'),
             // 内田が確認した事実
             'note' => '出張買取は東海・兵庫・福岡。他地域はWeb査定。',
         ],

@@ -43,6 +43,11 @@
                                 {{ $service['name'] }}で査定
                                 <i data-lucide="external-link" class="w-4 h-4"></i>
                             </a>
+
+                            {{-- 表示計測用の画像（1×1）。.env に入っているサービスだけ出す --}}
+                            @if(trim((string) ($service['imp_url'] ?? '')) !== '')
+                                <img src="{{ $service['imp_url'] }}" width="1" height="1" alt="" style="border:0">
+                            @endif
                         </div>
                     </li>
                 @endforeach
