@@ -134,15 +134,17 @@ it('表示に使う項目だけを取り出す（出品者・説明文は取り�
     ]);
 
     expect(array_keys($row))->toBe([
-        'item_id', 'title', 'category_id', 'category_path',
+        'item_id', 'title', 'category_id', 'category_path', 'category_name_path',
         'image_url', 'item_web_url', 'item_affiliate_web_url',
         'price_value', 'price_currency', 'item_end_date',
     ])
         ->and($row['price_value'])->toBe(48.0)
         ->and($row['item_affiliate_web_url'])->toContain('campid=5339')
-        // カテゴリは判定に使うので、名前の並びではなくIDの並びを持つ
+        // 判定に使うのはIDの並び。名前の並びは対応表を作るときに読むために持つ
         ->and($row['category_id'])->toBe('177925')
-        ->and($row['category_path'])->toBe('6000|6028|10063|177925');
+        ->and($row['category_path'])->toBe('6000|6028|10063|177925')
+        ->and($row['category_name_path'])
+        ->toBe('eBay Motors|Parts & Accessories|Motorcycle & Scooter Parts & Accessories|Brakes');
 
     // 出品者・説明文・在庫数はどこにも入っていない
     $dumped = json_encode($row, JSON_UNESCAPED_UNICODE);

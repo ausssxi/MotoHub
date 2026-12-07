@@ -6,6 +6,7 @@ namespace App\Services\Bike;
 
 use App\Models\BikeModel;
 use App\Services\Parts\AftermarketFitmentService;
+use App\Services\Parts\EbayPartDisplayService;
 use App\Services\Parts\ProductSearchService;
 use App\Support\ProductNameFilter;
 use Illuminate\Support\Facades\Cache;
@@ -61,6 +62,7 @@ final class PartProductListService
         private readonly PartZoneService $zones,
         private readonly ProductSearchService $search,
         private readonly AftermarketFitmentService $shopFitments,
+        private readonly EbayPartDisplayService $ebayParts,
     ) {}
 
     /**
@@ -102,6 +104,8 @@ final class PartProductListService
             'item' => $item,
             // 社外品の適合（ショップ記載）が入っている品番には印を付ける
             'products' => $this->withShopFitments($model, $result['products']),
+            // この部品に対応づけられたeBayの純正品番（config/ebay_part_zones.php）
+            'ebayParts' => $this->ebayParts->forPartKey($model, (string) ($item['key'] ?? '')),
             'query' => $query,
             'fallback_used' => $fallbackUsed,
             'unavailable' => $result['unavailable'],

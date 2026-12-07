@@ -31,18 +31,23 @@ final class EbayPartDisplayService
         ],
     ];
 
+    /** パーツマップの部品1件の行に出す品番の数 */
+    private const PARTS_PER_ZONE_ITEM = 3;
+
     /**
-     * 1車種ぶん。出すものが無ければ空配列（呼び出し側はセクションごと出さない）。
+     * 1車種ぶん（ページ下のまとめ枠）。出すものが無ければ空配列。
      *
+     * @param  array<int, int>  $excludeIds  部品の行に出すので、この枠からは外す品番のID
      * @return array<int, array<string, mixed>> 枠ごと（label / note / parts）
      */
-    public function forModel(BikeModel $model): array
+    public function forModel(BikeModel $model, array $excludeIds = []): array
     {
         $perPart = max(1, (int) config('ebay.display_sources_per_part', 1));
 
         $parts = EbayPart::query()
             ->where('bike_model_id', $model->id)
             ->displayable()
+            ->when($excludeIds !== [], fn ($q) => $q->whereNotIn('id', $excludeIds))
             ->with(['sources' => fn ($q) => $q->where('is_live', true)
                 ->where('checked_at', '>=', EbayPart::freshSince())
                 ->orderByDesc('checked_at'),
@@ -100,5 +105,115 @@ final class EbayPartDisplayService
         }
 
         return $sections;
+    }
+
+    /**
+     * パーツマップの部品1件ぶんの「純正品番（eBay出品）」。
+     *
+     * ★ 出すのは純正品番だけ（分類が genuine / genuine_format）。
+     *   枠のラベルが「純正品番」なので、社外パーツは混ぜない（下のまとめ枠に出る）。
+     * ★ 対応表は config/ebay_part_zones.php（出品の末端カテゴリ → part_zones の key）。
+     * ★ 「出品中」かつ「6時間以内に確認した」出品だけ（規約 8.1(c)）。
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function forPartKey(BikeModel $model, string $partKey): array
+    {
+        $categoryIds = $this->categoryIdsFor($partKey);
+        if ($categoryIds === []) {
+            return [];
+        }
+
+        $perPart = max(1, (int) config('ebay.display_sources_per_part', 1));
+
+        $parts = EbayPart::query()
+            ->where('bike_model_id', $model->id)
+            ->displayable()
+            ->whereIn('category', [EbayPartClassifier::GENUINE, EbayPartClassifier::GENUINE_FORMAT])
+            ->whereHas('sources', fn ($q) => $this->freshSources($q)->whereIn('category_id', $categoryIds))
+            ->with(['sources' => fn ($q) => $this->freshSources($q)
+                ->whereIn('category_id', $categoryIds)
+                ->orderByDesc('checked_at'),
+            ])
+            ->orderByDesc('live_count')
+            ->orderBy('mpn_raw')
+            ->limit(self::PARTS_PER_ZONE_ITEM)
+            ->get();
+
+        return $parts->map(fn (EbayPart $part) => [
+            'mpn' => $part->mpn_raw,
+            'brand' => $part->brand,
+            'category' => $part->category,
+            'frame_code_label' => $part->frameCodeLabel(),
+            'has_frame_code' => $part->frame_codes !== null && $part->frame_codes !== [],
+            'listing_count' => $part->sources->count(),
+            'sources' => $part->sources
+                ->filter(fn ($source) => $source->url() !== null)
+                ->take($perPart)
+                ->map(fn ($source) => [
+                    'title' => $source->title,
+                    'url' => $source->url(),
+                    'price' => $source->priceLabel(),
+                ])
+                ->values()
+                ->all(),
+        ])
+            ->filter(fn (array $row) => $row['sources'] !== [])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * 部品の行に出す品番のID（ページ下のまとめ枠から外すため）。
+     *
+     * ★ 外すのは「実際に行に出るもの」だけ。対応表にあっても、その車種のページに
+     *   その部品が無ければ下の枠に残す（どこにも出ない品番を作らない）。
+     *
+     * @param  array<int, string>  $partKeys  そのページにある部品のキー
+     * @return array<int, int>
+     */
+    public function partIdsInZones(BikeModel $model, array $partKeys): array
+    {
+        $categoryIds = [];
+        foreach ($partKeys as $partKey) {
+            $categoryIds = array_merge($categoryIds, $this->categoryIdsFor((string) $partKey));
+        }
+        $categoryIds = array_values(array_unique($categoryIds));
+
+        if ($categoryIds === []) {
+            return [];
+        }
+
+        return EbayPart::query()
+            ->where('bike_model_id', $model->id)
+            ->displayable()
+            ->whereIn('category', [EbayPartClassifier::GENUINE, EbayPartClassifier::GENUINE_FORMAT])
+            ->whereHas('sources', fn ($q) => $this->freshSources($q)->whereIn('category_id', $categoryIds))
+            ->pluck('id')
+            ->all();
+    }
+
+    /**
+     * その部品に対応づけられた、eBayの末端カテゴリID。
+     *
+     * @return array<int, string>
+     */
+    public function categoryIdsFor(string $partKey): array
+    {
+        $out = [];
+
+        foreach ((array) config('ebay_part_zones', []) as $categoryId => $keys) {
+            if (in_array($partKey, (array) $keys, true)) {
+                $out[] = (string) $categoryId;
+            }
+        }
+
+        return $out;
+    }
+
+    /** 表示してよい出品（出品中・6時間以内に確認）に絞る。 */
+    private function freshSources($query)
+    {
+        return $query->where('is_live', true)->where('checked_at', '>=', EbayPart::freshSince());
     }
 }
