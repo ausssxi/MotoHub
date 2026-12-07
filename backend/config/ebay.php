@@ -46,8 +46,27 @@ return [
     //   そのカテゴリでは24時間ほど適合フィルタを付けないよう覚える。
     'category_id' => env('EBAY_CATEGORY_ID', '10063'),
 
+    // 親カテゴリ（6028 Parts & Accessories）も引くか。
+    //
+    // ★ 出品者が車のカテゴリ（9886 Other Car & Truck Parts など）に間違えて出している
+    //   バイクの純正部品を拾うための設定。拾った品番は「純正品番の形か」で判断するので、
+    //   車の部品が混ざっても入らない（EbayPartSync の 3b）。
+    //
+    // ★ 既定は無効（空）。有効にすると呼び出し数が増える：
+    //     1車種あたり +1検索 +parent_detail_limit 件の明細
+    //     例）90車種・明細8件 → +810回／晩。
+    //         いまの見積り（collect 2,070 + refresh 2,400 = 4,470）に足すと 5,280 で、
+    //         daily_api_calls（4,500）も eBayの枠（5,000）も超える。
+    //   有効にするなら、次のどれかと合わせること：
+    //     a) models_per_night を 65 前後まで下げる（65×(4+28)=2,080 + 2,400 = 4,480）
+    //     b) 特定の車種だけ手で回す（parts:ebay-sync --collect --models=... なら夜間の枠を使わない）
+    //     c) refresh のまとめ取り（getItems）がeBayに承認されたら、refresh が 120回/日 まで
+    //        下がるので余裕ができる
+    //   効果は parts:ebay-category-compare（6028 と 10063 の比較）で測れる。
+    'collect_parent_category' => env('EBAY_COLLECT_PARENT_CATEGORY', ''),
+
     // 「バイクの部品」と認める親カテゴリ。出品のカテゴリ（categoryIdPath）がこの下に
-    // 無い出品は、品番の根拠にしない。
+    // 無い出品は、社外品の品番の根拠にしない（純正品番の形のものは残す）。
     //
     // ★ 検索に使う category_id とは別に持つ。検索カテゴリを変えて件数を比べたい
     //   （parts:ebay-category-compare）ときに、判定の基準まで一緒に動いてしまうと
@@ -204,6 +223,10 @@ return [
 
         // 1日のAPI呼び出し上限。超えたらその日は止めて翌日に回す
         'daily_api_calls' => env('EBAY_DAILY_API_CALLS', 4500),
+
+        // 親カテゴリ（collect_parent_category）から明細を取りに行く件数。
+        // 0 なら親カテゴリは引かない（既定）。上の collect_parent_category の見積りを参照。
+        'parent_detail_limit' => env('EBAY_PARENT_DETAIL_LIMIT', 0),
 
         // 1回の refresh で見直す出品の上限（＝常時表示できる出品数の上限）
         // まとめ取りが使えるようになったら、ここを増やしてよい

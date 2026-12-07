@@ -10,6 +10,7 @@ use App\Models\EbayPartSource;
 use App\Services\Parts\EbayPartClassifier;
 use App\Services\Parts\EbayPartExtractor;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
 
 /**
  * 既にDBにある品番を、いまの取り込み規則で見直す。
@@ -23,8 +24,10 @@ use Illuminate\Console\Command;
  *     2. どの出品のタイトルにも車種名が出てこない品番
  *     3. 別の車種名・型式が並びすぎている出品しか根拠が無い品番
  *     4. その車種のメーカーと違うメーカーだけが使う形の品番
- *     5. バイク以外のカテゴリの出品しか根拠が無い品番
+ *     5. バイク以外のカテゴリの出品しか根拠が無い「社外品」の品番
  *        （カテゴリが分からない行は落とさない。refresh が埋めてから判断する）
+ *        ★ 純正品番の形のものはカテゴリでは落とさない。出品者が車のカテゴリに
+ *          間違えて出していることがあり、それでバイクの純正品番を消してしまったため
  */
 final class EbayRecheckParts extends Command
 {
@@ -89,6 +92,14 @@ final class EbayRecheckParts extends Command
             $frameCodes = [];
             $reasons = [];   // 落ちた理由ごとの件数（出品単位）
 
+            // ★ 品番が純正の形なら、カテゴリでは落とさない。
+            //   出品者が車のカテゴリ（9886 Other Car & Truck Parts など）に間違えて出していることがあり、
+            //   それでバイクの純正品番まで消してしまった（2026-12-07・163件）。
+            //   純正品番の形は「どのメーカーの純正か」まで決まっている強い手がかりなので、
+            //   ほかの条件（車種名・排気量・型式・年式）を通っていればカテゴリは見ない。
+            //   カテゴリで落とすのは社外品だけにする。
+            $isOemNumber = $classifier->looksLikeOemNumber((string) $part->mpn_raw);
+
             foreach ($part->sources as $source) {
                 $title = (string) $source->title;
 
@@ -96,8 +107,9 @@ final class EbayRecheckParts extends Command
                 $reason = match (true) {
                     $title === '' => 'タイトルが無い',
                     // ★ カテゴリが空の行は落とさない（判断できないものは消さない）。
-                    //   refresh が categoryIdPath を埋めたあとで判断できるようになる
-                    $classifier->isOtherCategoryListing($source->category_path) => 'バイク以外のカテゴリ',
+                    //   refresh が categoryIdPath を埋めたあとで判断できるようになる。
+                    // ★ 純正品番の形のものは、カテゴリでは落とさない（上の $isOemNumber を参照）
+                    ! $isOemNumber && $classifier->isOtherCategoryListing($source->category_path) => 'バイク以外のカテゴリ',
                     ! $classifier->titleMentionsModel($title, $aliases) => '車種名が無い',
                     $classifier->titleHasConflictingDisplacement($title, $aliases, $model?->displacement) => '排気量ちがい',
                     $classifier->titleIsForOtherGeneration($title, $ownFrameCode, $aliases) => '別の型式',
@@ -200,13 +212,54 @@ final class EbayRecheckParts extends Command
             return self::SUCCESS;
         }
 
+        // ★ 消す前に一覧をファイルに残す。
+        //   ebay_parts はソフトデリートではないので、消したら戻せない。
+        //   2026-12-07 に判定の誤りで163件消したとき、何が消えたのか追えなかった。
+        $logPath = $this->writeRemovalLog($remove);
+
         foreach ($remove as [$part, $reason]) {
             $part->delete();   // 根拠の出品は外部キーのcascadeで一緒に消える
         }
 
         $this->info('消しました: '.count($remove).'件 / 残り '.EbayPart::count().'件');
+        $this->line('消した品番の一覧: '.$logPath);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * 消す品番の一覧をファイルに書く（消す前に呼ぶ）。
+     *
+     * ★ ebay_parts はソフトデリートではないので、消したら戻せない。
+     *   品番・車種・理由・根拠の出品IDを残しておけば、
+     *   判定を直したあとに collect で戻す（または出品IDから確かめる）ことができる。
+     *
+     * @param  array<int, array{0: EbayPart, 1: string}>  $remove
+     * @return string 書いたファイルのパス
+     */
+    private function writeRemovalLog(array $remove): string
+    {
+        $path = storage_path('logs/ebay-recheck-removed-'.now()->format('Ymd-His').'.tsv');
+
+        $lines = ["品番\t車種slug\t理由\t根拠の出品ID"];
+
+        foreach ($remove as [$part, $reason]) {
+            $lines[] = implode("\t", [
+                (string) $part->mpn_raw,
+                (string) ($part->bikeModel?->slug ?? '?'),
+                $reason,
+                $part->sources->pluck('item_id')->implode(','),
+            ]);
+        }
+
+        file_put_contents($path, implode("\n", $lines)."\n");
+
+        Log::warning('parts:ebay-recheck が品番を消しました', [
+            'count' => count($remove),
+            'list' => $path,
+        ]);
+
+        return $path;
     }
 
     /**
