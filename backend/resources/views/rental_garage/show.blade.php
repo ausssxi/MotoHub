@@ -223,24 +223,32 @@
                 @endif
                 @endif
 
-                {{-- 料金・サイズ --}}
+                {{-- 料金・サイズ。
+                     ★ 値が無い項目は行ごと出さない（「情報なし」と書かない）。
+                       事実として持っていないことを、空の行で見せる必要はないため。
+                       料金・サイズ・台数のすべてが無い施設では、この枠自体を出さない。 --}}
+                @if($feeText || $displaySize || $garage->capacity)
                 <div class="bg-gray-50 rounded-lg p-4 mb-4 space-y-2">
+                    @if($feeText)
                     <div class="flex items-start gap-2">
                         <span class="text-[11px] font-bold text-gray-400 w-24 shrink-0 pt-0.5">月額</span>
                         <span class="text-sm text-gray-800 font-bold">
-                            <span class="inline-block text-[10px] font-bold text-gray-500 bg-gray-100 rounded px-1 py-0.5 mr-1 align-middle">参考価格</span>{{ $feeText ?? '情報なし' }}<span class="text-[10px] font-normal text-gray-400 ml-1">{{ $kaseMaskLower ? '（全区画）' : '（区画により変動）' }}</span>
+                            <span class="inline-block text-[10px] font-bold text-gray-500 bg-gray-100 rounded px-1 py-0.5 mr-1 align-middle">参考価格</span>{{ $feeText }}<span class="text-[10px] font-normal text-gray-400 ml-1">{{ $kaseMaskLower ? '（全区画）' : '（区画により変動）' }}</span>
                         </span>
                     </div>
+                    @endif
                     {{-- 加瀬レンタルボックスで下限がバイク不可のときの料金の補足。枠を外し料金行の直下に小さく置く（文言は変えない）。 --}}
                     @if($kaseMaskLower)
                     <p class="text-[11px] text-gray-500 leading-relaxed">
                         ※上の月額は全区画の料金帯です。バイクを収納できる区画（1.6畳以上）の料金は、上記の下限より高くなります。
                     </p>
                     @endif
+                    @if($displaySize)
                     <div class="flex items-start gap-2">
                         <span class="text-[11px] font-bold text-gray-400 w-24 shrink-0 pt-0.5">区画サイズ</span>
-                        <span class="text-sm text-gray-700">{{ $displaySize ?: '情報なし' }}</span>
+                        <span class="text-sm text-gray-700">{{ $displaySize }}</span>
                     </div>
+                    @endif
                     @if($garage->capacity)
                     <div class="flex items-start gap-2">
                         <span class="text-[11px] font-bold text-gray-400 w-24 shrink-0 pt-0.5">台数</span>
@@ -255,6 +263,7 @@
                     </p>
                     @endif
                 </div>
+                @endif
 
                 {{-- バイク収納の注記（安武さん要望）。type_code に cntn / trnk を含む物件のみ。
                      bike / bike-out（バイク専用＝バイクヤード）には出さない（1.4畳標準で最初からバイク用のため）。 --}}
@@ -310,15 +319,24 @@
                 </div>
                 @endif
 
-                {{-- 設備（あり／なし／情報なし。null を「なし」と表示しない） --}}
+                {{-- 設備（あり／なし）。
+                     ★ null（＝事業者サイトに記載が無い）は行ごと出さない。「情報なし」とは書かない。
+                       4項目すべてが null の施設では、このグリッド自体を出さない。
+                     ★ false（＝なし）は事実なので出す。null と false は厳密に区別する。 --}}
+                @php
+                    $equipmentLabels = ['is_24h' => '24時間出入り', 'has_power' => '電源', 'has_security' => '防犯設備', 'has_shutter' => 'シャッター'];
+                    $knownEquipment = array_filter($equipmentLabels, fn (string $l, string $f): bool => ! is_null($garage->$f), ARRAY_FILTER_USE_BOTH);
+                @endphp
+                @if($knownEquipment !== [])
                 <div class="grid grid-cols-2 gap-2 mb-4">
-                    @foreach(['is_24h' => '24時間出入り', 'has_power' => '電源', 'has_security' => '防犯設備', 'has_shutter' => 'シャッター'] as $field => $label)
+                    @foreach($knownEquipment as $field => $label)
                     <div class="flex items-center justify-between px-3 py-2 border border-gray-100 rounded-lg text-sm">
                         <span class="text-gray-600">{{ $label }}</span>
                         <span class="font-bold {{ $eqClass($garage->$field) }}">{{ $eq($garage->$field) }}</span>
                     </div>
                     @endforeach
                 </div>
+                @endif
 
                 {{-- 自動生成の説明文（施設データから組み立て・DBは書き換えていない）。相場比較の直前に置く --}}
                 @if($autoBody !== '')
@@ -341,8 +359,11 @@
                 @if($garage->website_url)
                 {{-- 送客計測のため中継ルート経由（記録→302で送客先へ）。
                      rel はアフィリエイトに差し替わる事業者のときだけ nofollow sponsored を足す。 --}}
+                {{-- 文言: アフィリエイトに差し替わる事業者は「空き状況・料金を見る」。
+                     送客先が一般LP/ディープリンクで、着地後にユーザーが行うことに合わせる。
+                     差し替えが無い事業者は従来どおり「公式サイトで見る」。 --}}
                 <a href="{{ route('rental-garage.go', $garage->id) }}" target="_blank" rel="{{ $outboundRel }}" class="flex items-center justify-center gap-1.5 w-full px-4 py-2.5 bg-violet-600 text-white text-xs font-bold rounded-lg hover:bg-violet-700 transition mb-2">
-                    <i data-lucide="external-link" class="w-3.5 h-3.5"></i> 公式サイトで見る
+                    <i data-lucide="external-link" class="w-3.5 h-3.5"></i> {{ $isAffiliate ? '空き状況・料金を見る' : '公式サイトで見る' }}
                 </a>
                 @if($isAffiliate)
                 {{-- PR表記は、送客先がアフィリエイトに差し替わる事業者のページだけに出す。 --}}
