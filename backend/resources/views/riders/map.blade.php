@@ -415,6 +415,20 @@
     </div>
     </div>{{-- /#results-sheet --}}
 
+    {{-- レンタルスペース（レンタルボックス・トランクルーム）の提携サービス（PR）。
+         レンタルガレージのレイヤーがONのときだけ出す（ガレージ登録ボタンと同じく l.rental_garage に連動）。
+         位置＝結果パネルの直下。レイヤーOFF時は x-show で畳む（枠の中身は config の URL 未設定なら空）。
+         ★ 自前のピン（rental_garages）にはこの2社の拠点が無いため、ピン詳細ではなくこの案内枠で出す。 --}}
+    <div x-data="{ show: false }"
+         x-init="show = !!(window.ridersMapLayers && window.ridersMapLayers.rental_garage)"
+         x-show="show" x-cloak
+         @layers-changed.window="show = !!$event.detail.rental_garage"
+         class="bg-gray-50 border-b border-gray-100 px-4 py-4">
+        <div class="max-w-3xl mx-auto">
+            @include('rental_garage.partials.space_services')
+        </div>
+    </div>
+
     {{-- 駐車場ページ・ツーリングガイドへのリンク --}}
     <div class="bg-white px-4 py-2 border-b border-gray-100 flex justify-end items-center gap-4">
         <a href="{{ route('touring.index') }}" class="text-xs font-bold text-blue-600 hover:text-blue-700 transition-colors inline-flex items-center gap-0.5">
