@@ -95,8 +95,16 @@
         <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
 
             {{-- akippa駐車場なら、URL撤去の名残（▼・宙に浮いた「リンク先をご確認」系）を表示する全テキスト欄で整形する。
-                 akippa以外は触らない。判定はCTAと同じ AkippaLink（DBは不変・表示側のみ）。 --}}
-            @php $isAkippaParking = \App\Support\AkippaLink::isAkippaParking($parking->management_company ?? null, $parking->notes ?? null, $parking->description ?? null); @endphp
+                 akippa以外は触らない。判定はCTAと同じ AkippaLink（DBは不変・表示側のみ）。
+                 ★ 特Pの生URL（notes に入っている予約ページ）も、akippa と同じく表示から取り除く。
+                   導線はCTA（tokup-cta）に一本化し、素のURLをクリックされないようにする。
+                 ★ 以降の表示テキストは必ず $cleanText() を通すこと（欄ごとに書き分けない）。 --}}
+            @php
+                $isAkippaParking = \App\Support\AkippaLink::isAkippaParking($parking->management_company ?? null, $parking->notes ?? null, $parking->description ?? null);
+                $cleanText = fn (?string $t): string => \App\Support\TokuPLink::stripTokuPUrl(
+                    \App\Support\AkippaLink::cleanDisplayText($t, $isAkippaParking)
+                );
+            @endphp
 
             {{-- ===== 13. パンくずリスト改善（都道府県→市区町村→駅→駐車場名） ===== --}}
             <nav class="overflow-x-auto text-xs font-bold text-gray-400 mb-6 scrollbar-hide" aria-label="Breadcrumb">
@@ -182,7 +190,7 @@
                                 <span class="text-3xl font-bold text-gray-900">¥{{ number_format($parking->price_per_hour) }}</span>
                                 <span class="text-sm text-gray-500">/1時間</span>
                                 @if($parking->available_hours)
-                                <span class="text-xs text-gray-400 ml-1">{{ \App\Support\AkippaLink::cleanDisplayText($parking->available_hours, $isAkippaParking) }}</span>
+                                <span class="text-xs text-gray-400 ml-1">{{ $cleanText($parking->available_hours) }}</span>
                                 @endif
                             </div>
                         </div>
@@ -257,7 +265,7 @@
 
                     @if($parking->notes || $parking->price_detail)
                     {{-- notes内の生akippa URLは除去し、URL撤去の名残（▼・宙に浮いた「リンク先をご確認」系）も表示側で整形（DBは不変・導線はCTAに一本化） --}}
-                    <p class="text-sm text-gray-500 mt-2">※{{ \App\Support\AkippaLink::cleanDisplayText($parking->notes ?: $parking->price_detail, $isAkippaParking) }}</p>
+                    <p class="text-sm text-gray-500 mt-2">※{{ $cleanText($parking->notes ?: $parking->price_detail) }}</p>
                     @endif
                 </div>
 
@@ -278,25 +286,25 @@
                     @if($parking->available_hours)
                     <div class="flex items-start gap-3">
                         <i data-lucide="clock" class="w-4 h-4 text-gray-400 mt-0.5 shrink-0"></i>
-                        <span class="text-sm text-gray-700">{{ \App\Support\AkippaLink::cleanDisplayText($parking->available_hours, $isAkippaParking) }}</span>
+                        <span class="text-sm text-gray-700">{{ $cleanText($parking->available_hours) }}</span>
                     </div>
                     @endif
                     @if($parking->closed_days)
                     <div class="flex items-start gap-3">
                         <i data-lucide="calendar-off" class="w-4 h-4 text-gray-400 mt-0.5 shrink-0"></i>
-                        <span class="text-sm text-gray-700">{{ \App\Support\AkippaLink::cleanDisplayText($parking->closed_days, $isAkippaParking) }}</span>
+                        <span class="text-sm text-gray-700">{{ $cleanText($parking->closed_days) }}</span>
                     </div>
                     @endif
                     @if($parking->parking_form)
                     <div class="flex items-start gap-3">
                         <i data-lucide="tag" class="w-4 h-4 text-gray-400 mt-0.5 shrink-0"></i>
-                        <span class="text-sm text-gray-700">{{ \App\Support\AkippaLink::cleanDisplayText($parking->parking_form, $isAkippaParking) }}</span>
+                        <span class="text-sm text-gray-700">{{ $cleanText($parking->parking_form) }}</span>
                     </div>
                     @endif
                     @if($parking->vehicle_restriction)
                     <div class="flex items-start gap-3">
                         <i data-lucide="alert-triangle" class="w-4 h-4 text-yellow-500 mt-0.5 shrink-0"></i>
-                        <span class="text-sm text-gray-700">{{ \App\Support\AkippaLink::cleanDisplayText($parking->vehicle_restriction, $isAkippaParking) }}</span>
+                        <span class="text-sm text-gray-700">{{ $cleanText($parking->vehicle_restriction) }}</span>
                     </div>
                     @endif
                 </div>
@@ -304,7 +312,7 @@
                 {{-- description（notesと別の補足情報がある場合のみ表示） --}}
                 @if($parking->description && $parking->description !== $parking->notes)
                 <div class="bg-gray-50 rounded-xl p-4 mb-5">
-                    <p class="text-sm text-gray-700 whitespace-pre-line">{{ \App\Support\AkippaLink::cleanDisplayText($parking->description, $isAkippaParking) }}</p>
+                    <p class="text-sm text-gray-700 whitespace-pre-line">{{ $cleanText($parking->description) }}</p>
                 </div>
                 @endif
 
@@ -329,6 +337,9 @@
 
             {{-- akippa 予約駐車場CTA（料金ヒーロー直後・env未設定時は非表示・PR/広告・rel=nofollow sponsored） --}}
             @include('parking.partials.akippa-cta')
+
+            {{-- 特P 予約駐車場CTA（同じ位置・同じ作法。notes に特Pの個別URLがある駐車場だけ・env未設定時は非表示） --}}
+            @include('parking.partials.tokup-cta')
 
             {{-- 口コミサマリー（検索流入者のファーストビュー用・料金の下に埋もれさせず本体へアンカー） --}}
             <a href="#reviews" class="block bg-white rounded-2xl shadow-sm border border-gray-100 p-4 mb-6 hover:border-green-200 transition-colors">

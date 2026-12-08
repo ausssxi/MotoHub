@@ -6,6 +6,15 @@ declare(strict_types=1);
 //
 // ★ 並び順はこの配列の順番そのまま。順番を変えたいときはここを並べ替える。
 //
+// ★ tier で見せ方を変える（画面の作りは partials/buyback_services）：
+//     'primary' … 上位。1社ずつ大きいカードで出す
+//     'list'    … それ以外。コンパクトな行で並べる
+//   tier を省略した社は 'list' 扱い。上位に出す社を入れ替えたいときは、この値だけを直す
+//   （ビューには社名も順番も直書きしない）。
+//
+// ★ 社を増やすときはこの配列に1件足すだけ（env に URL が入るまで画面には出ない）。
+//   申請中: バイク館 / CTN一括査定 / KATIX
+//
 // ★ リンクURLは .env に置く。未設定のサービスは画面に出さない（空のカードを出さない）。
 //     BUYBACK_MUSCLE_URL / BUYBACK_PASSION_URL / BUYBACK_BIKEONE_URL /
 //     BUYBACK_BIKEBOON_URL / BUYBACK_GOODSPEED_URL
@@ -26,12 +35,55 @@ declare(strict_types=1);
 //     バイクパッション … 申込 6,160円（レントラックス）
 //     グッドスピード   … 成約 6,160円（レントラックス）
 //     バイクワン / バイクBOON … A8
+//     バイク王(1133) / バイクランド(1519) / オフバイクル(6372) /
+//     モトメガネ買取(11737) / バイクエース(13950) … レントラックス（成果地点・報酬は未記入）
 //
 // ★ リンクは rel="nofollow sponsored noopener"、見出しに PR 表記を出す（partials/buyback_services）。
 
 return [
 
     'services' => [
+
+        // ───────── 上位（大きいカード）─────────
+
+        [
+            'key' => 'bikeou',
+            'name' => 'バイク王',
+            'tier' => 'primary',
+            'url' => env('BUYBACK_BIKEOU_URL'),
+            'imp_url' => env('BUYBACK_BIKEOU_IMP_URL'),
+            // 出典: https://www.8190.jp/stepup/selling/（2026-12-08 取得。robots.txt は Disallow 空）
+            //   「全国のご自宅へ無料でバイク買取にお伺いします」
+            //   「無料の出張買取は最短で当日にお伺いすることが可能です」
+            'note' => '全国どこでも無料で出張買取。最短で当日の訪問にも対応。',
+        ],
+
+        [
+            'key' => 'bikeland',
+            'name' => 'バイクランド',
+            'tier' => 'primary',
+            'url' => env('BUYBACK_BIKELAND_URL'),
+            'imp_url' => env('BUYBACK_BIKELAND_IMP_URL'),
+            // ★ 公式サイトに到達できていない（bikeland.co.jp は名前解決せず、検索で出てくる
+            //   bikeland.opal.ne.jp は「公式サイトはこちら」と書いてある第三者のLP）。
+            //   他社の紹介ページを出典に文言を作らない方針なので空のままにする。
+            //   公式URLが分かったら、そこの記載を確認して1行入れる。
+            'note' => '',
+        ],
+
+        [
+            'key' => 'offbicycle',
+            'name' => 'オフバイクル',
+            'tier' => 'primary',
+            'url' => env('BUYBACK_OFFBICYCLE_URL'),
+            'imp_url' => env('BUYBACK_OFFBICYCLE_IMP_URL'),
+            // 出典: https://www.offbikecrew.co.jp/（2026-12-08 取得。robots.txt は Disallow 空）
+            //   「バイク買取」「レンタルバイク」「丁寧に無料査定させていただきます」
+            //   所在地: 神奈川県横浜市戸塚区矢部町74（株式会社ラフトジャパン）
+            'note' => '横浜市戸塚区の店舗。バイクの買取とレンタルを扱い、無料査定に対応。',
+        ],
+
+        // ───────── 一覧（コンパクトな行）─────────
 
         [
             'key' => 'muscle',
@@ -83,6 +135,49 @@ return [
             'note' => '出張買取は東海・兵庫・福岡。他地域はWeb査定。',
         ],
 
+        [
+            'key' => 'motomegane',
+            'name' => 'モトメガネ買取',
+            'url' => env('BUYBACK_MOTOMEGANE_URL'),
+            'imp_url' => env('BUYBACK_MOTOMEGANE_IMP_URL'),
+            // 出典: https://kaitori.motomegane.com/（2026-12-08 取得。robots.txt は無い＝指定なし）
+            //   「写真だけで全国の買取店の査定がわかる！」「面倒な営業電話なし」
+            //   「買取会社が競い合い、査定額が上がります」＝オークション形式
+            //   ※「全国50社」は数字なので入れない。
+            'note' => '写真を登録すると買取店が入札するオークション形式。営業電話はなし。',
+        ],
+
+        [
+            'key' => 'bikeace',
+            'name' => 'バイクエース',
+            'url' => env('BUYBACK_BIKEACE_URL'),
+            'imp_url' => env('BUYBACK_BIKEACE_IMP_URL'),
+            // 出典: https://www.bike-ace.com/（2026-12-08 取得。robots.txt は無い＝指定なし）
+            //   「事故車・不動車もお任せ！」「オンライン査定 事前に査定金額をご案内」「出張買取予約」
+            //   ※「高価格」「満額」は宣伝文句なので入れない。
+            'note' => 'オンライン査定で事前に金額を案内。出張買取に対応し、事故車・不動車も扱う。',
+        ],
+
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | バイクウェア・用品の宅配買取（本体の買取とは別枠）
+    |--------------------------------------------------------------------------
+    | /sell の買取一覧とは別の小さい枠で出す（partials/wear_buyback）。
+    | 「バイク本体とは別に、ウェアや用品も売れる」という位置づけ。
+    | URL が未設定なら枠ごと出さない。
+    */
+    'wear' => [
+        'key' => 'stst',
+        'name' => 'STST（ストスト）',
+        'url' => env('BUYBACK_STST_URL'),
+        'imp_url' => env('BUYBACK_STST_IMP_URL'),
+        // 出典: https://www.stst-used.jp/bikewear/（2026-12-08 取得。robots.txt は /wp-admin/ のみ Disallow）
+        //   「無料査定」「送料無料 キャンセル料無料」「振込手数料無料」
+        //   「お送り頂きました商品点数に関わらず、査定料は一切かかりません」
+        //   ※ 買取実績の金額・「どこよりも高く」は数字／宣伝文句なので入れない。
+        'note' => 'ウェアやヘルメットの宅配買取。査定料・送料・キャンセル料・振込手数料はかからない。',
     ],
 
 ];

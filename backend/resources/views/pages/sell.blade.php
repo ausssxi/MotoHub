@@ -221,10 +221,13 @@
             </div>
         </div>
 
-        {{-- 買取の提携サービス。5つともここにまとめて出す（2026-12-07 に統一）。
-             ★ 並び順・文言は config/buyback.php。URLが無いサービスは出ない。
+        {{-- 買取の提携サービス。本体の買取はここに1枠でまとめて出す（2026-12-07 に統一）。
+             ★ 並び順・文言・上位/一覧の振り分け（tier）は config/buyback.php。URLが無いサービスは出ない。
              ★ 結果カードの中の「買取査定サービスを比べる」からここへ飛ぶ（#buyback-services）。 --}}
         @include('pages.partials.buyback_services')
+
+        {{-- ウェア・用品の宅配買取（本体とは別枠・小さく）。config/buyback.php の 'wear'。 --}}
+        @include('pages.partials.wear_buyback')
 
     </div>
 
