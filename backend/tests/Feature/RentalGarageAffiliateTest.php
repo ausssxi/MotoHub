@@ -144,6 +144,68 @@ it('差し替えが無い事業者の詳細ページには、PR表記も計測�
         ->toContain('rel="noopener"');
 });
 
+it('差し替えが効く事業者のボタン文言は「空き状況・料金を見る」', function () {
+    setAffiliateConfig(['deep_link' => 'https://asp.example/click?url={url}']);
+    $garage = makeAffiliateGarage();
+
+    $html = $this->get(route('rental-garage.show', $garage->id))->assertOk()->getContent();
+
+    expect($html)->toContain('空き状況・料金を見る')
+        ->not->toContain('公式サイトで見る');
+});
+
+it('差し替えが無い事業者のボタン文言は「公式サイトで見る」のまま', function () {
+    config(['rental_garage_affiliate.operators' => []]);
+    $garage = makeAffiliateGarage(['operator' => '加瀬倉庫']);
+
+    $html = $this->get(route('rental-garage.show', $garage->id))->assertOk()->getContent();
+
+    expect($html)->toContain('公式サイトで見る')
+        ->not->toContain('空き状況・料金を見る');
+});
+
+// ---------------------------------------------------------------- 値が無い項目は出さない
+
+it('月額・区画サイズ・設備が無い施設では、行ごと出さず「情報なし」とも書かない', function () {
+    config(['rental_garage_affiliate.operators' => []]);
+    // スペースプラスの取り込みと同じ状態（料金・サイズ・設備は持たない。is_24h だけ true）
+    $garage = makeAffiliateGarage([
+        'monthly_fee_min' => null,
+        'monthly_fee_max' => null,
+        'size_text' => null,
+        'capacity' => null,
+        'is_24h' => true,
+        'has_power' => null,
+        'has_security' => null,
+        'has_shutter' => null,
+    ]);
+
+    $html = $this->get(route('rental-garage.show', $garage->id))->assertOk()->getContent();
+
+    expect($html)->not->toContain('情報なし')
+        // 無い項目の見出しごと出さない
+        ->not->toContain('区画サイズ')
+        ->not->toContain('>電源<')
+        ->not->toContain('防犯設備')
+        ->not->toContain('シャッター')
+        // 持っている事実（24時間出入り）は出す
+        ->toContain('24時間出入り')
+        ->toContain('あり');
+});
+
+it('false（なし）は事実なので出す（null と区別する）', function () {
+    config(['rental_garage_affiliate.operators' => []]);
+    $garage = makeAffiliateGarage(['has_power' => false, 'is_24h' => null, 'has_security' => null, 'has_shutter' => null]);
+
+    $html = $this->get(route('rental-garage.show', $garage->id))->assertOk()->getContent();
+
+    expect($html)->toContain('>電源<')
+        ->toContain('なし')
+        ->not->toContain('情報なし')
+        // null の項目は出さない
+        ->not->toContain('24時間出入り');
+});
+
 it('計測用の1×1画像は詳細ページだけ（地図APIの応答には出さない）', function () {
     setAffiliateConfig([
         'deep_link' => 'https://asp.example/click?url={url}',

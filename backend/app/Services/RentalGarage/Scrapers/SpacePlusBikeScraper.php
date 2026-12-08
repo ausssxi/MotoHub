@@ -28,9 +28,11 @@ use Symfony\Component\DomCrawler\Crawler;
  *     ・<p>〒124-0006<br>東京都葛飾区堀切4-14-9<br><br>◇近辺現場情報◇…</p>
  *       → 〒 の次の <br> から次のタグまでが住所。
  *
- * ★ 取るのは事実4項目だけ（内田の指示）: 拠点名 / 住所 / 都道府県 / 拠点ページURL。
- *   画像・料金・説明文はコピーしない。郵便番号と設備アイコン（舗装・24時間利用可能）も
- *   ページには出ているが、合意の4項目に入っていないので保存しない。足すときは相談してから。
+ * ★ 取るのは事実だけ: 拠点名 / 住所 / 都道府県 / 拠点ページURL ＋ 24時間出入り（is_24h）。
+ *   画像・料金・説明文はコピーしない。郵便番号と「舗装」アイコンも、ページには出ているが保存しない。
+ *   足すときは相談してから。
+ * ★ is_24h は「24時間利用可能」アイコンがあるときだけ true。無い場合は false ではなく
+ *   キーを置かない（＝不明 null のまま）。このサイトは「ある設備だけ」アイコンを出すため。
  * ★ 緯度経度は locations に入っているが使わない。座標は自前のジオコーディング
  *   （rental_garage:geocode ＝ 国土地理院）で付ける。そのため行に geocode_status を含めず、
  *   新規作成時はDB既定の 'pending' のままにする（'source' を付けると geocode 対象外になる）。
@@ -181,7 +183,7 @@ final class SpacePlusBikeScraper extends AbstractRentalGarageScraper
     {
         $address = $this->extractAddress($detailHtml);
 
-        return [
+        $row = [
             'name' => $name,
             'operator' => self::OPERATOR,
             // バイクコンテナは屋外型のコンテナ（公式の分類）。一覧・地図のピンは「屋外コンテナ」になる。
@@ -193,9 +195,41 @@ final class SpacePlusBikeScraper extends AbstractRentalGarageScraper
             'website_url' => $sourceUrl,
             'source_url' => $sourceUrl,
             'is_active' => true,
-            // ★ 料金・サイズ・設備・説明文・画像は入れない（合意の4項目のみ）。
+            // ★ 料金・サイズ・説明文・画像は入れない。
             //   既存行を更新するときに値を消さないため、キー自体を置かない。
         ];
+
+        // 24時間出入り: 設備アイコンに「24時間利用可能」があるときだけ true を入れる。
+        // ★ アイコンが無い場合は false ではなく「キーを置かない」＝不明(null)のまま。
+        //   このサイトは「ある設備だけ」アイコンを出す作りで、無いことの表明ではないため
+        //   （画面側も null は行ごと非表示にする）。
+        if ($this->has24hIcon($detailHtml)) {
+            $row['is_24h'] = true;
+        }
+
+        return $row;
+    }
+
+    /**
+     * 拠点ページの設備アイコンに「24時間利用可能」があるか。
+     * 実HTML: <ul id="icon_list"><li><img ... title="24時間利用可能" alt="24時間利用可能"></li></ul>
+     * title / alt のどちらかに入っていれば true（画像ファイル名には依存しない）。
+     */
+    private function has24hIcon(string $html): bool
+    {
+        $icons = (new Crawler($html))->filter('#icon_list img');
+        if ($icons->count() === 0) {
+            return false;
+        }
+
+        foreach ($icons as $img) {
+            $text = ($img->getAttribute('title') ?? '').' '.($img->getAttribute('alt') ?? '');
+            if (str_contains($text, '24時間')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

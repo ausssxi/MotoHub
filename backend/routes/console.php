@@ -200,6 +200,26 @@ $inabaFetch = Schedule::command('rental_garage:fetch --operator=inaba')
     ->appendOutputTo(storage_path('logs/rental_garages.log'));
 $inabaFetch->onFailure(fn () => ScheduledTaskFailureLog::recordEvent($inabaFetch));
 
+// スペースプラス（バイクコンテナ）。他社と同じ 00:30 の曜日分散に乗せ、日曜に置く
+// （火=加瀬 / 木=ストレージ王 / 土=イナバ と重ならない）。
+// ★ この社だけ 1リクエスト3秒・拠点ページを1件ずつ辿るため 100件で7分前後かかる。
+//   runInBackground + withoutOverlapping で他の夜間ジョブを塞がない。
+$spaceplusFetch = Schedule::command('rental_garage:fetch --operator=spaceplus')
+    ->weeklyOn(0, '00:30')->withoutOverlapping()->runInBackground()
+    ->appendOutputTo(storage_path('logs/rental_garages.log'));
+$spaceplusFetch->onFailure(fn () => ScheduledTaskFailureLog::recordEvent($spaceplusFetch));
+
+// 取り込みのあとに座標を付ける（新規拠点は geocode_status='pending' で入るため）。
+//   日曜 01:30: 上の取り込み（00:30開始・7分前後）から十分な余裕をとる。runInBackground の
+//   完了を待てないので、時刻をずらす形で順番を担保する（次の取り込みは翌週なので競合しない）。
+// ★ 対象はスペースプラスに限らず pending 全件（他社の取りこぼしもここで拾える）。
+//   国土地理院に 1件1秒で投げるため、1回の上限を 200件に抑える（取り残しは翌週に回る）。
+// ★ approximate / failed の再試行はしない（--retry-* は人が結果を見てから手で打つ）。
+$garageGeocode = Schedule::command('rental_garage:geocode --limit=200')
+    ->weeklyOn(0, '01:30')->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/rental_garages.log'));
+$garageGeocode->onFailure(fn () => ScheduledTaskFailureLog::recordEvent($garageGeocode));
+
 // レンタルバイクの参考料金（ヤマハ・二輪処）を月1回更新する。
 //   毎月2日 05:10: 1日はスクレイパー集中＋monthlyレポート(07:00/08:00)があるので2日にずらす。
 //   05:10 は POI/shops の夜間チェーン(〜05:00)後・news系(06:00〜)前の空きスロット（04:40 ogp:prune 等と非衝突）。

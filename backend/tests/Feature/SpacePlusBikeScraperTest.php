@@ -146,7 +146,22 @@ it('1リクエストごとに3秒空ける（ハブの1回目を除く5回）', 
     Sleep::assertSlept(fn (\Carbon\CarbonInterval $duration): bool => (int) $duration->totalSeconds === 3, 5);
 });
 
-it('料金・説明文・サイズ・設備・座標は保存しない（合意の4項目だけ）', function () {
+it('「24時間利用可能」アイコンがあれば is_24h=true、無ければキーを置かない（不明のまま）', function () {
+    spFakeHttp();
+
+    $rows = iterator_to_array((new SpacePlusBikeScraper)->fetch(), false);
+
+    // アイコンのある拠点
+    expect($rows[0]['is_24h'])->toBeTrue()
+        ->and($rows[1]['is_24h'])->toBeTrue();
+
+    // 設備アイコンが無いページ（住所も無い拠点）は false ではなくキーごと置かない。
+    // ★ false を入れると「24時間出入りなし」という事実を作ってしまう。
+    //   このサイトは「ある設備だけ」アイコンを出すので、無いことの表明ではない。
+    expect($rows[2])->not->toHaveKey('is_24h');
+});
+
+it('料金・説明文・サイズ・その他の設備・座標は保存しない', function () {
     spFakeHttp();
 
     $rows = iterator_to_array((new SpacePlusBikeScraper)->fetch(), false);
@@ -154,7 +169,7 @@ it('料金・説明文・サイズ・設備・座標は保存しない（合意�
     foreach ($rows as $row) {
         expect($row)->not->toHaveKeys([
             'monthly_fee_min', 'monthly_fee_max', 'size_text', 'description',
-            'is_24h', 'has_power', 'has_security', 'has_shutter', 'capacity', 'phone',
+            'has_power', 'has_security', 'has_shutter', 'capacity', 'phone',
             // ★ 相手ページの緯度経度は使わない。geocode_status を付けない＝DB既定 pending のまま
             //   （'source' を付けると rental_garage:geocode の対象外になり、自前で座標を付けられない）
             'latitude', 'longitude', 'geocode_status', 'postal_code',
