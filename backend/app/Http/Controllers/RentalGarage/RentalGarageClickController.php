@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\RentalGarage;
 use App\Models\RentalGarageClick;
 use App\Support\BotDetector;
+use App\Support\RentalGarageAffiliate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -29,14 +30,19 @@ final class RentalGarageClickController extends Controller
             return redirect()->route('rental-garage.show', $garage->id);
         }
 
+        $isBot = BotDetector::isBot($request->userAgent());
+
         RentalGarageClick::create([
             'rental_garage_id' => $garage->id,
             'clicked_at' => now(),
             'referrer_path' => $this->internalReferrerPath($request),
-            'is_bot' => BotDetector::isBot($request->userAgent()),
+            'is_bot' => $isBot,
         ]);
 
-        return redirect()->away($garage->website_url, 302);
+        // 送客先は operator 単位で差し替えられる（config/rental_garage_affiliate.php）。
+        // 設定が無い事業者・bot のクリックは、従来どおり素の website_url へ飛ばす。
+        // ★ 記録（上）は差し替えの有無にかかわらず同じ。計測の連続性を切らないため。
+        return redirect()->away(RentalGarageAffiliate::redirectUrl($garage, $isBot), 302);
     }
 
     /**

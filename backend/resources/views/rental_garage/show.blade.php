@@ -25,6 +25,14 @@
         $showsSlope        = $garage->showsKaseSlopeRental();    // 対象県 + cntn + 対象外でない
         $slopeCfg          = config('rental_garage.kase_slope');
 
+        // 送客先がアフィリエイトに差し替わる事業者か（config/rental_garage_affiliate.php）。
+        // 差し替わるときだけ PR表記を出し、外部リンクを nofollow sponsored にする。
+        // ★ 送客先URL自体はリダイレクト側（/go/rental-garage/{id}）で差し替えるので、
+        //   リンク先は従来どおり中継ルートのまま（計測を切らない）。
+        $isAffiliate   = \App\Support\RentalGarageAffiliate::isAffiliate($garage);
+        $affiliateImp  = \App\Support\RentalGarageAffiliate::impUrl($garage);   // 1×1（詳細ページのみ）
+        $outboundRel   = $isAffiliate ? 'nofollow sponsored noopener' : 'noopener';
+
         // 設備 3値表示: null=情報なし / true=あり / false=なし
         $eq = fn ($v) => is_null($v) ? '情報なし' : ($v ? 'あり' : 'なし');
         $eqClass = fn ($v) => is_null($v) ? 'text-gray-400' : ($v ? 'text-emerald-600' : 'text-gray-500');
@@ -239,10 +247,11 @@
                         <span class="text-sm text-gray-700">{{ $garage->capacity }}台</span>
                     </div>
                     @endif
-                    {{-- 参考価格の断り書き（宿題①: 料金は月単位で変わる）。公式サイトへ送客（nofollow は付けない）。 --}}
+                    {{-- 参考価格の断り書き（宿題①: 料金は月単位で変わる）。公式サイトへ送客。
+                         rel は $outboundRel（アフィリエイトに差し替わる事業者だけ nofollow sponsored）。 --}}
                     @if($feeText)
                     <p class="text-[11px] text-gray-500 leading-relaxed pt-1">
-                        ※料金は変更される場合があります。最新の情報は@if($garage->website_url)<a href="{{ route('rental-garage.go', $garage->id) }}" target="_blank" rel="noopener" class="text-violet-600 font-bold hover:underline">公式サイト</a>@else公式サイト@endifでご確認ください。
+                        ※料金は変更される場合があります。最新の情報は@if($garage->website_url)<a href="{{ route('rental-garage.go', $garage->id) }}" target="_blank" rel="{{ $outboundRel }}" class="text-violet-600 font-bold hover:underline">公式サイト</a>@else公式サイト@endifでご確認ください。
                     </p>
                     @endif
                 </div>
@@ -330,10 +339,22 @@
 
                 {{-- 公式サイト・備考 --}}
                 @if($garage->website_url)
-                {{-- 送客計測のため中継ルート経由（記録→302で website_url へ）。rel/target は従来どおり維持。 --}}
-                <a href="{{ route('rental-garage.go', $garage->id) }}" target="_blank" rel="noopener" class="flex items-center justify-center gap-1.5 w-full px-4 py-2.5 bg-violet-600 text-white text-xs font-bold rounded-lg hover:bg-violet-700 transition mb-2">
+                {{-- 送客計測のため中継ルート経由（記録→302で送客先へ）。
+                     rel はアフィリエイトに差し替わる事業者のときだけ nofollow sponsored を足す。 --}}
+                <a href="{{ route('rental-garage.go', $garage->id) }}" target="_blank" rel="{{ $outboundRel }}" class="flex items-center justify-center gap-1.5 w-full px-4 py-2.5 bg-violet-600 text-white text-xs font-bold rounded-lg hover:bg-violet-700 transition mb-2">
                     <i data-lucide="external-link" class="w-3.5 h-3.5"></i> 公式サイトで見る
                 </a>
+                @if($isAffiliate)
+                {{-- PR表記は、送客先がアフィリエイトに差し替わる事業者のページだけに出す。 --}}
+                <p class="mb-2 flex items-start gap-1.5 text-[10px] leading-relaxed text-gray-500">
+                    <span class="shrink-0 rounded-full bg-gray-100 px-1.5 py-0.5 font-bold text-gray-500">PR</span>
+                    <span>上のリンクは広告です。MotoHubはリンク先での申し込み・契約により報酬を受け取ることがあります。</span>
+                </p>
+                {{-- 表示計測用の画像（1×1）。★詳細ページだけに置く（地図のポップアップには出さない）。 --}}
+                @if($affiliateImp)
+                <img src="{{ $affiliateImp }}" width="1" height="1" alt="" style="border:0">
+                @endif
+                @endif
                 @endif
                 @if($garage->latitude && $garage->longitude)
                 <a href="https://www.google.com/maps/dir/?api=1&destination={{ $garage->latitude }},{{ $garage->longitude }}" target="_blank" rel="noopener" class="flex items-center justify-center gap-1.5 w-full px-4 py-2.5 bg-gray-100 text-gray-700 text-xs font-bold rounded-lg hover:bg-gray-200 transition mb-2">ルート案内</a>
