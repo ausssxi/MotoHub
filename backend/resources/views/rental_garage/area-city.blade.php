@@ -63,6 +63,11 @@
                 </ul>
             </div>
 
+            {{-- レンタルスペースの提携サービス（PR）。config/rental_space.php に URL が無ければ何も出ない --}}
+            <div class="mt-6">
+                @include('rental_garage.partials.space_services')
+            </div>
+
             {{-- 回遊リンク --}}
             <div class="mt-6">
                 <x-cross-links :crossLinks="$crossLinks" />
