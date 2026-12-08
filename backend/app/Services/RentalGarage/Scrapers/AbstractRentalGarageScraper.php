@@ -20,11 +20,15 @@ use Illuminate\Support\Facades\Http;
 abstract class AbstractRentalGarageScraper
 {
     // 必ずこの UA を送る（ブラウザ偽装はしない）。
-    protected const USER_AGENT = 'MotoHubBot/1.0 (+https://motohub.jp/)';
+    // ★ 連絡先（メール）を必ず含める。相手サイトから見て誰が取得しているか分かるようにするため
+    //   （CLAUDE.md「外部サイトを取得するときの作法」）。全社共通でこの値を使う。
+    protected const USER_AGENT = 'MotoHub/1.0 (+https://motohub.jp; info@motohub.jp)';
 
     // リトライ設定（FetchPois::fetchRegion と同流儀）。
     protected const MAX_RETRIES = 3;
+
     protected const RETRY_BACKOFF = [5, 15, 45]; // 秒（リトライ1/2/3回目の待機）
+
     protected const RETRYABLE_STATUSES = [429, 502, 503, 504];
 
     /**

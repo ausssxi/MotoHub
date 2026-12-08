@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Services\RentalGarage\Scrapers\InabaBoxScraper;
 use App\Services\RentalGarage\Scrapers\KaseScraper;
+use App\Services\RentalGarage\Scrapers\SpacePlusBikeScraper;
 use App\Services\RentalGarage\Scrapers\StorageOhScraper;
 
 return [
@@ -18,5 +19,7 @@ return [
         'inaba' => InabaBoxScraper::class,
         'storageoh' => StorageOhScraper::class,
         'kase' => KaseScraper::class,
+        // スペースプラスは「バイクコンテナ」だけ（/result/search_bike/ から辿れる範囲）。
+        'spaceplus' => SpacePlusBikeScraper::class,
     ],
 ];
