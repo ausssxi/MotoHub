@@ -1451,6 +1451,10 @@
                             </div>
                         </div>
                         <p class="text-[10px] text-gray-400 mt-4 text-right">※シミュレーション結果は概算です。実際の契約内容や金利により異なります。</p>
+
+                        {{-- 自社ローンの窓口（PR）。ローンの話題が閉じるこの位置に小さく置く。
+                             config/affiliate.php の jisha_loan に URL が無ければ何も出ない。 --}}
+                        @include('bikes.partials.jisha-loan-cta')
                     </div>
                     @endif
 

@@ -181,6 +181,11 @@
                 @if(!empty($affiliate['provider']))
                 <p class="text-white/50 text-[10px] font-bold mt-3">提供: {{ $affiliate['provider'] }}・PR</p>
                 @endif
+                {{-- 表示計測用の画像（1×1）。レントラックス経由のときだけ .env に入る（A8では使わない）。
+                     ★ CTAのURLが入っているときだけ出す＝この @if の中に置く。 --}}
+                @if(trim((string) ($affiliate['imp_url'] ?? '')) !== '')
+                <img src="{{ $affiliate['imp_url'] }}" width="1" height="1" alt="" style="border:0;position:absolute;left:-9999px;" aria-hidden="true">
+                @endif
             </section>
             @endif
 
