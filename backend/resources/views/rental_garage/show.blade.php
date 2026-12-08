@@ -214,7 +214,14 @@
                 {{-- 地図 --}}
                 @if($garage->latitude && $garage->longitude)
                 <div id="detail-map" class="w-full mb-2"></div>
-                @if($garage->geocode_status === 'approximate')
+                {{-- 地図の位置の確かさを注記する。文言は解決レベル（geocode_level）で出し分ける。
+                     oaza … 町字の中心まで解決（地図にも薄い点線ピンで出している）
+                     city … 市区町村の代表点（地図のピンには出していない。詳細ページのみ） --}}
+                @if($garage->geocode_level === 'oaza')
+                <p class="text-[11px] text-amber-700 bg-amber-50 rounded-lg px-3 py-2 mb-4">
+                    地図の位置はおおよそです。正確な場所は公式サイトでご確認ください。
+                </p>
+                @elseif($garage->geocode_status === 'approximate')
                 <p class="text-[11px] text-amber-700 bg-amber-50 rounded-lg px-3 py-2 mb-4">
                     この施設の地図上の位置は市区町村レベルの概算です。正確な所在地は住所欄と公式サイトをご確認ください。
                 </p>

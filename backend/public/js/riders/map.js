@@ -187,13 +187,34 @@
         'other':     '#db2777', // その他・不明（ローズ）。どのレイヤー色とも非衝突・上記3色と明確に別相
     };
     var garageIconCache = {};
-    function garageIconFor(type) {
+    function garageIconFor(type, level) {
         var color = GARAGE_TYPE_ICONS[type];
         if (!color) return null; // 未知の型のみ defaultIcon（=layerConfig.color の紫）
-        if (garageIconCache[type]) return garageIconCache[type];
+        // 町字どまり（サーバーの geocode_level='oaza'）は「おおよその位置」。
+        // 薄い点線のピンにして、番地まで解決できたピンと見た目で区別する。
+        // ※ 市区町村どまり(city)はサーバー側で地図に出していない。
+        var approx = level === 'oaza';
+        var key = type + (approx ? ':approx' : '');
+        if (garageIconCache[key]) return garageIconCache[key];
+        if (approx) {
+            garageIconCache[key] = createApproxGarageIcon(color);
+            return garageIconCache[key];
+        }
         var icon = createIcon(color, '\uD83C\uDFE0');
-        garageIconCache[type] = icon;
+        garageIconCache[key] = icon;
         return icon;
+    }
+
+    // 「おおよその位置」用のガレージアイコン: 点線の枠＋半透明。色は種別色のまま（凡例と対応）。
+    // ★ 色はインラインstyleで入れる（ビルド済みCSSに無い色クラスを持ち込まないため）。
+    function createApproxGarageIcon(color) {
+        var house = String.fromCodePoint(0x1F3E0); // 🏠（通常ピンと同じ絵文字）
+        return L.divIcon({
+            className: '',
+            html: '<div style="width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.72);display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1;border:2px dashed ' + color + ';opacity:.8;box-shadow:0 1px 3px rgba(0,0,0,.2);">' + house + '</div>',
+            iconSize: [30, 30],
+            iconAnchor: [15, 15],
+        });
     }
 
     // Create circular div icon with emoji, white bg + colored border
@@ -361,7 +382,8 @@
                 }
             } else if (layerKey === 'rental_garage') {
                 if (item.garage_type) {
-                    var ri = garageIconFor(item.garage_type);
+                    // geocode_level='oaza'（町字どまり）は薄い点線ピン＝おおよその位置
+                    var ri = garageIconFor(item.garage_type, item.geocode_level);
                     if (ri) icon = ri; // other/未知は従来の紫🏠（defaultIcon）
                 }
             }
@@ -704,6 +726,13 @@
             html = '<h3 class="text-base font-black text-gray-900 mb-2">' + escapeHtml(resolveName('rental_garage', item)) + '</h3>'
                 + '<span class="inline-block px-2.5 py-1 bg-purple-50 text-purple-700 text-[11px] font-bold rounded-md mb-3">' + escapeHtml(garageTypeLabel(item.garage_type)) + '</span>'
                 + (item.address ? '<p class="text-xs text-gray-500 mb-3">' + escapeHtml(item.address) + '</p>' : '');
+            // 町字どまり（点線ピン）は、位置がおおよそである旨をここでも伝える。
+            // ★ 使う色クラスは既にこの関数内で出しているもの（amber-50/amber-700 は詳細ページと同系）。
+            //   ビルド済みCSSに無いクラスを増やさないため、インラインstyleで色を指定する。
+            if (item.geocode_level === 'oaza') {
+                html += '<p class="text-[11px] rounded-lg px-3 py-2 mb-3" style="background:#fffbeb;color:#b45309;">'
+                    + 'この施設の地図の位置はおおよそです。正確な場所は公式サイトでご確認ください。</p>';
+            }
             // 情報テーブル（運営・月額・サイズ）
             var gRows = '';
             if (item.operator) {

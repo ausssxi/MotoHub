@@ -44,23 +44,43 @@ final class GeocodeRentalGarages extends Command
         {--retry-failed : geocode_status=failed も対象に含める}
         {--retry-approximate : geocode_status=approximate も対象に含める}
         {--force : 全レコードを対象にし、座標を破棄して引き直す}
+        {--dry-run : DBに書かず、解決レベル（street/oaza/city）の内訳だけ出す}
         {--limit= : 処理件数上限}
         {--sleep=1000 : 1件ごとの待機ミリ秒（既定1秒）}';
 
-    protected $description = 'rental_garages の住所をジオコーディングし座標を埋める（GSI→切り詰めの順・代表点を弾く）';
+    protected $description = 'rental_garages の住所をジオコーディングし座標を埋める（GSI→切り詰めの順・解決レベルを記録）';
 
     private const GSI_ENDPOINT = 'https://msearch.gsi.go.jp/address-search/AddressSearch';
-    private const GSI_USER_AGENT = 'MotoHubBot/1.0 (+https://motohub.jp/)';
+
+    private const GSI_USER_AGENT = 'MotoHub/1.0 (+https://motohub.jp; info@motohub.jp)';
+
+    /*
+     * 解決レベル（rental_garages.geocode_level）。精度そのものを持たせ、地図の出し分けに使う。
+     *   street … 番地まで解決（通常のピン）
+     *   oaza   … 町字まで解決（薄いピン＋「おおよその位置」注記）
+     *   city   … 市区町村どまり（地図に出さない）
+     * ★ status との対応: street/oaza は 'ok'、city は 'approximate'。
+     *   既存の地図API（geocode_status != 'approximate'）の意味を変えずに精度を足すため。
+     */
+    public const LEVEL_STREET = 'street';
+
+    public const LEVEL_OAZA = 'oaza';
+
+    public const LEVEL_CITY = 'city';
 
     // 日本の緯度経度おおよその範囲（範囲外は誤ジオコーディングとして out_of_range 扱い）。
     private const JP_LAT_MIN = 20.0;
+
     private const JP_LAT_MAX = 46.0;
+
     private const JP_LNG_MIN = 122.0;
+
     private const JP_LNG_MAX = 154.0;
 
     public function handle(): int
     {
         $force = (bool) $this->option('force');
+        $dryRun = (bool) $this->option('dry-run');
         $sleepMs = (int) $this->option('sleep');
         $limit = $this->option('limit') !== null ? (int) $this->option('limit') : null;
 
@@ -103,6 +123,8 @@ final class GeocodeRentalGarages extends Command
         $failed = 0;
         $outOfRange = 0;
         $processed = 0;
+        /** @var array<string, array<string, int>> 事業者 => [レベル => 件数] */
+        $byOperator = [];
 
         foreach ($records as $garage) {
             $pref = trim((string) ($garage->prefecture ?? ''));
@@ -117,14 +139,27 @@ final class GeocodeRentalGarages extends Command
             $lat = null;
             $lng = null;
             $status = null;
+            $level = null;
+            $title = null;
 
             if ($full !== '') {
-                // 段1: GSI にフル住所。番地レベル（代表点でない）title が返れば ok。
+                // 段1: GSI にフル住所。title から解決レベルを判定する。
+                //   番地まで → street（通常のピン）
+                //   町字まで → oaza（薄いピン＋「おおよその位置」注記。座標は町字の中心）
+                //   市区町村どまり → ここでは採用せず段2へ落とす
+                // ★ 以前は「数字を含まない title」を一律で棄却して段2（市区町村中心）に落としていた。
+                //   そのため町字中心の座標まで捨てていた（郊外の地番・字付き住所が approximate に
+                //   集まっていた原因）。町字中心は市区町村中心よりはるかに近いので採用する。
                 $g = $this->gsiQuery($full);
-                if ($g !== null && ! $this->isRepresentativeTitle($g['title'])) {
-                    $lat = $g['lat'];
-                    $lng = $g['lng'];
-                    $status = 'ok';
+                if ($g !== null) {
+                    $candidate = $this->levelFromTitle($g['title'], $pref, (string) ($garage->city ?? ''));
+                    if ($candidate !== self::LEVEL_CITY) {
+                        $lat = $g['lat'];
+                        $lng = $g['lng'];
+                        $status = 'ok';
+                        $level = $candidate;
+                        $title = $g['title'];
+                    }
                 }
             }
 
@@ -136,6 +171,8 @@ final class GeocodeRentalGarages extends Command
                     $lat = $g3['lat'];
                     $lng = $g3['lng'];
                     $status = 'approximate';
+                    $level = self::LEVEL_CITY;
+                    $title = $g3['title'];
                 }
             }
 
@@ -144,6 +181,7 @@ final class GeocodeRentalGarages extends Command
                 $status = 'out_of_range';
                 $lat = null;
                 $lng = null;
+                $level = null;
             }
 
             // 段3: 全部だめなら failed。
@@ -151,11 +189,21 @@ final class GeocodeRentalGarages extends Command
                 $status = 'failed';
             }
 
+            // 事業者別の内訳（dry-run の報告・本実行のサマリ共通）。
+            $operatorKey = ($garage->operator ?? '') !== '' ? (string) $garage->operator : '(運営不明)';
+            $levelKey = $level ?? $status; // 座標が付かなかった行は status で数える
+            $byOperator[$operatorKey][$levelKey] = ($byOperator[$operatorKey][$levelKey] ?? 0) + 1;
+
             // 保存（--force/再試行で毎回引き直すため、失敗時は座標を破棄＝null で上書き）。
-            $garage->latitude = $lat;
-            $garage->longitude = $lng;
-            $garage->geocode_status = $status;
-            $garage->save();
+            // ★ dry-run では1行も書かない（内訳の集計だけ）。
+            if (! $dryRun) {
+                $garage->latitude = $lat;
+                $garage->longitude = $lng;
+                $garage->geocode_status = $status;
+                $garage->geocode_level = $level;
+                $garage->geocode_title = $title;
+                $garage->save();
+            }
 
             match ($status) {
                 'ok' => $ok++,
@@ -175,12 +223,65 @@ final class GeocodeRentalGarages extends Command
         }
 
         // 事後: 重複座標（2件以上が同一 lat/lng）を検査。住所が混在するグループのみ代表点として降格。
-        ['demoted' => $demoted, 'preservedGroups' => $preservedGroups] = $this->demoteDuplicateCoordinates();
+        // ★ dry-run では1行も書かないので実行しない（降格はDB更新を伴う）。
+        $demoted = 0;
+        $preservedGroups = 0;
+        if (! $dryRun) {
+            ['demoted' => $demoted, 'preservedGroups' => $preservedGroups] = $this->demoteDuplicateCoordinates();
+        }
 
         $this->newLine();
-        $this->info('===== 完了 =====');
+        $this->info($dryRun ? '===== 完了（dry-run: DBは変更していない） =====' : '===== 完了 =====');
         $this->info("処理: {$processed} 件 → ok {$ok} / approximate {$approximate} / failed {$failed} / out_of_range {$outOfRange}");
-        $this->info("重複座標により approximate に降格: {$demoted} 件");
+
+        // 解決レベルの内訳（事業者別）。地図に出るのは street / oaza、出ないのは city。
+        $this->newLine();
+        $this->info('----- 解決レベルの内訳（事業者別）-----');
+        $this->line(sprintf('  %-16s %7s %7s %7s %7s %7s', '事業者', 'street', 'oaza', 'city', 'failed', '範囲外'));
+        $totals = [];
+        ksort($byOperator);
+        foreach ($byOperator as $operator => $levels) {
+            $this->line(sprintf(
+                '  %-16s %7d %7d %7d %7d %7d',
+                mb_strimwidth($operator, 0, 16, ''),
+                $levels[self::LEVEL_STREET] ?? 0,
+                $levels[self::LEVEL_OAZA] ?? 0,
+                $levels[self::LEVEL_CITY] ?? 0,
+                $levels['failed'] ?? 0,
+                $levels['out_of_range'] ?? 0,
+            ));
+            foreach ($levels as $k => $v) {
+                $totals[$k] = ($totals[$k] ?? 0) + $v;
+            }
+        }
+        $this->line(sprintf(
+            '  %-16s %7d %7d %7d %7d %7d',
+            '合計',
+            $totals[self::LEVEL_STREET] ?? 0,
+            $totals[self::LEVEL_OAZA] ?? 0,
+            $totals[self::LEVEL_CITY] ?? 0,
+            $totals['failed'] ?? 0,
+            $totals['out_of_range'] ?? 0,
+        ));
+        $this->line(sprintf(
+            '  → 地図に出る: %d件（street %d ＋ oaza %d）／ 出ない: %d件（city %d ＋ failed %d ＋ 範囲外 %d）',
+            ($totals[self::LEVEL_STREET] ?? 0) + ($totals[self::LEVEL_OAZA] ?? 0),
+            $totals[self::LEVEL_STREET] ?? 0,
+            $totals[self::LEVEL_OAZA] ?? 0,
+            ($totals[self::LEVEL_CITY] ?? 0) + ($totals['failed'] ?? 0) + ($totals['out_of_range'] ?? 0),
+            $totals[self::LEVEL_CITY] ?? 0,
+            $totals['failed'] ?? 0,
+            $totals['out_of_range'] ?? 0,
+        ));
+        $this->newLine();
+
+        if ($dryRun) {
+            $this->warn('dry-run のため保存していません（重複座標の降格も未実行）。本実行は --dry-run を外してください。');
+
+            return self::SUCCESS;
+        }
+
+        $this->info("重複座標により oaza（おおよその位置）へ降格: {$demoted} 件");
         $this->info("同一敷地（住所一致）とみなし降格を見送ったグループ: {$preservedGroups} 件");
 
         // テーブル全体の最終内訳。
@@ -237,8 +338,36 @@ final class GeocodeRentalGarages extends Command
     }
 
     /**
-     * GSI の title が「市区町村どまりの代表点」か。番地・丁目・号・数字を一切含まなければ代表点とみなす。
-     * （実測: 代表点 title は「愛知県名古屋市」「東京都足立区」等で数字を含まない。番地レベルは必ず数字/丁目/番地/号を含む。）
+     * GSI の title から解決レベルを判定する。
+     *
+     *   「群馬県太田市古戸町1187-3」→ street（番地まで）
+     *   「群馬県太田市古戸町」      → oaza  （町字まで。座標は町字の中心）
+     *   「群馬県高崎市」            → city  （市区町村どまり）
+     *
+     * 判定は「数字・丁目・番地・号を含むか」→ street、含まない場合は
+     * title から都道府県名・市区町村名を取り除いた残り（＝町字）があるか、で分ける。
+     * 郡つき市区町村（例「丹羽郡扶桑町」）も city として渡されるため同じ手順で落とせる。
+     */
+    private function levelFromTitle(string $title, string $pref, string $city): string
+    {
+        if (! $this->isRepresentativeTitle($title)) {
+            return self::LEVEL_STREET;
+        }
+
+        $rest = $title;
+        if ($pref !== '') {
+            $rest = str_replace($pref, '', $rest);
+        }
+        if ($city !== '') {
+            $rest = str_replace($city, '', $rest);
+        }
+
+        return trim($rest) !== '' ? self::LEVEL_OAZA : self::LEVEL_CITY;
+    }
+
+    /**
+     * GSI の title が「代表点（番地まで解決していない）」か。番地・丁目・号・数字を一切含まなければ代表点とみなす。
+     * （実測: 代表点 title は「愛知県名古屋市」「群馬県太田市古戸町」等で数字を含まない。番地レベルは必ず数字/丁目/番地/号を含む。）
      */
     private function isRepresentativeTitle(string $title): bool
     {
@@ -299,12 +428,21 @@ final class GeocodeRentalGarages extends Command
                 continue;
             }
 
-            // 住所が混在＝代表点（市役所等）。ok を approximate に降格。
+            // 住所が混在＝代表点。street として入った行の精度を oaza（おおよその位置）へ落とす。
+            // ★ 以前は approximate（地図から消す）に落としていたが、代表点でも町字の中心なら
+            //   位置はおおむね合っているため、隠さず「おおよそ」として出す方針に変えた。
+            //   地図に出す/出さないの境目は geocode_level === 'city' に移っている。
+            // ★ 既に oaza の行は触らない（同じ町字の施設が同じ座標を共有するのは正常）。
+            // ★ geocode_level が null の行（この変更より前にジオコーディングされた行）は
+            //   精度が不明なまま street 相当で扱われているので、同じく oaza に落とす。
             $demoted += RentalGarage::query()
                 ->where('latitude', $d->latitude)
                 ->where('longitude', $d->longitude)
                 ->where('geocode_status', 'ok')
-                ->update(['geocode_status' => 'approximate']);
+                ->where(function ($q): void {
+                    $q->where('geocode_level', self::LEVEL_STREET)->orWhereNull('geocode_level');
+                })
+                ->update(['geocode_level' => self::LEVEL_OAZA]);
         }
 
         return ['demoted' => $demoted, 'preservedGroups' => $preservedGroups];
