@@ -43,6 +43,10 @@ final class RentalGarage extends Model
         'is_active',
         'is_verified',
         'geocode_status',
+        // 解決レベル（street / oaza / city）と、判定の根拠にしたGSIのtitle。
+        // 値の意味は GeocodeRentalGarages::LEVEL_* とマイグレーションのコメントが正。
+        'geocode_level',
+        'geocode_title',
     ];
 
     protected $casts = [

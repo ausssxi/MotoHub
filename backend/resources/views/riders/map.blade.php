@@ -329,6 +329,9 @@
                 <div class="flex items-center gap-2"><span class="inline-flex w-5 h-5 rounded-full bg-white border-[3px] border-[#f59e0b] items-center justify-center text-[9px]">&#x1F3E0;</span> 屋外コンテナ</div>
                 <div class="flex items-center gap-2"><span class="inline-flex w-5 h-5 rounded-full bg-white border-[3px] border-[#64748b] items-center justify-center text-[9px]">&#x1F3E0;</span> 青空月極</div>
                 <div class="flex items-center gap-2"><span class="inline-flex w-5 h-5 rounded-full bg-white border-[3px] border-[#db2777] items-center justify-center text-[9px]">&#x1F3E0;</span> その他・不明</div>
+                {{-- 位置の確かさ（geocode_level='oaza'）。点線＝町字までしか住所が解決できなかった施設。
+                     ※ 点線は map.js の createApproxGarageIcon と対応。border-style はインラインで指定する。 --}}
+                <div class="flex items-center gap-2"><span class="inline-flex w-5 h-5 rounded-full items-center justify-center text-[9px]" style="background:rgba(255,255,255,.72);border:2px dashed #64748b;opacity:.8;">&#x1F3E0;</span> 点線＝おおよその位置</div>
                 {{-- ※ 色は public/js/riders/map.js の layerConfig(rental_bike=#ec4899) と揃えること。arbitrary クラスを増やさぬよう border-color はインライン --}}
                 <p class="text-[10px] text-gray-400 mb-1 pt-1.5 border-t border-gray-100">レンタルバイク</p>
                 <div class="flex items-center gap-2"><span class="inline-flex w-5 h-5 rounded-full bg-white border-[3px] items-center justify-center text-[9px]" style="border-color:#ec4899">&#x1F511;</span> レンタルバイク店舗</div>
