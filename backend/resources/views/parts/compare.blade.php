@@ -84,7 +84,15 @@
                         @endif
                         {{ $best['shop'] }}
                     </span>
+                    @include('parts.partials.shipping_badge', ['shipping' => $best['shipping'] ?? null])
                 </div>
+                {{-- 送料の金額はモールのAPIから取れないため、総額では比較していないことを明記する --}}
+                <p class="text-[10px] text-gray-400 mt-2">
+                    商品価格での比較です（送料は含みません）。送料の有無はバッジのとおりで、金額は各商品ページでご確認ください。
+                    @if($fromSnapshot ?? false)
+                        価格は {{ $snapshotDate ?? '' }} 時点に取得したものです。
+                    @endif
+                </p>
             </div>
             @endif
 
@@ -111,10 +119,11 @@
                         <p class="text-xs text-gray-800 font-bold text-center line-clamp-2 mb-1">{{ $rakutenBest['name'] }}</p>
                         <p class="text-[10px] text-gray-400 mb-2">{{ $rakutenBest['shop'] }}</p>
                         <p class="text-2xl font-black mb-1 {{ $best && $best['source'] === 'rakuten' && $best['price'] === $rakutenBest['price'] ? 'text-green-600' : 'text-red-600' }}">&yen;{{ number_format($rakutenBest['price']) }}</p>
-                        <div class="flex items-center gap-1.5 mb-1">
+                        <div class="flex items-center gap-1.5 mb-1 flex-wrap justify-center">
                             @if($best && $best['source'] === 'rakuten' && $best['price'] === $rakutenBest['price'])
                                 <span class="text-[10px] font-bold text-green-600">最安値</span>
                             @endif
+                            @include('parts.partials.shipping_badge', ['shipping' => $rakutenBest['shipping'] ?? null])
                             @if(($rakutenBest['point_rate'] ?? 1) > 1)
                                 <span class="inline-block px-1.5 py-0.5 bg-red-100 text-red-600 text-[10px] font-bold rounded">ポイント{{ $rakutenBest['point_rate'] }}倍</span>
                             @endif
@@ -153,9 +162,12 @@
                         <p class="text-xs text-gray-800 font-bold text-center line-clamp-2 mb-1">{{ $yahooBest['name'] }}</p>
                         <p class="text-[10px] text-gray-400 mb-2">{{ $yahooBest['shop'] }}</p>
                         <p class="text-2xl font-black mb-1 {{ $best && $best['source'] === 'yahoo' && $best['price'] === $yahooBest['price'] ? 'text-green-600' : 'text-blue-600' }}">&yen;{{ number_format($yahooBest['price']) }}</p>
-                        @if($best && $best['source'] === 'yahoo' && $best['price'] === $yahooBest['price'])
-                            <span class="text-[10px] font-bold text-green-600 mb-1">最安値</span>
-                        @endif
+                        <div class="flex items-center gap-1.5 mb-1 flex-wrap justify-center">
+                            @if($best && $best['source'] === 'yahoo' && $best['price'] === $yahooBest['price'])
+                                <span class="text-[10px] font-bold text-green-600">最安値</span>
+                            @endif
+                            @include('parts.partials.shipping_badge', ['shipping' => $yahooBest['shipping'] ?? null])
+                        </div>
                         @if($yahooBest['review_count'] > 0)
                         <p class="text-[10px] text-gray-400 mb-3">
                             <span class="text-yellow-500">&#9733;</span>{{ number_format($yahooBest['review_avg'], 1) }}({{ $yahooBest['review_count'] }})
@@ -226,8 +238,9 @@
                                     <span class="shrink-0 bg-red-100 text-red-600 text-[9px] font-black px-1.5 py-0.5 rounded">楽天</span>
                                     <h3 class="text-xs font-bold text-gray-800 line-clamp-1">{{ $item['name'] }}</h3>
                                 </div>
-                                <div class="flex items-center gap-1.5">
+                                <div class="flex items-center gap-1.5 flex-wrap">
                                     <p class="text-[10px] text-gray-400">{{ $item['shop'] }}</p>
+                                    @include('parts.partials.shipping_badge', ['shipping' => $item['shipping'] ?? null])
                                     @if(($item['point_rate'] ?? 1) > 1)
                                     <span class="inline-block px-1 py-0.5 bg-red-100 text-red-600 text-[9px] font-bold rounded">P{{ $item['point_rate'] }}倍</span>
                                     @endif
@@ -267,7 +280,10 @@
                                     <span class="shrink-0 bg-blue-100 text-blue-600 text-[9px] font-black px-1.5 py-0.5 rounded">Yahoo!</span>
                                     <h3 class="text-xs font-bold text-gray-800 line-clamp-1">{{ $item['name'] }}</h3>
                                 </div>
-                                <p class="text-[10px] text-gray-400">{{ $item['shop'] }}</p>
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <p class="text-[10px] text-gray-400">{{ $item['shop'] }}</p>
+                                    @include('parts.partials.shipping_badge', ['shipping' => $item['shipping'] ?? null])
+                                </div>
                             </div>
                             <div class="shrink-0 text-right flex flex-col items-end justify-center gap-1">
                                 <span class="text-sm font-black text-blue-600">&yen;{{ number_format($item['price']) }}</span>
@@ -284,6 +300,9 @@
                 details[open] .details-arrow { transform: rotate(180deg); }
             </style>
             @endif
+
+            {{-- 価格を取らない相手（モノタロウ・モトカスタム店・Amazon）は検索ページへのリンクだけ --}}
+            @include('parts.partials.link_only', ['links' => collect($partLinks ?? [])->where('key', '!=', 'amazon')])
 
             {{-- ポイント実質価格シミュレーター --}}
             @if(!empty($rakutenItems) || !empty($yahooItems))

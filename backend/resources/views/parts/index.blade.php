@@ -219,9 +219,10 @@
                                     <div class="mt-auto">
                                         <div class="flex items-center gap-2 flex-wrap">
                                             <p class="text-base font-black text-red-600">&yen;{{ number_format($item['price']) }}</p>
-                                            @if(($item['postage_flag'] ?? 0) == 1)
-                                            <span class="inline-block px-1.5 py-0.5 bg-green-100 text-green-700 text-[10px] font-bold rounded">送料無料</span>
-                                            @endif
+                                            {{-- ★ 楽天の postageFlag は 0=送料込み/無料・1=送料別。
+                                                 以前ここは 1 を「送料無料」と表示していた（逆だった）。
+                                                 判定は 'shipping'（free/extra）に寄せている --}}
+                                            @include('parts.partials.shipping_badge', ['shipping' => $item['shipping'] ?? null])
                                             @if(($item['point_rate'] ?? 1) > 1)
                                             <span class="inline-block px-1.5 py-0.5 bg-red-100 text-red-600 text-[10px] font-bold rounded">ポイント{{ $item['point_rate'] }}倍</span>
                                             @endif
@@ -300,6 +301,17 @@
         {{-- 検索結果 --}}
         <section id="results" class="hidden max-w-6xl mx-auto px-4 py-6">
             {{-- Amazon検索バー --}}
+            {{-- 品番検索のときだけ出る「価格を取っていないお店」へのリンク枠。
+                 モノタロウは利用規約で価格の転載が禁止、モトカスタム店は公式APIが無いため、
+                 Amazon と合わせて品番で検索したページへのリンクだけを置く。 --}}
+            <div id="partnum-links-bar" class="hidden mb-4 bg-white border border-gray-200 rounded-xl p-3">
+                <div class="flex items-center justify-between gap-2 mb-2 flex-wrap">
+                    <p class="text-xs font-bold text-gray-700">他のお店でも探す（価格は各サイトで確認）</p>
+                    <span class="text-[10px] font-black tracking-widest text-gray-400 uppercase">PR・広告</span>
+                </div>
+                <div id="partnum-links" class="grid grid-cols-1 sm:grid-cols-3 gap-2"></div>
+            </div>
+
             <div id="amazon-bar" class="hidden mb-4 bg-[#FFF8EE] border border-[#FFD89E] rounded-xl p-3 flex items-center justify-between gap-3">
                 <span class="text-xs font-bold text-gray-700">Amazonでも検索する</span>
                 <a id="amazon-search-link" href="#" target="_blank" rel="nofollow noopener noreferrer sponsored"
@@ -325,6 +337,9 @@
                         <option value="default">おすすめ順</option>
                         <option value="price-asc">価格が安い順</option>
                         <option value="price-desc">価格が高い順</option>
+                        {{-- 送料の金額はモールのAPIから取れないので、総額では並べられない。
+                             「送料無料を先に出す」だけの並び（そのあとは価格の安い順） --}}
+                        <option value="free-first">送料無料を優先</option>
                         <option value="review">レビュー評価順</option>
                     </select>
                 </div>
@@ -458,6 +473,8 @@
         let displayedCount = 0;
         let isLoading = false;
         let lastSearchParams = null;
+        // 直近の検索が品番検索だったか（'partnum' / null）。カードのボタンの出し方を変える
+        let lastSearchType = null;
         let suggestTimer = null;
         let suggestItems = [];
         let suggestIndex = -1;
@@ -577,9 +594,26 @@
             const hasCode = jan || partNum;
             const captionText = item.caption || '';
             const escapedCaption = captionText ? escapeHtml(captionText) : '';
-            const postageBadge = item.postage_flag == 1
-                ? '<span class="inline-block px-1.5 py-0.5 bg-green-100 text-green-700 text-[10px] font-bold rounded">送料無料</span>'
-                : '';
+            // 送料: サーバーが返す shipping（free / conditional / extra / unknown）を見る。
+            // ★ 楽天の postage_flag は 0=送料込み/無料・1=送料別。以前ここは 1 を「送料無料」と
+            //   表示していた（逆だった）ので、判定を shipping に寄せている。
+            const shipping = item.shipping || (item.postage_flag === 0 ? 'free' : 'extra');
+            const isFreeShipping = shipping === 'free';
+            let postageBadge = '';
+            if (shipping === 'free') {
+                postageBadge = '<span class="inline-block px-1.5 py-0.5 bg-green-100 text-green-700 text-[10px] font-bold rounded">送料無料</span>';
+            } else if (shipping === 'conditional') {
+                postageBadge = '<span class="inline-block px-1.5 py-0.5 bg-green-50 text-green-700 text-[10px] font-bold rounded">条件付き送料無料</span>';
+            } else if (shipping === 'extra') {
+                postageBadge = '<span class="inline-block px-1.5 py-0.5 bg-gray-100 text-gray-500 text-[10px] font-bold rounded">送料別</span>';
+            } else {
+                postageBadge = '<span class="inline-block px-1.5 py-0.5 bg-gray-100 text-gray-500 text-[10px] font-bold rounded">送料は商品ページで確認</span>';
+            }
+            const mallBadge = item.mall === 'yahoo'
+                ? '<span class="inline-block px-1.5 py-0.5 bg-blue-100 text-blue-600 text-[10px] font-black rounded">Yahoo!</span>'
+                : (item.mall === 'rakuten'
+                    ? '<span class="inline-block px-1.5 py-0.5 bg-red-100 text-red-600 text-[10px] font-black rounded">楽天</span>'
+                    : '');
             const pointBadge = (item.point_rate || 1) > 1
                 ? `<span class="inline-block px-1.5 py-0.5 bg-red-100 text-red-600 text-[10px] font-bold rounded">ポイント${item.point_rate}倍</span>`
                 : '';
@@ -596,7 +630,16 @@
             const amazonFallbackUrl = buildAmazonUrl(fallbackQuery);
 
             let buttonsHtml;
-            if (hasCode) {
+            if (lastSearchType === 'partnum') {
+                // 品番検索の結果は、この画面がすでに楽天＋Yahoo!の横断比較になっている。
+                // 比較ページへ送り直さず、そのモールの商品ページへ直接出す。
+                const isYahoo = item.mall === 'yahoo';
+                buttonsHtml = `
+                    <a href="${escapeHtml(item.url)}" target="_blank" rel="${isYahoo ? 'nofollow noopener noreferrer sponsored' : 'noopener noreferrer'}"
+                        class="block text-center ${isYahoo ? 'bg-blue-500 hover:bg-blue-600' : 'bg-red-500 hover:bg-red-600'} text-white text-xs font-bold py-2 rounded-lg transition-colors">
+                        ${isYahoo ? 'Yahoo!で購入' : '楽天で購入'}
+                    </a>`;
+            } else if (hasCode) {
                 const badge = jan
                     ? `<span class="text-[10px] text-gray-400">JAN: ${jan}</span>`
                     : `<span class="text-[10px] text-gray-400">品番: ${partNum}</span>`;
@@ -627,7 +670,8 @@
             const card = document.createElement('div');
             card.className = 'bg-white rounded-xl shadow hover:shadow-lg transition-shadow overflow-hidden flex flex-col h-full';
             card.dataset.price = item.price || 0;
-            card.dataset.postage = item.postage_flag || 0;
+            // 「送料無料のみ」フィルタ用。postage_flag の0/1を直接見ない（意味が逆で誤作動していた）
+            card.dataset.freeShipping = isFreeShipping ? '1' : '0';
             card.dataset.review = item.review_avg || 0;
             card.innerHTML = `
                 <div class="aspect-square bg-gray-100 flex items-center justify-center overflow-hidden">
@@ -641,6 +685,7 @@
                     <p class="text-xs text-gray-500 mb-2">${escapeHtml(item.shop)}</p>
                     <div class="mt-auto">
                         <div class="flex items-center gap-2 flex-wrap mb-1">
+                            ${mallBadge}
                             <p class="text-lg font-black text-red-600">&yen;${price}</p>
                             ${postageBadge}
                             ${pointBadge}
@@ -653,6 +698,26 @@
                     </div>
                 </div>`;
             return card;
+        }
+
+        // 品番検索のレスポンスに付いてくる links（Amazon・モノタロウ・モトカスタム店）を描く。
+        // 価格は取得していないので、ラベルと「各サイトで確認」だけを出す。
+        function renderLinkOnlyBar(data) {
+            const bar = document.getElementById('partnum-links-bar');
+            const wrap = document.getElementById('partnum-links');
+            const links = data.links || [];
+            if (data.searchType !== 'partnum' || links.length === 0) {
+                bar.classList.add('hidden');
+                wrap.innerHTML = '';
+                return;
+            }
+            wrap.innerHTML = links.map(link => `
+                <a href="${escapeHtml(link.url)}" target="_blank" rel="nofollow noopener noreferrer sponsored"
+                    class="flex items-center justify-between gap-2 border border-gray-200 hover:border-gray-300 hover:bg-gray-50 rounded-lg px-3 py-2 transition-colors">
+                    <span class="text-xs font-bold text-gray-700">${escapeHtml(link.label)}</span>
+                    <span class="text-[10px] text-gray-400">${escapeHtml(link.note)}</span>
+                </a>`).join('');
+            bar.classList.remove('hidden');
         }
 
         function updateResultCount() {
@@ -699,7 +764,7 @@
 
             cards.forEach(card => {
                 const price = parseInt(card.dataset.price) || 0;
-                const postage = parseInt(card.dataset.postage) || 0;
+                const isFree = card.dataset.freeShipping === '1';
                 let show = true;
 
                 if (checkedPrices.length > 0) {
@@ -711,7 +776,7 @@
                     });
                 }
 
-                if (show && freeOnly && postage !== 1) show = false;
+                if (show && freeOnly && !isFree) show = false;
 
                 card.style.display = show ? '' : 'none';
                 if (show) visibleCount++;
@@ -723,6 +788,13 @@
                     if (sortBy === 'price-asc') return (parseInt(a.dataset.price) || 0) - (parseInt(b.dataset.price) || 0);
                     if (sortBy === 'price-desc') return (parseInt(b.dataset.price) || 0) - (parseInt(a.dataset.price) || 0);
                     if (sortBy === 'review') return (parseFloat(b.dataset.review) || 0) - (parseFloat(a.dataset.review) || 0);
+                    if (sortBy === 'free-first') {
+                        // 送料無料を先に、そのあとは価格の安い順
+                        const freeA = a.dataset.freeShipping === '1' ? 0 : 1;
+                        const freeB = b.dataset.freeShipping === '1' ? 0 : 1;
+                        if (freeA !== freeB) return freeA - freeB;
+                        return (parseInt(a.dataset.price) || 0) - (parseInt(b.dataset.price) || 0);
+                    }
                     return 0;
                 });
                 allCards.forEach(card => resultGrid.appendChild(card));
@@ -762,6 +834,9 @@
                     return;
                 }
                 const items = data.items || [];
+                // 品番で来たときはサーバー側が楽天＋Yahoo!を横断して返す（送料無料が先・価格の安い順）
+                lastSearchType = data.searchType || null;
+                renderLinkOnlyBar(data);
                 if (!append && items.length === 0) { noResults.classList.remove('hidden'); return; }
                 currentPage = data.currentPage;
                 totalCount = data.totalCount;
@@ -772,7 +847,13 @@
                 updateResultCount();
                 updateLoadMoreButton(data.hasMore);
                 results.classList.remove('hidden');
-                amazonBar.classList.remove('hidden');
+                // 品番検索のときは Amazon・モノタロウ・モトカスタムをまとめたリンク枠を出すので、
+                // Amazon単独のバーは出さない（同じリンクが2つ並ぶのを避ける）
+                if (lastSearchType === 'partnum') {
+                    amazonBar.classList.add('hidden');
+                } else {
+                    amazonBar.classList.remove('hidden');
+                }
                 applyFilters();
             } catch (err) {
                 showError(append ? '読み込みに失敗しました。再度お試しください。' : '通信エラーが発生しました。もう一度お試しください。');
@@ -800,6 +881,7 @@
             errorMessage.classList.add('hidden');
             loadMoreWrap.classList.add('hidden');
             amazonBar.classList.add('hidden');
+            document.getElementById('partnum-links-bar').classList.add('hidden');
             suggestList.classList.add('hidden');
             if (initialContent) initialContent.classList.add('hidden');
             searchBtn.disabled = true;

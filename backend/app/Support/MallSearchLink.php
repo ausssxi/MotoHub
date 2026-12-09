@@ -96,6 +96,41 @@ final class MallSearchLink
     }
 
     /**
+     * モノタロウの検索URL。
+     *
+     * ★ 価格は取らない（利用規約で価格の転載が禁止されている）。品番で検索したページへのリンクだけ。
+     */
+    public static function monotaro(string $query): string
+    {
+        return config('part_price_compare.link_only.monotaro', 'https://www.monotaro.com/s/?q=').urlencode($query);
+    }
+
+    /**
+     * モトカスタム店（カスタムジャパン）の検索URL。
+     *
+     * ★ 価格は取らない。公式APIが無く、価格はJSで描画されるためサーバーのHTMLにも入っていない。
+     *   検索のパラメータ名は q（2026-12-09 に実地確認）。
+     */
+    public static function motoCustom(string $query): string
+    {
+        return config('part_price_compare.link_only.moto_custom', 'https://moto.customjapan.net/search?q=').urlencode($query);
+    }
+
+    /**
+     * 品番ページに置く「探すだけ」のリンク集（価格は取らない相手）。
+     *
+     * @return array<int, array{key: string, label: string, note: string, url: string}>
+     */
+    public static function forPartNumber(string $code): array
+    {
+        return [
+            ['key' => 'amazon', 'label' => 'Amazon', 'note' => '価格はAmazonで確認', 'url' => self::amazon($code)],
+            ['key' => 'monotaro', 'label' => 'モノタロウ', 'note' => '価格はモノタロウで確認', 'url' => self::monotaro($code)],
+            ['key' => 'moto_custom', 'label' => 'モトカスタム店', 'note' => '価格はモトカスタム店で確認', 'url' => self::motoCustom($code)],
+        ];
+    }
+
+    /**
      * MotoHubの価格比較ページ（/parts/compare）。楽天・Yahoo!の商品をAPIで引いてHTMLで見せる。
      * 楽天のアフィリエイトはこの経路でだけ成立する。
      *
