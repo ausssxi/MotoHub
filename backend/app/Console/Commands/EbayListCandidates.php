@@ -50,7 +50,7 @@ final class EbayListCandidates extends Command
             ->orderBy('mpn_raw')
             ->get();
 
-        $this->info('■ '.($model->manufacturer->name ?? '').' '.($model->display_name ?: $model->name));
+        $this->info('■ '.($model->manufacturer->name ?? '').' '.$model->display_label);
 
         if ($parts->isEmpty()) {
             $this->warn('品番はまだありません（parts:ebay-sync --collect --apply で集めます）。');

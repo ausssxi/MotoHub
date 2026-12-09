@@ -6,7 +6,7 @@
 <div class="bg-white rounded-3xl shadow-sm p-5 sm:p-6 border border-gray-100">
     <h2 class="text-lg font-black text-gray-900 flex items-center gap-2 mb-1">
         <i data-lucide="droplet" class="w-5 h-5 text-amber-500"></i>
-        {{ $model->name }}のオイル交換の目安
+        {{ $model->display_label }}のオイル交換の目安
     </h2>
 
     @if($oil['mode'] === 'rich')
@@ -29,7 +29,7 @@
     {{-- オイル量・粘度・型式別の詳細は適合表ページへ一本化（勝負ワードの集約＝カニバリ回避）。バッテリー/プラグと同型。 --}}
     <div class="mb-4">
         <a href="{{ $oil['fitment_url'] }}" class="inline-flex items-center gap-1 text-sm font-bold text-blue-600 hover:text-blue-700 hover:underline">
-            {{ $model->name }}のオイル量・粘度を型式別に見る
+            {{ $model->display_label }}のオイル量・粘度を型式別に見る
             <i data-lucide="chevron-right" class="w-4 h-4"></i>
         </a>
     </div>
@@ -67,7 +67,7 @@
     {{-- オイルフィルターは検索リンク1本（車種依存でkeyword膨大＋5222ページの外部API負荷を回避し内部parts検索へ） --}}
     <div class="mt-3">
         <a href="{{ $oil['filter_search_url'] }}" class="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline">
-            <i data-lucide="search" class="w-3.5 h-3.5"></i>{{ $model->name }}のオイルフィルターを探す
+            <i data-lucide="search" class="w-3.5 h-3.5"></i>{{ $model->display_label }}のオイルフィルターを探す
         </a>
     </div>
 </div>

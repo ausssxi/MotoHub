@@ -14,7 +14,7 @@
 <div class="bg-white rounded-3xl shadow-sm p-5 sm:p-6 border border-gray-100">
     <h2 class="text-lg font-black text-gray-900 flex items-center gap-2 mb-1">
         <i data-lucide="receipt-japanese-yen" class="w-5 h-5 text-emerald-600"></i>
-        {{ $model->name }}の維持費（税金・保険）
+        {{ $model->display_label }}の維持費（税金・保険）
     </h2>
     <p class="text-[11px] font-bold text-gray-400 mb-4">
         区分: {{ $ins['label'] }}

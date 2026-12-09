@@ -1,6 +1,6 @@
 <x-layout>
-    <x-slot:title>{{ $thread->display_title }}｜{{ $model->name }} のクチコミ・相談 | MotoHub</x-slot:title>
-    <x-slot:metaDescription>{{ $model->manufacturer?->name }} {{ $model->name }}のクチコミ・相談「{{ \Illuminate\Support\Str::limit($thread->display_title, 80) }}」。MotoHubの回答とオーナーの声をチェック。あなたの疑問も投稿できます。</x-slot:metaDescription>
+    <x-slot:title>{{ $thread->display_title }}｜{{ $model->display_label }} のクチコミ・相談 | MotoHub</x-slot:title>
+    <x-slot:metaDescription>{{ $model->manufacturer?->name }} {{ $model->display_label }}のクチコミ・相談「{{ \Illuminate\Support\Str::limit($thread->display_title, 80) }}」。MotoHubの回答とオーナーの声をチェック。あなたの疑問も投稿できます。</x-slot:metaDescription>
     <x-slot:canonical>{{ route('bikes.thread', ['mfrSlug' => $model->manufacturer->slug ?? $model->manufacturer_id, 'modelSlug' => $model->slug ?? $model->id, 'id' => $thread->id]) }}</x-slot:canonical>
 
     <x-slot:navigation><x-navigation :showSearch="true" /></x-slot:navigation>
@@ -13,7 +13,7 @@
             'itemListElement' => [
                 ['@type' => 'ListItem', 'position' => 1, 'name' => 'トップ', 'item' => url('/')],
                 ['@type' => 'ListItem', 'position' => 2, 'name' => '車種一覧', 'item' => route('bikes.models')],
-                ['@type' => 'ListItem', 'position' => 3, 'name' => $model->name, 'item' => url($model->seo_url)],
+                ['@type' => 'ListItem', 'position' => 3, 'name' => $model->display_label, 'item' => url($model->seo_url)],
                 ['@type' => 'ListItem', 'position' => 4, 'name' => \Illuminate\Support\Str::limit($thread->display_title, 60)],
             ],
         ];
@@ -39,7 +39,7 @@
             {{-- パンくず --}}
             <nav class="flex flex-wrap text-xs font-bold text-gray-400 mb-6 gap-x-1.5" aria-label="Breadcrumb">
                 <a href="{{ route('bikes.index') }}" class="hover:text-blue-600">ホーム</a><span>/</span>
-                <a href="{{ $model->seo_url }}" class="hover:text-blue-600">{{ $model->name }}</a><span>/</span>
+                <a href="{{ $model->seo_url }}" class="hover:text-blue-600">{{ $model->display_label }}</a><span>/</span>
                 <span class="text-gray-600">クチコミ・相談</span>
             </nav>
 
@@ -58,13 +58,13 @@
                 @else
                     <span class="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full"><i data-lucide="message-circle" class="w-3 h-3"></i>{{ $thread->type_badge_label }}</span>
                 @endif
-                    <a href="{{ $model->seo_url }}" class="text-gray-500 hover:text-blue-600">{{ $model->manufacturer?->name }} {{ $model->name }}</a>
+                    <a href="{{ $model->seo_url }}" class="text-gray-500 hover:text-blue-600">{{ $model->manufacturer?->name }} {{ $model->display_label }}</a>
                 </div>
                 {{-- title 無し(casual)は空H1を避け、本文を主役に。SEO/a11y用に sr-only の見出しを1つ確保。 --}}
                 @if(filled($thread->title))
                 <h1 class="text-lg sm:text-xl font-black text-gray-900 leading-snug">{{ $thread->title }}</h1>
                 @else
-                <h1 class="sr-only">{{ $model->name }} へのひとこと</h1>
+                <h1 class="sr-only">{{ $model->display_label }} へのひとこと</h1>
                 @endif
                 @if($thread->body)
                 <p class="text-sm text-gray-700 leading-relaxed whitespace-pre-line break-words {{ filled($thread->title) ? 'mt-3' : 'mt-1 text-base' }}">{{ $thread->body }}</p>

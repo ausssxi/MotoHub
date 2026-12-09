@@ -113,7 +113,7 @@ final class CategoryLandingController extends Controller
                 ->map(function ($row) {
                     $model = \App\Models\BikeModel::with('manufacturer')->find($row->bike_model_id);
                     return [
-                        'name' => ($model?->manufacturer?->name ? $model->manufacturer->name . ' ' : '') . ($model?->name ?? '不明'),
+                        'name' => ($model?->manufacturer?->name ? $model->manufacturer->name . ' ' : '') . ($model?->display_label ?? '不明'),
                         'count' => (int) $row->cnt,
                         'avg_price' => $row->avg_price > 0 ? round($row->avg_price / 10000, 1) : null,
                         'model_slug' => $model?->slug,
@@ -133,7 +133,7 @@ final class CategoryLandingController extends Controller
 
             // ItemList(Product/Offer) 構造化データ用（価格は円・schema 準拠）。
             $itemList = $latestModels->map(fn (Listing $l) => [
-                'name' => $l->title ?: ($l->bikeModel?->name ?? '中古バイク'),
+                'name' => $l->title ?: ($l->bikeModel?->display_label ?? '中古バイク'),
                 'url' => route('bikes.show', $l->id),
                 'image' => (is_array($l->image_urls) && ! empty($l->image_urls)) ? $l->image_urls[0] : null,
                 'price' => $l->total_price ? (int) $l->total_price : null,

@@ -15,7 +15,7 @@
             <div class="aspect-[4/3] rounded-lg bg-gray-100 overflow-hidden mb-3">
                 @if($related->image_url)
                     <img src="{{ $related->image_url }}"
-                         alt="{{ $related->name }}"
+                         alt="{{ $related->display_label }}"
                          class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                          loading="lazy" decoding="async">
                 @else
@@ -26,7 +26,7 @@
             </div>
             <p class="text-[9px] font-bold text-gray-400 mb-0.5">{{ $related->manufacturer?->name ?? '' }}</p>
             <h3 class="text-xs font-black text-gray-800 group-hover:text-blue-600 transition-colors line-clamp-2 mb-1">
-                {{ $related->name }}
+                {{ $related->display_label }}
             </h3>
             @if($related->listings_count > 0)
             <span class="text-[10px] font-bold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">

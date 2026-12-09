@@ -49,7 +49,8 @@ it('keeps the single canonical compare section and its internal links', function
     $b = invBlade();
 
     expect($b)->toContain('$relatedCompares')                // 残す①
-        ->toContain('{{ $model->name }} の比較')             // ①の見出し
+        // ①の見出し。車種名の表示は display_label（display_name → name）に統一した（2026-12-09）
+        ->toContain('{{ $model->display_label }} の比較')
         ->toContain("route('bikes.model_compare_hub')");     // 比較ハブへの内部リンク維持
 });
 

@@ -76,7 +76,7 @@
                     @php $thumb = $review->bikeModel->image_url; @endphp
                     <div class="aspect-[4/3] bg-gray-50 overflow-hidden flex items-center justify-center">
                         @if($thumb)
-                            <img src="{{ $thumb }}" alt="{{ $review->bikeModel->name }}" width="400" height="300" loading="lazy" decoding="async"
+                            <img src="{{ $thumb }}" alt="{{ $review->bikeModel->display_label }}" width="400" height="300" loading="lazy" decoding="async"
                                  class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                                  onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                             <div class="w-full h-full items-center justify-center text-gray-300" style="display:none;"><i data-lucide="bike" class="w-10 h-10"></i></div>
@@ -88,7 +88,7 @@
                     <div class="flex items-start justify-between mb-3">
                         <div class="min-w-0">
                             <span class="text-[9px] font-bold text-gray-400 block mb-0.5">{{ $review->bikeModel->manufacturer?->name }}</span>
-                            <h2 class="text-sm font-black text-gray-800 group-hover:text-blue-600 transition-colors line-clamp-1">{{ $review->bikeModel->name }}</h2>
+                            <h2 class="text-sm font-black text-gray-800 group-hover:text-blue-600 transition-colors line-clamp-1">{{ $review->bikeModel->display_label }}</h2>
                         </div>
                         <div class="flex items-center text-yellow-400 shrink-0 ml-2">
                             <i data-lucide="star" class="w-4 h-4 fill-current"></i>

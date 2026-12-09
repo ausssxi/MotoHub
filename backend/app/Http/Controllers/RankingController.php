@@ -453,7 +453,7 @@ final class RankingController extends Controller
             $m = $models->get($item->bike_model_id);
             return [
                 'bike_model_id' => $item->bike_model_id,
-                'name' => $m->name ?? '不明',
+                'name' => $m?->display_label ?? '不明',
                 'manufacturer' => $m->manufacturer->name ?? '不明',
                 'image_url' => $m?->image_url,
                 'seo_url' => $m?->seo_url,
@@ -613,7 +613,7 @@ final class RankingController extends Controller
             $m = $models->get($item->bike_model_id);
             return [
                 'bike_model_id' => $item->bike_model_id,
-                'name' => $m->name ?? '不明',
+                'name' => $m?->display_label ?? '不明',
                 'manufacturer' => $m->manufacturer->name ?? '不明',
                 'sold_count' => $item->sold_count,
                 'avg_price' => $item->avg_price,

@@ -3,7 +3,7 @@
     $src = $fitments->firstWhere('source_1_name', '!=', null) ?? $fitments->first();
     $verifiedMax = $fitments->max('verified_at');
     $taskLabel = $taskConfig['label'] ?? $task;
-    $subject = rawurlencode("【適合情報の誤り報告】{$bikeModel->name} {$taskLabel}");
+    $subject = rawurlencode("【適合情報の誤り報告】{$bikeModel->display_label} {$taskLabel}");
 @endphp
 <div class="text-xs text-gray-500 leading-relaxed bg-gray-50 border border-gray-200 rounded-2xl p-5">
     <p>

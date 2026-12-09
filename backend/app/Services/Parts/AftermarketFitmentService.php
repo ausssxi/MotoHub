@@ -62,7 +62,7 @@ final class AftermarketFitmentService
             return [];
         }
 
-        $modelName = trim((string) ($model->display_name ?: $model->name));
+        $modelName = trim((string) $model->display_label);
         $minShops = max(1, (int) config('mall_fitments.min_shops_for_multi', 2));
 
         $grouped = [];
@@ -147,7 +147,7 @@ final class AftermarketFitmentService
             return [];
         }
 
-        $modelName = trim((string) ($model->display_name ?: $model->name));
+        $modelName = trim((string) $model->display_label);
         $minShops = max(1, (int) config('mall_fitments.min_shops_for_multi', 2));
 
         $rows = AftermarketFitment::query()

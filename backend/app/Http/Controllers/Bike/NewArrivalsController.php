@@ -96,7 +96,7 @@ final class NewArrivalsController extends Controller
 
         $modelTop20 = $modelTop20Rows->map(fn ($item) => [
             'bike_model_id' => $item->bike_model_id,
-            'name' => $models->get($item->bike_model_id)?->name ?? '不明',
+            'name' => $models->get($item->bike_model_id)?->display_label ?? '不明',
             'manufacturer' => $models->get($item->bike_model_id)?->manufacturer?->name ?? '不明',
             'image_url' => $models->get($item->bike_model_id)?->image_url,
             'seo_url' => $models->get($item->bike_model_id)?->seo_url,

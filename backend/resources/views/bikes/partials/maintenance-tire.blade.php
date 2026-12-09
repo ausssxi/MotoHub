@@ -23,7 +23,7 @@
 <div class="bg-white rounded-3xl shadow-sm p-5 sm:p-6 border border-gray-100">
     <h2 class="text-lg font-black text-gray-900 flex items-center gap-2 mb-1">
         <i data-lucide="circle-dashed" class="w-5 h-5 text-slate-500"></i>
-        {{ $model->name }}のタイヤサイズ
+        {{ $model->display_label }}のタイヤサイズ
     </h2>
     <p class="text-[11px] font-bold text-slate-500 mb-4">純正装着サイズ（メーカー公表スペック）</p>
 
@@ -69,7 +69,7 @@
     {{-- 商品が取れないとき（keyword該当無し等）は検索リンク1本に逃がす --}}
     <div class="border-t border-gray-100 pt-4">
         <a href="{{ $tire['search_url'] }}" class="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline">
-            <i data-lucide="search" class="w-3.5 h-3.5"></i>{{ $model->name }}のタイヤを探す
+            <i data-lucide="search" class="w-3.5 h-3.5"></i>{{ $model->display_label }}のタイヤを探す
         </a>
     </div>
     @endif

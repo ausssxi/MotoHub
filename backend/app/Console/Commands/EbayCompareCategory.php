@@ -99,7 +99,7 @@ final class EbayCompareCategory extends Command
 
             $this->newLine();
             $this->info('■ '.($model->manufacturer->name ?? '').' '
-                .($model->display_name ?: $model->name).'（slug: '.$model->slug.'）');
+                .$model->display_label.'（slug: '.$model->slug.'）');
 
             $rows = [];
 

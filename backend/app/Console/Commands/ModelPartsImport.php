@@ -255,7 +255,7 @@ final class ModelPartsImport extends Command
         $quantity = $get('quantity');
 
         return [
-            'model_name' => (string) ($model->display_name ?: $model->name),
+            'model_name' => (string) $model->display_label,
             'attributes' => [
                 'bike_model_id' => (int) $modelId,
                 'system' => $system,

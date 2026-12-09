@@ -30,7 +30,7 @@
     $makerName = $model->manufacturer?->name ?? '';
     $catName   = $model->category?->name ?? 'バイク';
     $dispText  = $model->displacement ? "（{$model->displacement}cc）" : '';
-    $desc = "{$makerName} {$model->name}{$dispText}の中古・新車バイク在庫情報。全{$s->count}台の価格・スペックをMotoHubで比較。";
+    $desc = "{$makerName} {$model->display_label}{$dispText}の中古・新車バイク在庫情報。全{$s->count}台の価格・スペックをMotoHubで比較。";
 
     // 画像
     $image = $model->image_url ?? null;
@@ -39,7 +39,7 @@
     $schema = [
         '@context' => 'https://schema.org',
         '@type' => 'Product',
-        'name' => $model->name,
+        'name' => $model->display_label,
         'description' => $desc,
         'brand' => [
             '@type' => 'Brand',

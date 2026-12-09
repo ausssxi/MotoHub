@@ -77,7 +77,7 @@ final class MallFitmentCollector
 
         $knownCodes = $this->knownFrameCodes($model);
         $years = $this->classifier->modelYears($model);
-        $modelName = trim((string) ($model->display_name ?: $model->name));
+        $modelName = trim((string) $model->display_label);
 
         // 型式ごとの販売年（年式の照合に使う）と、画面に出してよい型式（世代）
         $frameYears = $this->frameYears->yearsOf($model);

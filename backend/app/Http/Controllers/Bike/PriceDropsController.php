@@ -81,7 +81,7 @@ final class PriceDropsController extends Controller
             ->limit(20)
             ->get()
             ->map(fn ($ph) => [
-                'bike_name' => $ph->listing->bikeModel?->name ?? '不明',
+                'bike_name' => $ph->listing->bikeModel?->display_label ?? '不明',
                 'manufacturer' => $ph->listing->bikeModel?->manufacturer?->name ?? '',
                 'seo_url' => $ph->listing->bikeModel?->seo_url,
                 'listing_id' => $ph->listing_id,
@@ -101,7 +101,7 @@ final class PriceDropsController extends Controller
             ->limit(20)
             ->get()
             ->map(fn ($ph) => [
-                'bike_name' => $ph->listing->bikeModel?->name ?? '不明',
+                'bike_name' => $ph->listing->bikeModel?->display_label ?? '不明',
                 'manufacturer' => $ph->listing->bikeModel?->manufacturer?->name ?? '',
                 'seo_url' => $ph->listing->bikeModel?->seo_url,
                 'listing_id' => $ph->listing_id,

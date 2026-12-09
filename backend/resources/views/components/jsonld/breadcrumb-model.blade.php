@@ -36,7 +36,7 @@
     $itemList[] = [
         '@type' => 'ListItem',
         'position' => $position++,
-        'name' => $model->name
+        'name' => $model->display_label
     ];
 
     $schema = [

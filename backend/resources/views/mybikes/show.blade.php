@@ -173,7 +173,7 @@
                 <i data-lucide="fuel" class="w-6 h-6 text-blue-500 shrink-0 mt-0.5"></i>
                 <div>
                     <p class="text-sm font-black text-gray-900 mb-1">最初の給油を記録してみよう</p>
-                    <p class="text-xs text-gray-600 leading-relaxed">給油を記録するだけで、この{{ $myBike->bikeModel->name ?? '愛車' }}の平均燃費が見えるようになります。下の「給油を記録」から、いつもの給油を1回入力してみましょう。</p>
+                    <p class="text-xs text-gray-600 leading-relaxed">給油を記録するだけで、この{{ $myBike->bikeModel->display_label ?? '愛車' }}の平均燃費が見えるようになります。下の「給油を記録」から、いつもの給油を1回入力してみましょう。</p>
                 </div>
             </div>
             @endif

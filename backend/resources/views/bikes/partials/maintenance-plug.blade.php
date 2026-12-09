@@ -12,7 +12,7 @@
 <div class="bg-white rounded-3xl shadow-sm p-5 sm:p-6 border border-gray-100">
     <h2 class="text-lg font-black text-gray-900 flex items-center gap-2 mb-1">
         <i data-lucide="zap" class="w-5 h-5 text-amber-500"></i>
-        {{ $model->name }}のスパークプラグの目安
+        {{ $model->display_label }}のスパークプラグの目安
     </h2>
     <p class="text-[11px] font-bold text-amber-600 mb-4">この車種の規格（実データ）</p>
     {{-- 規格グリッド（型番は出さない＝区分レベルのみ）。値が型式で違うキーは「型式による」。 --}}
@@ -30,7 +30,7 @@
     {{-- 型番・互換品番・価格比較は適合表ページへ一本化（勝負ワードの集約＝カニバリ回避） --}}
     <div class="mb-4">
         <a href="{{ $plug['fitment_url'] }}" class="inline-flex items-center gap-1 text-sm font-bold text-blue-600 hover:text-blue-700 hover:underline">
-            {{ $model->name }}のプラグ型番・互換品番・価格比較を見る
+            {{ $model->display_label }}のプラグ型番・互換品番・価格比較を見る
             <i data-lucide="chevron-right" class="w-4 h-4"></i>
         </a>
     </div>
@@ -59,7 +59,7 @@
     {{-- 複数型式で型番が定まらない → 検索リンク1本 --}}
     <div class="border-t border-gray-100 pt-4">
         <a href="{{ $plug['search_url'] }}" class="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:underline">
-            <i data-lucide="search" class="w-3.5 h-3.5"></i>{{ $model->name }}の対応プラグを探す
+            <i data-lucide="search" class="w-3.5 h-3.5"></i>{{ $model->display_label }}の対応プラグを探す
         </a>
     </div>
     @endif

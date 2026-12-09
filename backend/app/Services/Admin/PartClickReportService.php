@@ -57,7 +57,7 @@ final class PartClickReportService
 
             return [
                 'model' => $model
-                    ? trim(($model->manufacturer->name ?? '').' '.($model->display_name ?: $model->name))
+                    ? trim(($model->manufacturer->name ?? '').' '.$model->display_label)
                     : '（削除された車種）',
                 'url' => $model && $model->slug && $model->manufacturer?->slug
                     ? route('bikes.model_parts', [$model->manufacturer->slug, $model->slug])

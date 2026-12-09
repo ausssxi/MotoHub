@@ -118,7 +118,7 @@ final class VerifyQueueService
             // ★ 返すのは素の配列だけ（Livewire の画面に持たせるのでモデルは入れない）
             return [
                 'id' => (int) $model->id,
-                'name' => trim(($model->manufacturer->name ?? '').' '.($model->display_name ?: $model->name)),
+                'name' => trim(($model->manufacturer->name ?? '').' '.$model->display_label),
                 'year' => $model->release_year ? (string) $model->release_year : '',
                 'model_code' => (string) ($model->model_code ?? ''),
                 'url' => route('bikes.model_parts', [$model->manufacturer->slug, $model->slug]),
@@ -444,7 +444,7 @@ final class VerifyQueueService
     {
         $query = trim(implode(' ', array_filter([
             $model->manufacturer->name ?? '',
-            $model->display_name ?: $model->name,
+            $model->display_label,
             $suffix,
         ])));
 

@@ -44,7 +44,7 @@ final class PartZoneService
     public function forModel(BikeModel $model): array
     {
         $fitments = $this->verifiedFitments($model);
-        $modelName = (string) ($model->display_name ?: $model->name);
+        $modelName = (string) $model->display_label;
         $modelCode = MallSearchLink::normalizeModelCode($model->model_code);
         // 検索語に使うのはメーカー名（カタカナ）と車種名まで。型式は表示だけに使う
         $maker = (string) ($model->manufacturer->name ?? '');

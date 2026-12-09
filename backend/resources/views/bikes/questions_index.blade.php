@@ -1,6 +1,6 @@
 <x-layout>
-    <x-slot:title>{{ $model->name }} の質問・相談 一覧 | MotoHub</x-slot:title>
-    <x-slot:metaDescription>{{ $model->manufacturer?->name }} {{ $model->name }}についての質問・相談の一覧。オーナー・検討者のやり取りをチェック。あなたの疑問も投稿できます。</x-slot:metaDescription>
+    <x-slot:title>{{ $model->display_label }} の質問・相談 一覧 | MotoHub</x-slot:title>
+    <x-slot:metaDescription>{{ $model->manufacturer?->name }} {{ $model->display_label }}についての質問・相談の一覧。オーナー・検討者のやり取りをチェック。あなたの疑問も投稿できます。</x-slot:metaDescription>
     @if($questions->currentPage() > 1)
     <x-slot:robotsMeta>noindex, follow</x-slot:robotsMeta>
     @endif
@@ -11,11 +11,11 @@
         <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
             <nav class="flex flex-wrap text-xs font-bold text-gray-400 mb-6 gap-x-1.5" aria-label="Breadcrumb">
                 <a href="{{ route('bikes.index') }}" class="hover:text-blue-600">ホーム</a><span>/</span>
-                <a href="{{ $model->seo_url }}" class="hover:text-blue-600">{{ $model->name }}</a><span>/</span>
+                <a href="{{ $model->seo_url }}" class="hover:text-blue-600">{{ $model->display_label }}</a><span>/</span>
                 <span class="text-gray-600">質問・相談</span>
             </nav>
 
-            <h1 class="text-lg sm:text-xl font-black text-gray-900 mb-1">{{ $model->name }} の質問・相談</h1>
+            <h1 class="text-lg sm:text-xl font-black text-gray-900 mb-1">{{ $model->display_label }} の質問・相談</h1>
             <p class="text-xs text-gray-500 mb-5">全{{ $questions->total() }}件。気になる質問を開いて、回答を確認できます。</p>
 
             <ul class="space-y-2">
@@ -38,7 +38,7 @@
 
             <div class="mt-6 text-center">
                 <a href="{{ $model->seo_url }}#questions" class="inline-flex items-center gap-1.5 text-sm font-bold text-blue-600 hover:underline">
-                    <i data-lucide="arrow-left" class="w-4 h-4"></i>{{ $model->name }} のページへ戻って質問する
+                    <i data-lucide="arrow-left" class="w-4 h-4"></i>{{ $model->display_label }} のページへ戻って質問する
                 </a>
             </div>
         </div>

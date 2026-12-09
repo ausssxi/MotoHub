@@ -1,6 +1,6 @@
 <x-layout>
-    <x-slot:title>{{ $bikeModel->name }}のニュース | MotoHub</x-slot:title>
-    <x-slot:metaDescription>{{ $bikeModel->name }}に関する最新ニュース一覧。新型情報、モデルチェンジ、レビューなどをまとめてチェック。</x-slot:metaDescription>
+    <x-slot:title>{{ $bikeModel->display_label }}のニュース | MotoHub</x-slot:title>
+    <x-slot:metaDescription>{{ $bikeModel->display_label }}に関する最新ニュース一覧。新型情報、モデルチェンジ、レビューなどをまとめてチェック。</x-slot:metaDescription>
     <x-slot:canonical>{{ route('news.model', $bikeModel->id) }}</x-slot:canonical>
     @if($news->isEmpty())
         <x-slot:robotsMeta>noindex, follow</x-slot:robotsMeta>
@@ -15,11 +15,11 @@
                 <li><span class="text-gray-300">/</span></li>
                 <li><a href="{{ route('news.index') }}" class="hover:text-black transition">ニュース</a></li>
                 <li><span class="text-gray-300">/</span></li>
-                <li class="text-gray-600">{{ $bikeModel->name }}</li>
+                <li class="text-gray-600">{{ $bikeModel->display_label }}</li>
             </ol>
         </nav>
 
-        <h1 class="text-2xl sm:text-3xl font-black text-gray-900 mb-2">{{ $bikeModel->name }}のニュース</h1>
+        <h1 class="text-2xl sm:text-3xl font-black text-gray-900 mb-2">{{ $bikeModel->display_label }}のニュース</h1>
         @if($bikeModel->manufacturer)
         <p class="text-sm text-gray-500 mb-6">{{ $bikeModel->manufacturer->name }}</p>
         @endif
@@ -78,7 +78,7 @@
         <div class="mt-6 text-center">
             <a href="{{ url($bikeModel->seo_url) }}" class="inline-flex items-center gap-1.5 px-5 py-2.5 bg-black text-white text-xs font-bold rounded-full hover:bg-gray-800 transition">
                 <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
-                {{ $bikeModel->name }}の中古バイクを見る
+                {{ $bikeModel->display_label }}の中古バイクを見る
             </a>
         </div>
     </div>
