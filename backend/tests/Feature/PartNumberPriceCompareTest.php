@@ -137,17 +137,28 @@ it('品番で検索すると楽天とYahoo!を横断し、ジャンル絞りと�
         || (int) $request['results'] === 30);
 });
 
-it('並びは送料無料が先、そのあと価格の安い順', function () {
+it('初期の並びは価格の安い順', function () {
     fakeMalls();
 
     $items = $this->getJson('/parts/search?keyword=16211-KAZ-000')->assertOk()->json('items');
 
-    expect(array_column($items, 'price'))->toBe([1600, 1800, 1540, 1571])
-        ->and($items[0]['shipping'])->toBe('free')
-        ->and($items[1]['shipping'])->toBe('free')
+    // ★ 送料無料を先に出す並びにすると、本当の最安（1,540円）が下に沈む。
+    //   送料無料はバッジと「送料無料のみ」フィルタ、並び替えの「送料無料を優先」で扱う。
+    expect(array_column($items, 'price'))->toBe([1540, 1571, 1600, 1800])
         // Yahoo!の shipping.code=1（設定なし）は「送料無料」と言い切らない
-        ->and($items[2]['shipping'])->toBe('unknown')
-        ->and($items[3]['shipping'])->toBe('extra');
+        ->and($items[0]['shipping'])->toBe('unknown')
+        ->and($items[1]['shipping'])->toBe('extra')
+        ->and($items[2]['shipping'])->toBe('free')
+        ->and($items[3]['shipping'])->toBe('free');
+});
+
+it('並び替えに「送料無料を優先」を用意してある', function () {
+    fakeMalls();
+
+    $html = $this->get('/parts')->assertOk()->getContent();
+
+    expect($html)->toContain('<option value="price-asc">価格が安い順</option>')
+        ->toContain('<option value="free-first">送料無料を優先</option>');
 });
 
 it('ウェビック楽天店の商品は最安でも出さない', function () {

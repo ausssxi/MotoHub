@@ -337,6 +337,9 @@
                         <option value="default">おすすめ順</option>
                         <option value="price-asc">価格が安い順</option>
                         <option value="price-desc">価格が高い順</option>
+                        {{-- 送料の金額はモールのAPIから取れないので、総額では並べられない。
+                             「送料無料を先に出す」だけの並び（そのあとは価格の安い順） --}}
+                        <option value="free-first">送料無料を優先</option>
                         <option value="review">レビュー評価順</option>
                     </select>
                 </div>
@@ -785,6 +788,13 @@
                     if (sortBy === 'price-asc') return (parseInt(a.dataset.price) || 0) - (parseInt(b.dataset.price) || 0);
                     if (sortBy === 'price-desc') return (parseInt(b.dataset.price) || 0) - (parseInt(a.dataset.price) || 0);
                     if (sortBy === 'review') return (parseFloat(b.dataset.review) || 0) - (parseFloat(a.dataset.review) || 0);
+                    if (sortBy === 'free-first') {
+                        // 送料無料を先に、そのあとは価格の安い順
+                        const freeA = a.dataset.freeShipping === '1' ? 0 : 1;
+                        const freeB = b.dataset.freeShipping === '1' ? 0 : 1;
+                        if (freeA !== freeB) return freeA - freeB;
+                        return (parseInt(a.dataset.price) || 0) - (parseInt(b.dataset.price) || 0);
+                    }
                     return 0;
                 });
                 allCards.forEach(card => resultGrid.appendChild(card));
