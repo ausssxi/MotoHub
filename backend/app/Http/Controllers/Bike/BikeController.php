@@ -1996,6 +1996,24 @@ final class BikeController extends Controller
             ->where('manufacturer_id', $manufacturer->id)
             ->first();
 
+        // slug を直した車種の旧URL（bike_model_slug_redirects）なら、今のURLへ301。
+        // ★ slug の付け替えで 404 を作らないための受け皿。ID解釈より先に見る
+        //   （旧slugが数字始まりのこともあるため）。
+        if (! $model) {
+            $redirect = \App\Models\BikeModelSlugRedirect::query()
+                ->where('manufacturer_id', $manufacturer->id)
+                ->where('old_slug', $modelSlug)
+                ->first();
+
+            if ($redirect !== null) {
+                $target = \App\Models\BikeModel::with('manufacturer')->find($redirect->bike_model_id);
+                if ($target !== null) {
+                    // 転送先がさらに統合済みなら canonical まで寄せる（301を2回踏ませない）
+                    return redirect($target->canonicalModel()->seo_url, 301);
+                }
+            }
+        }
+
         // slug で見つからず、かつ数字のみのときに限り ID として解釈する（それ以外は存在しない＝404）。
         $resolvedById = false;
         if (! $model) {

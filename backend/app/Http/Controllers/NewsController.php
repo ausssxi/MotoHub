@@ -56,11 +56,15 @@ final class NewsController extends Controller
         // 選択メーカーの車種サブタブ（bike_newsに紐づくもののみ、件数順）
         $modelTabs = collect();
         if ($manufacturerId) {
-            $modelTabs = BikeModel::select('bike_models.id', 'bike_models.name', 'bike_models.local_image_path')
+            // ★ display_name も必ず select する（表示は display_label を通すため。
+            //   select から外すと黙って name（小文字）にフォールバックする）。
+            // ★ 統合済み（merged_into_id あり）はタブに出さない（同じ車種が2つ並ぶ）。
+            $modelTabs = BikeModel::select('bike_models.id', 'bike_models.name', 'bike_models.display_name', 'bike_models.local_image_path')
                 ->join('bike_news', 'bike_news.bike_model_id', '=', 'bike_models.id')
                 ->where('bike_news.source', BikeNews::SOURCE_ORIGINAL) // オリジナルに紐づく車種のみ
                 ->where('bike_models.manufacturer_id', $manufacturerId)
-                ->groupBy('bike_models.id', 'bike_models.name', 'bike_models.local_image_path')
+                ->whereNull('bike_models.merged_into_id')
+                ->groupBy('bike_models.id', 'bike_models.name', 'bike_models.display_name', 'bike_models.local_image_path')
                 ->orderByRaw('COUNT(*) DESC')
                 ->limit(15)
                 ->get();

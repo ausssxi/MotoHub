@@ -63,7 +63,7 @@
                 @if($mtImg)
                     <img src="{{ $mtImg }}" alt="" class="w-6 h-6 object-cover rounded-full" loading="lazy" onerror="this.style.display='none'">
                 @endif
-                {{ $mt->name }}
+                {{ $mt->display_label }}
             </a>
             @endforeach
         </div>

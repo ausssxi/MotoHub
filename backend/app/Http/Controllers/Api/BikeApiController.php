@@ -129,10 +129,15 @@ final class BikeApiController extends Controller
      * ★ キー名は name のまま（受け手のJSを変えないため）。
      * ★ 並び順は name（小文字の正規化名）のまま。表示名で並べ替えると、
      *   同じ一覧の並びが display_name の有無で揺れる。
+     * ★ 統合済み（merged_into_id あり）は出さない。表記ゆれで二重にあった車種をまとめたもので、
+     *   候補に並べると「ct125 ハンターカブ」と「CT125ハンターカブ」が両方出てしまう
+     *   （2026-12-09 に /sell のフォームで発覚）。ドリルダウン用の models() は
+     *   BikeModelRepository::getByManufacturerId で既に除外している。
      */
     public function modelsLight(int $manufacturerId): JsonResponse
     {
         $models = BikeModel::where('manufacturer_id', $manufacturerId)
+            ->whereNull('merged_into_id')
             ->select(['id', 'name', 'display_name'])
             ->orderBy('name', 'asc')
             ->get()
