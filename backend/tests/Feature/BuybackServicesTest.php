@@ -147,7 +147,10 @@ it('説明には数字を入れない（査定額・実績件数などを書か�
 });
 
 // ------------------------------------------------------------------
-// 車種ページの買取CTA（株式会社パッション）。
+// 車種ページの買取CTA。
+// ★ 2026-12-09 に方針変更: 買取業者への直リンク（パッション）をやめ、
+//   買取比較ページ（/sell?from=車種ID）へのサイト内リンク1本にした。
+//   理由は ModelSellCtaTest の冒頭コメント参照（表示322回でクリック1回だった）。
 // ★ model_detail は SQLite では描画できないので、ブレードの静的ガードで見る
 //   （ModelInventoryPlacementTest と同じやり方）。
 // ------------------------------------------------------------------
@@ -157,26 +160,18 @@ function buybackModelDetailBlade(): string
     return (string) file_get_contents(resource_path('views/bikes/model_detail.blade.php'));
 }
 
-it('車種ページの買取CTAは、config/buyback.php の passion を使う', function () {
+it('車種ページから買取業者へ直接飛ばさない（広告リンクは /sell 側に集約）', function () {
     $blade = buybackModelDetailBlade();
 
-    expect($blade)->toContain("BuybackServices::find('passion')")
-        // URLと計測画像は buyback 側から取る
-        ->toContain("\$passionBuyback['url']")
-        ->toContain("\$passionBuyback['imp_url']")
-        // 古い config のURL・計測URLはもう読まない
+    expect($blade)->not->toContain("BuybackServices::find('passion')")
+        ->not->toContain('$passionBuyback')
         ->not->toContain("config('bike.passion_affiliate.url')")
         ->not->toContain("config('bike.passion_affiliate.imp_url')")
-        // 表示の文言（提供元・ボタン）は今までどおり
-        ->toContain("config('bike.passion_affiliate.provider')")
-        ->toContain("config('bike.passion_affiliate.label')");
-});
-
-it('車種ページから /sell のまとめ枠へ飛べる', function () {
-    $blade = buybackModelDetailBlade();
-
-    expect($blade)->toContain('ほかの買取サービスも比べる')
-        ->toContain("route('sell.index') }}#buyback-services");
+        ->not->toContain("config('bike.passion_affiliate.label')")
+        ->not->toContain("config('bike.passion_affiliate.provider')")
+        // 広告リンクの作法（rel / PR表記 / 計測画像）は、このページには残っていない
+        ->not->toContain('nofollow sponsored noopener')
+        ->not->toContain('PR・広告');
 });
 
 it('車種ページの買取枠は1つだけ（増やさない）', function () {
@@ -184,5 +179,5 @@ it('車種ページの買取枠は1つだけ（増やさない）', function () 
 
     // 買取の枠を増やすときは、この数を意図して変えること
     expect(substr_count($blade, 'buyback_services'))->toBe(0)
-        ->and(substr_count($blade, 'BuybackServices::find'))->toBe(1);
+        ->and(substr_count($blade, "route('sell.index'"))->toBe(1);
 });

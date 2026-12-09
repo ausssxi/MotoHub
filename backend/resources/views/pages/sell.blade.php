@@ -16,8 +16,20 @@
             <div class="absolute inset-0 bg-gradient-to-b from-gray-900/50 to-gray-900"></div>
 
             <div class="relative max-w-4xl mx-auto px-4 pt-20 pb-32 text-center text-white">
+                {{-- 車種ページの買取CTA（?from=車種ID）から来たときは、その車種名を見出しに出す。
+                     ★ 車種が特定できないときは従来の見出しに戻す（SellController 参照）。 --}}
+                @php
+                    $fromModel = $fromModel ?? null;
+                    $fromModelName = $fromModel === null ? null : trim(
+                        ($fromModel->manufacturer->name ?? '').' '.($fromModel->display_name ?: $fromModel->name)
+                    );
+                @endphp
                 <h1 class="text-3xl sm:text-5xl font-black mb-6 leading-tight tracking-tight">
-                    あなたのバイク、<br class="sm:hidden">今いくらで売れる？
+                    @if($fromModelName)
+                        {{ $fromModelName }}の<br class="sm:hidden">買取相場を比べる
+                    @else
+                        あなたのバイク、<br class="sm:hidden">今いくらで売れる？
+                    @endif
                 </h1>
                 <p class="text-gray-300 font-bold text-sm sm:text-base mb-10">
                     国内最大級のデータを持つMotoHubが、<br>
