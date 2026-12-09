@@ -61,6 +61,12 @@
                 @if($partSummary ?? null)
                 <p class="text-sm font-bold text-gray-700">{{ $partSummary }}</p>
                 @endif
+                @if($partNumberUrl ?? null)
+                {{-- 品番ページ（適合車種・価格の記録・入手性）。こちらは index 対象 --}}
+                <a href="{{ $partNumberUrl }}" class="inline-block mt-2 text-xs font-bold text-blue-600 hover:underline">
+                    この品番の詳しいページを見る（適合車種・価格の記録）&rarr;
+                </a>
+                @endif
             </div>
             @endif
 

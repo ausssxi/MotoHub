@@ -40,7 +40,9 @@
 
                         <div class="min-w-0 flex-1">
                             <div class="flex flex-wrap items-center gap-2">
-                                <span class="font-numeric text-sm font-bold text-ink">{{ $part['mpn'] }}</span>
+                                {{-- 品番ページ（適合車種・価格の記録・入手性をまとめた内部ページ）へ --}}
+                                <a href="{{ route('parts.number', ['code' => \App\Support\PartNumber::normalize($part['mpn'])]) }}"
+                                   class="font-numeric text-sm font-bold text-ink underline decoration-dotted hover:text-accent-text">{{ $part['mpn'] }}</a>
 
                                 @if($part['brand'])
                                     <span class="text-xs text-muted">{{ $part['brand'] }}</span>

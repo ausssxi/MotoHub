@@ -1,0 +1,42 @@
+<?php
+
+declare(strict_types=1);
+
+// 品番ページ（/parts/number/{品番}）の設定。
+//
+// ★ このページは **DBだけ** で描ける（モールAPIは叩かない）。価格は part_price_snapshots、
+//   品番と車種は ebay_parts / model_parts / model_fitments から読む。
+//   以前 /parts/compare がライブAPIを叩いていて502の原因になったため、同じ轍を踏まない。
+return [
+
+    // 商品画像を出すモール。各プログラムの規約を確認して、問題があればここをfalseにする。
+    // ★ 既定は現状のサイトと同じ（/parts・/parts/compare では既に表示している）。
+    //   eBayは「URLを参照するだけ・保存しない」「6時間以内に確認した出品だけ」を守っている
+    //   （eBay API License Agreement 8.1(c)）。
+    'images' => [
+        'rakuten' => env('PART_NUMBER_PAGE_IMAGE_RAKUTEN', true),
+        'yahoo' => env('PART_NUMBER_PAGE_IMAGE_YAHOO', true),
+        'ebay' => env('PART_NUMBER_PAGE_IMAGE_EBAY', true),
+    ],
+
+    // 検索結果に出す（index）条件。満たさないページは noindex, follow のまま。
+    // ★ 薄いページを量産しないため。中身が育ったら自動的に index に変わる。
+    'index' => [
+        // 適合車種（この品番が付く車種）が何件以上あるか
+        'min_models' => 1,
+        // 価格の記録が何日ぶんあるか（part_price_snapshots の行数）
+        'min_snapshot_days' => 3,
+        // または商品が何件以上あるか
+        'min_products' => 3,
+    ],
+
+    // 1モールあたり画面に出す商品の数
+    'max_products_per_mall' => 6,
+
+    // 価格の推移を何日ぶん見せるか
+    'history_days' => 30,
+
+    // ページのキャッシュ（秒）。★世代はキーに入れる（cache:clear は打てない）
+    'cache_ttl' => 1800,
+    'cache_version' => 'v1',
+];

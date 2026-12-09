@@ -1,0 +1,234 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Models\BikeModel;
+use App\Models\EbayPart;
+use App\Models\Manufacturer;
+use App\Models\ModelPart;
+use App\Models\PartPriceSnapshot;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+
+/*
+ * 品番ページ /parts/number/{品番}
+ *
+ * 見張ること:
+ *   1. 中身はDBだけで作る（モールAPIを1回も叩かない）
+ *   2. 適合車種・価格の記録・商品・eBayの出品を出す
+ *   3. 中身が何も無い品番は404（薄いページを作らない）
+ *   4. index にするのは「適合車種1件以上 ＋（価格の記録3日以上 または 商品3件以上）」だけ
+ *   5. 区切り無し・小文字のURLは、正規の形へ301
+ *   6. 画像は config でモールごとに止められる
+ */
+
+uses(RefreshDatabase::class);
+
+function pnMaker(): Manufacturer
+{
+    return Manufacturer::where('slug', 'honda')->first()
+        ?? Manufacturer::forceCreate(['name' => 'ホンダ', 'slug' => 'honda']);
+}
+
+function pnModel(string $name = 'CBR250RR', string $slug = 'cbr250rr'): BikeModel
+{
+    return BikeModel::forceCreate([
+        'manufacturer_id' => pnMaker()->id,
+        'name' => $name,
+        'display_name' => $name,
+        'slug' => $slug,
+        'displacement' => 249,
+    ]);
+}
+
+/** ebay_parts に1件（根拠の出品つき＝画面に出る状態） */
+function pnEbayPart(BikeModel $model, string $raw = '16211-KAZ-000', array $overrides = []): EbayPart
+{
+    $part = EbayPart::create(array_merge([
+        'bike_model_id' => $model->id,
+        'mpn' => EbayPart::normalize($raw),
+        'mpn_raw' => $raw,
+        'brand' => 'Honda',
+        'category' => 'genuine',
+        'source' => 'title',
+        'live_count' => 1,
+        'is_hidden' => false,
+        'first_seen_at' => now(),
+        'last_seen_at' => now(),
+    ], $overrides));
+
+    $part->sources()->create([
+        'item_id' => 'v1|'.bin2hex(random_bytes(4)).'|0',
+        'title' => 'HONDA Genuine CBR250RR Insulator '.$raw,
+        'item_web_url' => 'https://www.ebay.com/itm/123456789',
+        'image_url' => 'https://i.ebayimg.com/images/g/abc/s-l500.jpg',
+        'price_value' => 25.00,
+        'price_currency' => 'USD',
+        'is_live' => true,
+        'checked_at' => now(),
+    ]);
+
+    return $part;
+}
+
+/** part_price_snapshots に1日ぶん */
+function pnSnapshot(string $code, string $date, int $cheapest, array $items = []): PartPriceSnapshot
+{
+    return PartPriceSnapshot::create([
+        'code' => $code,
+        'version' => config('part_price_compare.version', 'v1'),
+        'snapshot_date' => $date,
+        'payload' => ['items' => $items, 'obtained' => ['rakuten' => true, 'yahoo' => true]],
+        'rakuten_count' => count(array_filter($items, fn ($i) => ($i['mall'] ?? '') === 'rakuten')),
+        'yahoo_count' => count(array_filter($items, fn ($i) => ($i['mall'] ?? '') === 'yahoo')),
+        'cheapest_price' => $cheapest,
+        'fetched_at' => now(),
+    ]);
+}
+
+function pnItem(string $mall, int $price, array $overrides = []): array
+{
+    return array_merge([
+        'mall' => $mall,
+        'name' => 'ホンダ純正 インシュレーター 16211-KAZ-000',
+        'price' => $price,
+        'image' => 'https://thumbnail.image.rakuten.co.jp/x.jpg',
+        'url' => 'https://item.rakuten.co.jp/shop/'.$price.'/',
+        'shop' => 'テスト商店',
+        'shipping' => 'extra',
+        'is_genuine' => true,
+    ], $overrides);
+}
+
+beforeEach(function () {
+    Cache::flush();
+    // ★ このページはモールAPIを叩かないので、通信が起きたらテストを落とす
+    Http::preventStrayRequests();
+});
+
+it('適合車種・価格・商品・eBayの出品を出し、APIは叩かない', function () {
+    $model = pnModel();
+    pnEbayPart($model);
+    pnSnapshot('16211-KAZ-000', now()->toDateString(), 1540, [pnItem('rakuten', 1571), pnItem('yahoo', 1540)]);
+
+    $html = $this->get('/parts/number/16211-KAZ-000')->assertOk()->getContent();
+
+    expect($html)->toContain('16211-KAZ-000')
+        // 自前の1行（他店の商品説明は出さない）
+        ->toContain('ホンダ純正 インシュレーター')
+        // 適合車種
+        ->toContain('CBR250RR')
+        ->toContain('パーツ・品番一覧')
+        // 価格の記録
+        ->toContain('&yen;1,540')
+        ->toContain('送料は含みません')
+        // eBay枠
+        ->toContain('eBayで出品中')
+        ->toContain('MotoHubは適合を確認していません')
+        // 価格を取らない相手はリンクだけ
+        ->toContain('monotaro.com')
+        ->toContain('moto.customjapan.net');
+});
+
+it('中身が何も無い品番は404', function () {
+    $this->get('/parts/number/99999-ZZZ-999')->assertNotFound();
+});
+
+it('index の条件を満たさないページは noindex', function () {
+    $model = pnModel();
+    pnEbayPart($model);
+    // 価格の記録1日・商品1件 → どちらの条件も満たさない
+    pnSnapshot('16211-KAZ-000', now()->toDateString(), 1540, [pnItem('rakuten', 1540)]);
+
+    $html = $this->get('/parts/number/16211-KAZ-000')->assertOk()->getContent();
+
+    expect($html)->toContain('noindex, follow');
+});
+
+it('価格の記録が3日ぶんあれば index にする', function () {
+    $model = pnModel();
+    pnEbayPart($model);
+    foreach ([0, 1, 2] as $i) {
+        pnSnapshot('16211-KAZ-000', now()->subDays($i)->toDateString(), 1540 + $i, [pnItem('rakuten', 1540 + $i)]);
+    }
+
+    $html = $this->get('/parts/number/16211-KAZ-000')->assertOk()->getContent();
+
+    expect($html)->not->toContain('noindex')
+        // canonical は正規の形
+        ->toContain('/parts/number/16211-KAZ-000');
+});
+
+it('商品が3件あれば index にする（価格の記録が1日でも）', function () {
+    $model = pnModel();
+    pnEbayPart($model);
+    pnSnapshot('16211-KAZ-000', now()->toDateString(), 1540, [
+        pnItem('rakuten', 1571), pnItem('rakuten', 1600), pnItem('yahoo', 1540),
+    ]);
+
+    expect($this->get('/parts/number/16211-KAZ-000')->assertOk()->getContent())->not->toContain('noindex');
+});
+
+it('区切り無し・小文字のURLは正規の形へ301', function () {
+    $model = pnModel();
+    pnEbayPart($model);
+
+    $this->get('/parts/number/16211KAZ000')->assertRedirect('/parts/number/16211-KAZ-000');
+    $this->get('/parts/number/16211-kaz-000')->assertRedirect('/parts/number/16211-KAZ-000');
+});
+
+it('確認済み品番（model_parts）からも適合車種を引く', function () {
+    $model = pnModel('CB400SF', 'cb400sf');
+    ModelPart::create([
+        'bike_model_id' => $model->id,
+        'system' => 'engine',
+        'name_ja' => 'インシュレーター',
+        'maker' => 'ホンダ',
+        'kind' => 'genuine',
+        'part_number' => '16211-KAZ-000',
+        'part_number_normalized' => ModelPart::normalizePartNumber('16211-KAZ-000'),
+        'verified_at' => '2026-12-01',
+    ]);
+
+    $html = $this->get('/parts/number/16211-KAZ-000')->assertOk()->getContent();
+
+    expect($html)->toContain('CB400SF');
+});
+
+it('複数の車種に付く品番は「共通の部品」と出す', function () {
+    $a = pnModel('CBR250RR', 'cbr250rr');
+    $b = pnModel('CBR400RR', 'cbr400rr');
+    pnEbayPart($a);
+    pnEbayPart($b);
+
+    expect($this->get('/parts/number/16211-KAZ-000')->assertOk()->getContent())
+        ->toContain('2車種に共通');
+});
+
+it('config で楽天の画像を止められる', function () {
+    config(['part_number_page.images.rakuten' => false]);
+
+    $model = pnModel();
+    pnEbayPart($model);
+    pnSnapshot('16211-KAZ-000', now()->toDateString(), 1540, [pnItem('rakuten', 1540)]);
+
+    expect($this->get('/parts/number/16211-KAZ-000')->assertOk()->getContent())
+        ->not->toContain('thumbnail.image.rakuten.co.jp');
+});
+
+it('6時間より古いeBayの出品は出さない（規約8.1(c)）', function () {
+    $model = pnModel();
+    $part = pnEbayPart($model);
+    $part->sources()->update(['checked_at' => now()->subHours(7)]);
+    Cache::flush();
+
+    $html = $this->get('/parts/number/16211-KAZ-000')->assertOk()->getContent();
+
+    // 出品の情報（タイトル・価格・画像）は出さない
+    expect($html)->not->toContain('eBayで出品中')
+        ->not->toContain('i.ebayimg.com')
+        // 「この品番が付く車種」はMotoHub側のデータなので残る。ただし価格も商品も無いので noindex
+        ->toContain('CBR250RR')
+        ->toContain('noindex, follow');
+});
