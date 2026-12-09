@@ -37,6 +37,7 @@ final class EbayImportResearchParts extends Command
         {--dry-run : 検出のみ（既定動作。明示用）}
         {--execute : ebay_parts / ebay_part_sources に保存する}
         {--limit= : TSVの先頭N行だけ見る（確認用）}
+        {--skip-models= : 紐付けに使わない車種（IDかslugをカンマ区切り。例 55,111）}
         {--out= : 明細TSVの出力先（既定 storage/logs/ebay-research-import-YYYYMMDD.tsv）}';
 
     protected $description = '調査TSVの品番を ebay_parts に取り込む（既定dry-run。紐付けはタイトルに車種名がある行だけ）';
@@ -71,8 +72,15 @@ final class EbayImportResearchParts extends Command
             $rows = array_slice($rows, 0, max(1, (int) $this->option('limit')));
         }
 
-        $models = $this->collectableModels($classifier);
+        $skip = $this->skipList();
+        $models = $this->collectableModels($classifier, $skip);
         $this->line('照合する車種: '.count($models).'件（config/ebay_model_aliases.php にある車種）');
+
+        if ($skip !== []) {
+            // ★ 外した車種は候補から消す。こうすると「その車種しか出てこないタイトル」は
+            //   『車種名が無い』として除外され、他の車種も書いてあるタイトルはその車種に付く。
+            $this->warn('紐付けに使わない車種: '.implode(', ', $skip));
+        }
 
         $results = [];
         foreach ($rows as $row) {
@@ -145,11 +153,31 @@ final class EbayImportResearchParts extends Command
     }
 
     /**
+     * --skip-models の値（IDかslug）をそのまま返す。
+     *
+     * @return array<int, string>
+     */
+    private function skipList(): array
+    {
+        return collect(explode(',', (string) $this->option('skip-models')))
+            ->map(fn (string $v) => trim($v))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
      * 照合に使う車種（別名表にあり、統合されていないもの）。
      *
+     * ★ --skip-models で指定された車種は候補から外す。別名が広すぎて別世代・別車種の品番を
+     *   引き寄せてしまう車種（例: CB400F は1975年のCB400FOURやCB-1のタイトルにも当たる）を
+     *   手で止められるようにするため。
+     *
+     * @param  array<int, string>  $skip  IDかslug
      * @return array<int, array{model: BikeModel, aliases: array<int, string>, frame_code: ?string, years: array{start: ?int, end: ?int}}>
      */
-    private function collectableModels(EbayPartClassifier $classifier): array
+    private function collectableModels(EbayPartClassifier $classifier, array $skip = []): array
     {
         $slugs = array_keys((array) config('ebay_model_aliases', []));
 
@@ -158,6 +186,8 @@ final class EbayImportResearchParts extends Command
             ->whereNull('merged_into_id')
             ->with('manufacturer:id,name,slug')
             ->get()
+            ->reject(fn (BikeModel $model) => in_array((string) $model->id, $skip, true)
+                || in_array((string) $model->slug, $skip, true))
             ->map(fn (BikeModel $model) => [
                 'model' => $model,
                 'aliases' => $classifier->aliases($model),
