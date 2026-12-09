@@ -76,6 +76,13 @@
                                     eBayで見る
                                 </a>
                             @endif
+
+                            {{-- 国内（楽天・Yahoo!）の価格比較へ。品番そのままで送るので partnum。
+                                 eBayは米国の出品なので、国内でいくらかを見られる導線をここに足す --}}
+                            <a href="{{ route('parts.compare', \App\Support\PartNumber::compareParams($part['mpn'], ['ref' => 'ebay-parts'])) }}"
+                               class="inline-flex min-h-[36px] shrink-0 items-center rounded-full border border-line px-4 text-xs font-bold text-ink transition-colors hover:border-accent">
+                                国内の価格を比較
+                            </a>
                         </div>
                     </div>
                 </li>

@@ -233,7 +233,10 @@
                                 <td class="py-3 whitespace-nowrap">
                                     <div class="flex flex-col gap-1.5">
                                         {{-- 標準（推奨品番／粘度） --}}
-                                        <a href="{{ route('parts.compare', ['keyword' => $primaryKeywordFor($f->recommended_part_no), 'ref' => 'fitment']) }}"
+                                        {{-- ★ 品番は partnum で送る（スナップショットが効き、品番バッジ・純正の絞り込みも使える）。
+                                             オイルは「バイク エンジンオイル {銘柄}」という検索語なので keyword のまま。
+                                             判定は App\Support\PartNumber::compareParams。 --}}
+                                        <a href="{{ route('parts.compare', \App\Support\PartNumber::compareParams($primaryKeywordFor($f->recommended_part_no), ['ref' => 'fitment'])) }}"
                                            class="inline-flex items-center gap-1 bg-orange-500 hover:bg-orange-600 text-white text-xs font-black px-3 py-2 rounded-lg transition">
                                             <i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i> {{ $primaryLabelFor($f->recommended_part_no) }}
                                         </a>
@@ -241,7 +244,7 @@
                                         @if(!empty($f->compatible_part_nos))
                                             @php $sec = $secondaryFor($f->compatible_part_nos[0]); @endphp
                                             @if($sec)
-                                            <a href="{{ route('parts.compare', ['keyword' => $sec['keyword'], 'ref' => 'fitment']) }}"
+                                            <a href="{{ route('parts.compare', \App\Support\PartNumber::compareParams($sec['keyword'], ['ref' => 'fitment'])) }}"
                                                class="inline-flex items-center gap-1 bg-white border border-orange-400 text-orange-600 hover:bg-orange-50 text-xs font-black px-3 py-2 rounded-lg transition">
                                                 <i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i> {{ $sec['label'] }}
                                             </a>

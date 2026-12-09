@@ -464,3 +464,15 @@ it('MotoHub確認済みの品番がある行は、そちらを出して自動収
         ->toContain('純正品番 1件')
         ->not->toContain('09471-00230');
 });
+
+it('eBayの品番から国内（楽天・Yahoo!）の価格比較へ内部リンクを出す', function () {
+    $model = pageModel();
+    app(EbayPartSync::class)->collectModel($model, new EbayMockSource, true);
+
+    $html = $this->get(route('bikes.model_parts', ['suzuki', 'gt750']))->assertOk()->getContent();
+
+    // ★ 品番は keyword ではなく partnum で送る（比較ページ側で当日スナップショットが効く）
+    expect($html)->toContain('国内の価格を比較')
+        ->toContain('partnum=13370-31010')
+        ->toContain('ref=ebay-parts');
+});
