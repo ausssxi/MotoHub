@@ -246,6 +246,26 @@
     {{-- メーカーデータ + JS読み込み --}}
     <script>
         window.__sellMakers = @json($manufacturers->map(fn ($m) => ['id' => $m->id, 'name' => $m->name]));
+        {{-- 車種ページの買取CTA（/sell?from=車種ID）から来たときの初期値。
+             ★ 壊れた from（存在しないID・数字以外）では $fromModel が null なので、
+               この変数ごと出さない＝今までと同じ空のフォームになる（SellController 参照）。
+             ★ 表示する名前は、車種の一覧API（models-light）が返す表記に合わせる。
+               ここで渡す名前は、一覧に見つからなかったときの控え。 --}}
+        @if($fromModel !== null && $fromModel->manufacturer !== null)
+        {{-- ★ 配列は下のブロックで組んでから1行で渡すこと。
+               複数行で配列をそのまま渡すと、ディレクティブの解析で「Unclosed '['」になる。
+             ★ このコメントにディレクティブ名（アットマーク付き）を書かないこと。
+               コメントより先に展開されて、同じように壊れる。 --}}
+        @php
+            $sellPrefill = [
+                'makerId' => $fromModel->manufacturer->id,
+                'makerName' => $fromModel->manufacturer->name,
+                'modelId' => $fromModel->id,
+                'modelName' => $fromModel->display_name ?: $fromModel->name,
+            ];
+        @endphp
+        window.__sellPrefill = @json($sellPrefill);
+        @endif
     </script>
     <script src="{{ asset('js/pages/sell.js') }}?v={{ asset_buster(public_path('js/pages/sell.js')) }}"></script>
 </x-layout>

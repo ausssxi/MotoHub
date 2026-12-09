@@ -20,6 +20,33 @@ function sellForm() {
         // 計算状態
         calculating: false,
 
+        /**
+         * 車種ページの買取CTA（/sell?from=車種ID）から来たときに、メーカーと車種を選んだ状態にする。
+         *
+         * ★ window.__sellPrefill は、車種が特定できたときだけ Blade が出す。
+         *   無ければ何もしない＝今までと同じ空のフォーム。
+         * ★ 表示名は車種一覧API（models-light）が返す表記を優先する。
+         *   一覧に無ければ Blade から渡した名前で表示する（選択状態は壊さない）。
+         * ★ ここで selectedModelId が入るので、年式と走行距離だけで「相場をチェックする」が押せる
+         *   （ボタンの :disabled は selectedModelId を見ている）。
+         */
+        async init() {
+            const prefill = window.__sellPrefill || null;
+            if (!prefill || !prefill.makerId || !prefill.modelId) return;
+
+            const maker = this.makers.find(m => m.id === prefill.makerId);
+            this.selectedMakerId = prefill.makerId;
+            this.selectedMakerName = maker ? maker.name : (prefill.makerName || '');
+            this.makerSearch = this.selectedMakerName;
+
+            await this.fetchModels(prefill.makerId);
+
+            const model = this.models.find(m => m.id === prefill.modelId);
+            this.selectedModelId = prefill.modelId;
+            this.selectedModelName = model ? model.name : (prefill.modelName || '');
+            this.modelSearch = this.selectedModelName;
+        },
+
         get filteredMakers() {
             const q = this.makerSearch.trim().toLowerCase();
             if (!q || q === this.selectedMakerName.toLowerCase()) return this.makers;

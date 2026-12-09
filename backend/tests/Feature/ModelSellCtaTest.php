@@ -120,6 +120,41 @@ it('from が無い・壊れていても /sell は普通に開く', function () {
     }
 });
 
+// ─────────────────────────────── /sell のフォーム自動入力（?from=車種ID）
+
+it('?from=車種ID で、メーカーと車種の初期値をフォームに渡す', function () {
+    $model = sellCtaModel();
+
+    $html = $this->get(route('sell.index', ['from' => $model->id]))->assertOk()->getContent();
+
+    expect($html)->toContain('window.__sellPrefill')
+        ->toContain('"makerId":'.$model->manufacturer_id)
+        ->toContain('"modelId":'.$model->id)
+        ->toContain('"modelName":"CB400SF"');
+});
+
+it('from が無い・壊れているときは初期値を渡さない（空のフォームのまま）', function () {
+    foreach ([null, '', 'abc', '0', '999999999'] as $from) {
+        $url = $from === null ? route('sell.index') : route('sell.index', ['from' => $from]);
+
+        expect($this->get($url)->assertOk()->getContent())
+            ->not->toContain('window.__sellPrefill');
+    }
+});
+
+it('フォーム側は初期値を受け取って選択状態にする（JSの静的ガード）', function () {
+    // ★ JSのテスト基盤が無いので、繋ぎ込みがあることだけ固定する。
+    $js = (string) file_get_contents(public_path('js/pages/sell.js'));
+
+    expect($js)->toContain('window.__sellPrefill')
+        // Alpine の init で、メーカー → 車種一覧の取得 → 車種選択の順に入れる
+        ->toContain('async init()')
+        ->toContain('await this.fetchModels(prefill.makerId)')
+        ->toContain('this.selectedModelId = prefill.modelId')
+        // 初期値が無ければ何もしない（今までどおり空のフォーム）
+        ->toContain('if (!prefill || !prefill.makerId || !prefill.modelId) return;');
+});
+
 it('/sell の買取枠（広告）はそのまま出る', function () {
     config(['buyback.services' => [
         ['key' => 'bikeou', 'name' => 'バイク王', 'tier' => 'primary', 'url' => 'https://example.com/bikeou', 'note' => ''],
