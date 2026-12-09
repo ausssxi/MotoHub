@@ -29,6 +29,12 @@ final class FakeJdmBrowseSource implements BrowseSource
     /** @var array<string, array<int, array<string, mixed>>> クエリ => 返す出品 */
     public array $itemsByQuery = [];
 
+    /** @var array<string, array<string, mixed>> 出品ID => 明細（カタログ画像の確認用） */
+    public array $itemDetails = [];
+
+    /** @var array<int, string> 明細を取りに行った出品ID */
+    public array $detailCalls = [];
+
     public function search(string $query, ?string $categoryId = null, array $compatibility = [], int $limit = 20, int $offset = 0, ?string $filter = null): array
     {
         $this->calls[] = ['q' => $query, 'category' => $categoryId, 'limit' => $limit, 'offset' => $offset, 'filter' => $filter];
@@ -55,7 +61,11 @@ final class FakeJdmBrowseSource implements BrowseSource
 
     public function fetchItem(string $itemId): array
     {
-        return ['ok' => false, 'status' => null, 'gone' => false, 'item' => null];
+        $this->detailCalls[] = $itemId;
+
+        $item = $this->itemDetails[$itemId] ?? null;
+
+        return ['ok' => $item !== null, 'status' => $item !== null ? 200 : 404, 'gone' => false, 'item' => $item];
     }
 
     public function fetchItems(array $itemIds): array
@@ -118,6 +128,10 @@ function bindJdmSource(FakeJdmBrowseSource $fake): void
 
 afterEach(function () {
     foreach (glob(storage_path('logs/ebay-jdm-research-test-*.tsv')) ?: [] as $f) {
+        @unlink($f);
+    }
+    // 見積もりテキストはファイル名に日付しか入らないので、テストで作ったものは毎回消す
+    foreach (glob(storage_path('logs/takei-quote-'.now()->format('Ymd').'-*.txt')) ?: [] as $f) {
         @unlink($f);
     }
 });
@@ -254,6 +268,186 @@ it('DBには1行も書かない', function () {
 
     expect(\App\Models\EbayPart::count())->toBe($before['parts'])
         ->and(\App\Models\EbayPartSource::count())->toBe($before['sources']);
+});
+
+it('epid は検索結果から拾い、カタログ画像は代表1件の明細で確かめる', function () {
+    $fake = new FakeJdmBrowseSource;
+    $fake->itemsByQuery['CB400SF genuine'] = [
+        // epid あり（カタログ画像あり）
+        jdmItem('Honda CB400SF genuine 83600-MY9-000', 100.0, 'seller_a', 0.0,
+            ['itemId' => 'item-with-epid', 'epid' => '240123456']),
+        // 同じ品番の別出品（epidなし）＝epid付き出品数は1のまま
+        jdmItem('Honda CB400SF OEM 83600-MY9-000', 120.0, 'seller_b', 0.0),
+        // epid が無い品番＝確認対象にしない（空欄）
+        jdmItem('Honda CB400SF genuine 17210-MY9-000', 80.0, 'seller_c', 0.0),
+    ];
+    $fake->itemDetails['item-with-epid'] = [
+        'itemId' => 'item-with-epid',
+        'product' => ['imageUrls' => ['https://i.ebayimg.com/images/g/catalog/s-l1600.jpg']],
+    ];
+    bindJdmSource($fake);
+
+    $out = storage_path('logs/ebay-jdm-research-test-epid.tsv');
+    $this->artisan('parts:ebay-jdm-research --skip-takei --out='.$out)->assertSuccessful();
+
+    $lines = collect(explode("\n", (string) file_get_contents($out)));
+    $withEpid = explode("\t", (string) $lines->first(fn (string $l) => str_starts_with($l, '83600-MY9-000')));
+    $noEpid = explode("\t", (string) $lines->first(fn (string $l) => str_starts_with($l, '17210-MY9-000')));
+
+    expect($withEpid[13])->toBe('240123456')
+        ->and($withEpid[14])->toBe('1')       // epid付き出品数（2件のうち1件）
+        ->and($withEpid[15])->toBe('あり')    // カタログ画像
+        // epid が無い品番は確認もしない（空欄）
+        ->and($noEpid[13])->toBe('')
+        ->and($noEpid[15])->toBe('');
+
+    // 明細を取ったのは epid を持つ代表1件だけ
+    expect($fake->detailCalls)->toBe(['item-with-epid']);
+});
+
+it('カタログ画像が無ければ「なし」、枠が足りなければ「未確認」と書く', function () {
+    $fake = new FakeJdmBrowseSource;
+    $fake->itemsByQuery['CB400SF genuine'] = [
+        jdmItem('Honda CB400SF genuine 83600-MY9-000', 100.0, 'seller_a', 0.0,
+            ['itemId' => 'no-catalog-image', 'epid' => '240000001']),
+    ];
+    // product が無い＝カタログに紐づいていても画像が無い
+    $fake->itemDetails['no-catalog-image'] = ['itemId' => 'no-catalog-image'];
+    bindJdmSource($fake);
+
+    $out = storage_path('logs/ebay-jdm-research-test-nocat.tsv');
+    $this->artisan('parts:ebay-jdm-research --skip-takei --out='.$out)->assertSuccessful();
+    $row = explode("\t", (string) collect(explode("\n", (string) file_get_contents($out)))
+        ->first(fn (string $l) => str_starts_with($l, '83600-MY9-000')));
+    expect($row[15])->toBe('なし');
+
+    // --catalog-checks=0 なら明細を取らず「未確認」
+    $fake2 = new FakeJdmBrowseSource;
+    $fake2->itemsByQuery['CB400SF genuine'] = $fake->itemsByQuery['CB400SF genuine'];
+    bindJdmSource($fake2);
+
+    $out2 = storage_path('logs/ebay-jdm-research-test-skipcat.tsv');
+    $this->artisan('parts:ebay-jdm-research --skip-takei --catalog-checks=0 --out='.$out2)->assertSuccessful();
+    $row2 = explode("\t", (string) collect(explode("\n", (string) file_get_contents($out2)))
+        ->first(fn (string $l) => str_starts_with($l, '83600-MY9-000')));
+
+    expect($row2[15])->toBe('未確認')
+        ->and($fake2->detailCalls)->toBe([]);
+});
+
+it('武井への見積もりテキストは、カワサキを除き 5,000〜30,000円 を先に並べて50品番ずつ割る', function () {
+    $fake = new FakeJdmBrowseSource;
+    // 1ドル=150円。最安が band 内（6,000円=40ドル）/ band 外（150,000円=1000ドル）/ カワサキ
+    $fake->itemsByQuery['CB400SF genuine'] = [
+        jdmItem('Honda CB400SF genuine 17210-MY9-000', 40.0, 'seller_a', 0.0),    // band内
+        jdmItem('Honda CB400SF genuine 83600-MY9-000', 1000.0, 'seller_b', 0.0),  // band外（高すぎ）
+        jdmItem('Honda CB400SF genuine 90101-MY9-000', 5.0, 'seller_c', 0.0),     // band外（安すぎ 750円）
+    ];
+    $fake->itemsByQuery['Zephyr 400 genuine'] = [
+        jdmItem('Kawasaki Zephyr 400 genuine 11060-1234', 300.0, 'seller_z', 0.0), // 除外
+    ];
+    bindJdmSource($fake);
+
+    $this->artisan('parts:ebay-jdm-research --takei-chunk=2 --out='.storage_path('logs/ebay-jdm-research-test-takei.tsv'))
+        ->assertSuccessful();
+
+    $first = storage_path('logs/takei-quote-'.now()->format('Ymd').'-1.txt');
+    $second = storage_path('logs/takei-quote-'.now()->format('Ymd').'-2.txt');
+
+    expect(file_exists($first))->toBeTrue()
+        ->and(file_exists($second))->toBeTrue();
+
+    $lines1 = array_values(array_filter(explode("\n", (string) file_get_contents($first))));
+    $lines2 = array_values(array_filter(explode("\n", (string) file_get_contents($second))));
+
+    // 1行1品番・「品番 × 1」の形
+    expect($lines1[0])->toBe('17210-MY9-000 × 1')   // band内が先頭
+        ->and($lines1)->toHaveCount(2)
+        ->and($lines2)->toHaveCount(1);
+
+    // カワサキはどのファイルにも出さない
+    $all = implode("\n", array_merge($lines1, $lines2));
+    expect($all)->not->toContain('11060-1234')
+        ->toContain('83600-MY9-000 × 1')
+        ->toContain('90101-MY9-000 × 1');
+});
+
+it('メーカーは品番の形で判定し、形で判らないものだけ検索語の出どころを使う', function () {
+    $fake = new FakeJdmBrowseSource;
+    // Zephyr 400（カワサキ）の検索に、ホンダ形の品番とカワサキ形の品番が混ざる実例
+    $fake->itemsByQuery['Zephyr 400 genuine'] = [
+        jdmItem('Genuine HONDA CB400F Early Type Air Cleaner Case Comp 17230-377-000 NOS', 200.0, 'seller_h', 0.0),
+        jdmItem('Kawasaki Zephyr 400 ZR400C OEM Left Handle Switch 46091-1661 NOS', 100.0, 'seller_k', 0.0),
+    ];
+    // ヤマハ形（英数3始まり）は、どの車種の検索から来てもヤマハ。
+    // ★ 品番は実データで取れたもの（4HM-14940-00）を使う。既存の抽出器は
+    //   「5YR-H5540-00」のように2つ目の区切りに英字が入る形をタイトルから拾えないため
+    //   （抽出器は触らない約束なので、テストも取れる形で書く）。
+    $fake->itemsByQuery['CB400SF genuine'] = [
+        jdmItem('Yamaha genuine carburetor 4HM-14940-00 new', 50.0, 'seller_y', 0.0),
+    ];
+    bindJdmSource($fake);
+
+    $out = storage_path('logs/ebay-jdm-research-test-shape.tsv');
+    $this->artisan('parts:ebay-jdm-research --skip-takei --catalog-checks=0 --out='.$out)->assertSuccessful();
+
+    $lines = collect(explode("\n", (string) file_get_contents($out)));
+    $honda = explode("\t", (string) $lines->first(fn (string $l) => str_starts_with($l, '17230-377-000')));
+    $kawasaki = explode("\t", (string) $lines->first(fn (string $l) => str_starts_with($l, '46091-1661')));
+    $yamaha = explode("\t", (string) $lines->first(fn (string $l) => str_starts_with($l, '4HM-14940-00')));
+
+    // 形で判るものは形が勝つ（検索は Zephyr 400＝カワサキだが、品番はホンダ形）
+    expect($honda[1])->toBe('ホンダ')
+        ->and($honda[16])->toBe('ホンダ型')
+        ->and($honda[11])->toBe('')                 // カワサキの仕入れメモは付かない
+        ->and($honda[10])->toBe('Zephyr 400')       // どの検索で見つけたかは車種列に残る
+        // 形で判らない 5桁-数字 は検索語のメーカー（カワサキ）
+        ->and($kawasaki[1])->toBe('カワサキ')
+        ->and($kawasaki[16])->toBe('5桁-数字（スズキ/カワサキ/ヤマハ共通）')
+        ->and($kawasaki[11])->toBe('武井=定価・北島=扱いなし')
+        // ヤマハ形は検索語がホンダ車でもヤマハ
+        ->and($yamaha[1])->toBe('ヤマハ')
+        ->and($yamaha[16])->toBe('ヤマハ型');
+});
+
+it('ホンダ形の品番は、カワサキ車の検索で見つかっても見積もりテキストに入る', function () {
+    $fake = new FakeJdmBrowseSource;
+    $fake->itemsByQuery['Zephyr 400 genuine'] = [
+        // 1160ドル＝band外だが、カワサキ除外に巻き込まれないことを見る
+        jdmItem('Genuine HONDA CB400F Air Cleaner Case 17230-377-000 NOS', 1160.0, 'seller_h', 0.0),
+        jdmItem('Kawasaki Zephyr 400 OEM Handle Switch 46091-1661 NOS', 100.0, 'seller_k', 0.0),
+    ];
+    bindJdmSource($fake);
+
+    $this->artisan('parts:ebay-jdm-research --catalog-checks=0 --out='.storage_path('logs/ebay-jdm-research-test-shapetakei.tsv'))
+        ->assertSuccessful();
+
+    $quote = (string) file_get_contents(storage_path('logs/takei-quote-'.now()->format('Ymd').'-1.txt'));
+
+    expect($quote)->toContain('17230-377-000 × 1')   // ホンダ形なので武井に聞ける
+        ->not->toContain('46091-1661');              // カワサキ形は除外のまま
+});
+
+it('カタログ画像の確認は50件ごとに進捗を出す', function () {
+    $fake = new FakeJdmBrowseSource;
+
+    // epid 付きの出品を60件（品番も60通り）用意する
+    $items = [];
+    for ($i = 1; $i <= 60; $i++) {
+        $pn = sprintf('%05d-MY9-%03d', 10000 + $i, $i);
+        $items[] = jdmItem('Honda CB400SF genuine '.$pn, 100.0 + $i, 'seller_'.$i, 0.0,
+            ['itemId' => 'item-'.$i, 'epid' => '2400000'.$i]);
+        $fake->itemDetails['item-'.$i] = ['itemId' => 'item-'.$i, 'product' => ['imageUrls' => ['https://example.test/x.jpg']]];
+    }
+    $fake->itemsByQuery['CB400SF genuine'] = $items;
+    bindJdmSource($fake);
+
+    $this->artisan('parts:ebay-jdm-research --skip-takei --out='.storage_path('logs/ebay-jdm-research-test-progress.tsv'))
+        ->expectsOutputToContain('カタログ画像を確認します: 対象 60品番')
+        ->expectsOutputToContain('カタログ画像 50/60品番')
+        ->assertSuccessful();
+
+    expect($fake->detailCalls)->toHaveCount(60);
 });
 
 it('--models で車種を絞れる', function () {
