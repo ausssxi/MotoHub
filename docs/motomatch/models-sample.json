@@ -1,6 +1,13 @@
 {
     "data": [
         {
+            "bike_model_id": 61,
+            "manufacturer": "ホンダ",
+            "name": "CB400SUPER FOUR VTEC REVO",
+            "url": "https://motohub.jp/bikes/honda/cb400super-four-vtec-revo",
+            "updated_at": "2026-12-03T17:52:34+09:00"
+        },
+        {
             "bike_model_id": 181,
             "manufacturer": "ホンダ",
             "name": "CT125ハンターカブ",
@@ -27,20 +34,13 @@
             "name": "SR400",
             "url": "https://motohub.jp/bikes/yamaha/sr400",
             "updated_at": "2026-12-03T17:52:35+09:00"
-        },
-        {
-            "bike_model_id": 3527,
-            "manufacturer": "ホンダ",
-            "name": "CB400スーパーフォア",
-            "url": "https://motohub.jp/bikes/honda/cb400sf",
-            "updated_at": "2026-12-03T17:52:34+09:00"
         }
     ],
     "meta": {
         "total": 5,
         "page": 1,
         "per_page": 100,
-        "generated_at": "2026-12-09T15:54:21+09:00",
+        "generated_at": "2026-12-09T16:19:20+09:00",
         "notes": "統合済みの車種は含みません。name は表示用の表記です。",
         "sample": "本番は全車種をページ送りで返します（この例は5車種のみ）"
     }
