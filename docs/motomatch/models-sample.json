@@ -1,0 +1,47 @@
+{
+    "data": [
+        {
+            "bike_model_id": 181,
+            "manufacturer": "ホンダ",
+            "name": "CT125ハンターカブ",
+            "url": "https://motohub.jp/bikes/honda/ct125",
+            "updated_at": "2026-12-03T17:52:35+09:00"
+        },
+        {
+            "bike_model_id": 590,
+            "manufacturer": "ホンダ",
+            "name": "レブル250",
+            "url": "https://motohub.jp/bikes/honda/rebel-250",
+            "updated_at": "2026-12-03T17:52:35+09:00"
+        },
+        {
+            "bike_model_id": 785,
+            "manufacturer": "カワサキ",
+            "name": "Z900RS",
+            "url": "https://motohub.jp/bikes/kawasaki/z900rs",
+            "updated_at": "2026-12-03T17:52:34+09:00"
+        },
+        {
+            "bike_model_id": 1285,
+            "manufacturer": "ヤマハ",
+            "name": "SR400",
+            "url": "https://motohub.jp/bikes/yamaha/sr400",
+            "updated_at": "2026-12-03T17:52:35+09:00"
+        },
+        {
+            "bike_model_id": 3527,
+            "manufacturer": "ホンダ",
+            "name": "CB400スーパーフォア",
+            "url": "https://motohub.jp/bikes/honda/cb400sf",
+            "updated_at": "2026-12-03T17:52:34+09:00"
+        }
+    ],
+    "meta": {
+        "total": 5,
+        "page": 1,
+        "per_page": 100,
+        "generated_at": "2026-12-09T15:54:21+09:00",
+        "notes": "統合済みの車種は含みません。name は表示用の表記です。",
+        "sample": "本番は全車種をページ送りで返します（この例は5車種のみ）"
+    }
+}
