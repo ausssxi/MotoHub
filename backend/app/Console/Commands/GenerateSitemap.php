@@ -1500,6 +1500,59 @@ class GenerateSitemap extends Command
         $this->info(" -> {$fitmentsCount} URL (Fitments)");
 
         // =========================================================
+        // 4.6.3b. 車種のパーツ・品番一覧ページ (sitemap-model-parts.xml)
+        //  公開ゲート＝ModelPartsController と同じ hasVerified（確認済みの適合か品番が1件以上）。
+        //  ★ noindex のページをサイトマップに入れないため、判定はコントローラと同じ
+        //    PartZoneService::forModel() を使う。全車種に対して呼ぶと重いので、
+        //    「verified な model_fitments / model_parts を持つ車種」だけに絞ってから確かめる。
+        // =========================================================
+        $this->info('車種のパーツ・品番サイトマップを生成中...');
+        $modelPartsFileName = 'sitemap-model-parts.xml';
+        $handle = $this->openSitemap($modelPartsFileName);
+        $sitemapFiles[] = $modelPartsFileName;
+        $modelPartsCount = 0;
+
+        $candidateIds = \App\Models\ModelFitment::query()->verified()
+            ->distinct()->pluck('bike_model_id')
+            ->merge(\App\Models\ModelPart::query()->verified()->distinct()->pluck('bike_model_id'))
+            ->unique()
+            ->all();
+
+        if ($candidateIds !== []) {
+            $zoneService = app(\App\Services\Bike\PartZoneService::class);
+
+            \App\Models\BikeModel::query()
+                ->whereIn('id', $candidateIds)
+                ->whereNull('merged_into_id')
+                ->whereNotNull('slug')->where('slug', '!=', '')
+                ->whereHas('manufacturer', fn ($q) => $q->whereNotNull('slug'))
+                ->with('manufacturer:id,slug')
+                ->chunk(200, function ($models) use ($handle, $zoneService, &$modelPartsCount) {
+                    foreach ($models as $model) {
+                        $verifiedParts = \App\Models\ModelPart::verified()->where('bike_model_id', $model->id)->count();
+                        $map = $zoneService->forModel($model);
+
+                        // コントローラの hasVerified と同じ条件。false のページは noindex なので入れない
+                        if (($map['verified_count'] + $verifiedParts) <= 0) {
+                            continue;
+                        }
+
+                        $this->writeUrl(
+                            $handle,
+                            route('bikes.model_parts', [$model->manufacturer->slug, $model->slug]),
+                            date('Y-m-d'),
+                            'monthly',
+                            '0.6'
+                        );
+                        $modelPartsCount++;
+                    }
+                });
+        }
+
+        $this->closeSitemap($handle);
+        $this->info(" -> {$modelPartsCount} URL (Model Parts)");
+
+        // =========================================================
         // 4.6.4. Googleニュース sitemap (sitemap-news.xml)
         //  仕様: 直近2日(48h)以内に公開された「オリジナル」記事のみ。
         //  RSS転載記事は含めない（scopeOriginal）。デイリーランキングで常時1本以上入る想定。

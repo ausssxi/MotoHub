@@ -368,3 +368,26 @@ it('does not expose cost on the model detail summary (kanibari維持)', function
     $blob = json_encode(app(\App\Services\Fitment\FitmentSummaryService::class)->forModel($m), JSON_UNESCAPED_UNICODE);
     expect($blob)->not->toContain('9999円ダミー'); // 費用は車種詳細サマリに出ない
 });
+
+// ─────────── 価格比較へのリンク（品番は partnum で送る） ───────────
+
+it('バッテリーの推奨品番は partnum で価格比較へ送る', function () {
+    $m = fitModel('リンクのテスト', 'link-test');
+    fitVerified($m, ['task' => 'battery', 'recommended_part_no' => 'YTX7L-BS']);
+
+    $html = $this->get('/maintenance/link-test/battery')->assertOk()->getContent();
+
+    // ★ partnum で送ると、比較ページ側で当日スナップショットが効き、品番バッジ・純正の絞り込みも使える
+    expect($html)->toContain('partnum=YTX7L-BS')
+        ->toContain('ref=fitment');
+});
+
+it('オイルは銘柄名での検索なので keyword のまま送る', function () {
+    $m = fitModel('オイルのテスト', 'oil-test');
+    fitVerified($m, ['task' => 'oil', 'recommended_part_no' => 'ヤマルーブ プレミアムシンセティック']);
+
+    $html = $this->get('/maintenance/oil-test/oil')->assertOk()->getContent();
+
+    expect($html)->toContain('keyword=')
+        ->not->toContain('partnum=');
+});

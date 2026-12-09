@@ -294,8 +294,12 @@
                                         </td>
                                         <td class="px-4 py-3">
                                             {{-- 価格・在庫は持たないので、品番で価格比較ページへ送る（内部リンク）。
-                                                 ★ parts.search は JSON API なのでリンクしない --}}
-                                            <a href="{{ route('parts.compare', ['keyword' => $part->part_number, 'ref' => 'model-parts']) }}"
+                                                 ★ parts.search は JSON API なのでリンクしない。
+                                                 ★ 品番は keyword ではなく partnum で送る。そうすると比較ページ側で
+                                                   当日スナップショットが効き（APIを叩き直さない）、品番バッジ・
+                                                   純正の絞り込みも使える。品番の形でない値は keyword のまま
+                                                   （判定は App\Support\PartNumber::compareParams）。 --}}
+                                            <a href="{{ route('parts.compare', \App\Support\PartNumber::compareParams($part->part_number, ['ref' => 'model-parts'])) }}"
                                                class="inline-flex min-h-[36px] items-center rounded-full bg-base-100 px-3 text-xs font-bold text-ink transition-colors hover:text-accent-text">
                                                 品番で探す
                                             </a>

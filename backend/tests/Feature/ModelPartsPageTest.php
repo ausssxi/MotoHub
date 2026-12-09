@@ -73,7 +73,9 @@ it('verified の部品があれば200で、品番と部品名が出る', functio
 
     // 価格・在庫はDBに持たない。導線は品番での価格比較ページ（HTML・内部リンク）。
     // ★ parts.search は JSON API なのでリンクしない
-    $res->assertSee(e(route('parts.compare', ['keyword' => '13370-31010', 'ref' => 'model-parts'])), false);
+    // ★ 品番は keyword ではなく partnum で送る（比較ページ側で当日スナップショットが効き、
+    //   品番バッジ・純正の絞り込みも使える）。振り分けは App\Support\PartNumber::compareParams
+    $res->assertSee(e(route('parts.compare', ['partnum' => '13370-31010', 'ref' => 'model-parts'])), false);
 });
 
 it('未確認（verified_at が空）の行はページに出さない', function () {
