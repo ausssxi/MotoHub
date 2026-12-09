@@ -1,52 +1,53 @@
 {
     "data": [
         {
-            "bike_model_id": 14,
-            "name": "CB−1",
-            "merged_into_id": 5083,
-            "merged_into_name": "cb-1",
-            "merged_into_url": "https://motohub.jp/bikes/honda/cb-1-2",
+            "bike_model_id": 3236,
+            "name": "CB400 SUPER FOUR VTEC REVO",
+            "merged_into_id": 61,
+            "merged_into_name": "CB400SUPER FOUR VTEC REVO",
+            "merged_into_url": "https://motohub.jp/bikes/honda/cb400super-four-vtec-revo",
             "merged_at": "2026-12-03T17:52:34+09:00"
         },
         {
-            "bike_model_id": 20,
-            "name": "CB1000SUPER FOUR",
-            "merged_into_id": 3195,
-            "merged_into_name": "CB1000 SUPER FOUR",
-            "merged_into_url": "https://motohub.jp/bikes/honda/cb1000-super-four",
+            "bike_model_id": 3485,
+            "name": "ct125 ハンターカブ",
+            "merged_into_id": 181,
+            "merged_into_name": "CT125ハンターカブ",
+            "merged_into_url": "https://motohub.jp/bikes/honda/ct125",
             "merged_at": "2026-12-03T17:52:34+09:00"
         },
         {
-            "bike_model_id": 203,
-            "name": "DJ−1R",
-            "merged_into_id": 3348,
-            "merged_into_name": "DJ-1R",
-            "merged_into_url": "https://motohub.jp/bikes/honda/dj-1r-2",
-            "merged_at": "2026-12-03T17:52:34+09:00"
+            "bike_model_id": 3058,
+            "name": "Ninja 250",
+            "merged_into_id": 680,
+            "merged_into_name": "NINJA 250",
+            "merged_into_url": "https://motohub.jp/bikes/kawasaki/ninja-250",
+            "merged_at": "2026-12-03T17:52:35+09:00"
         },
         {
-            "bike_model_id": 343,
-            "name": "X−ADV",
-            "merged_into_id": 3556,
-            "merged_into_name": "X-ADV",
-            "merged_into_url": "https://motohub.jp/bikes/honda/x-adv-2",
-            "merged_at": "2026-12-03T17:52:34+09:00"
+            "bike_model_id": 3272,
+            "name": "YZF-R25",
+            "merged_into_id": 1439,
+            "merged_into_name": "YZF−R25",
+            "merged_into_url": "https://motohub.jp/bikes/yamaha/yzf-r25",
+            "merged_at": "2026-12-03T17:52:35+09:00"
         },
         {
-            "bike_model_id": 610,
-            "name": "ER−6F",
-            "merged_into_id": 3015,
-            "merged_into_name": "ER-6F",
-            "merged_into_url": "https://motohub.jp/bikes/kawasaki/er-6f-2",
-            "merged_at": "2026-12-03T17:52:34+09:00"
+            "bike_model_id": 3522,
+            "name": "レブル 250",
+            "merged_into_id": 590,
+            "merged_into_name": "レブル250",
+            "merged_into_url": "https://motohub.jp/bikes/honda/rebel-250",
+            "merged_at": "2026-12-03T17:52:35+09:00"
         }
     ],
     "meta": {
-        "total": 338,
+        "total": 5,
         "page": 1,
-        "per_page": 5,
-        "since": "2026-01-01T00:00:00+09:00",
-        "generated_at": "2026-12-09T16:43:26+09:00",
-        "notes": "車種は統合されることがあります。統合された車種は /models から消えるため、merged_into_id の車種へ付け替えてください。統合先がさらに統合された場合は最終的な統合先を返します。"
+        "per_page": 100,
+        "since": null,
+        "generated_at": "2026-12-09T16:51:34+09:00",
+        "notes": "車種は統合されることがあります。統合された車種は /models から消えるため、merged_into_id の車種へ付け替えてください。統合先がさらに統合された場合は最終的な統合先を返します。",
+        "sample": "本番は統合された全車種をページ送りで返します（この例は5件のみ）。since=前回取得日 で差分だけ取れます"
     }
 }
