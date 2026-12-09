@@ -92,7 +92,7 @@ final class EbayBrowseClient implements BrowseSource
         return true;
     }
 
-    public function search(string $query, ?string $categoryId = null, array $compatibility = [], int $limit = 20, int $offset = 0): array
+    public function search(string $query, ?string $categoryId = null, array $compatibility = [], int $limit = 20, int $offset = 0, ?string $filter = null): array
     {
         $params = [
             'q' => $query,
@@ -102,6 +102,12 @@ final class EbayBrowseClient implements BrowseSource
 
         if ($categoryId !== null && $categoryId !== '') {
             $params['category_ids'] = $categoryId;
+        }
+
+        // Browse API の filter（例 'conditions:{NEW},itemLocationCountry:JP'）。
+        // ★ 渡されたときだけ付ける。既存の呼び出し（null）は今までと同じパラメータになる。
+        if ($filter !== null && trim($filter) !== '') {
+            $params['filter'] = trim($filter);
         }
 
         // 適合（Year/Make/Model）。eBayの仕様で category_ids と一緒のときだけ効く。

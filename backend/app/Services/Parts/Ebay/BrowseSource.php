@@ -21,6 +21,8 @@ interface BrowseSource
      *   送ったパラメータと eBay が返した total / warnings も一緒に返す。
      *
      * @param  array{year?: string, make?: string, model?: string}  $compatibility  空なら適合で絞らない
+     * @param  string|null  $filter  Browse API の filter をそのまま渡す（例 'conditions:{NEW},itemLocationCountry:JP'）。
+     *                               null なら付けない＝既存の呼び出しの挙動は変わらない。
      * @return array{
      *     items: array<int, array<string, mixed>>,
      *     total: ?int,
@@ -30,7 +32,7 @@ interface BrowseSource
      *     error: array{status: int, errors: array<int, string>, ids: array<int, int>}|null
      * }
      */
-    public function search(string $query, ?string $categoryId = null, array $compatibility = [], int $limit = 20, int $offset = 0): array;
+    public function search(string $query, ?string $categoryId = null, array $compatibility = [], int $limit = 20, int $offset = 0, ?string $filter = null): array;
 
     /**
      * 認証と疎通が取れるか。取れなければ理由を返す（モックは常に ok）。

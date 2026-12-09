@@ -40,7 +40,7 @@ final class EbayMockSource implements BrowseSource
         return false;
     }
 
-    public function search(string $query, ?string $categoryId = null, array $compatibility = [], int $limit = 20, int $offset = 0): array
+    public function search(string $query, ?string $categoryId = null, array $compatibility = [], int $limit = 20, int $offset = 0, ?string $filter = null): array
     {
         $this->calls++;
 
