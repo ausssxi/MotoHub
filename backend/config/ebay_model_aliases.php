@@ -172,6 +172,9 @@ return [
     'ninja-zx-6r' => ['NINJA ZX-6R', 'ZX636J'],
     'nmax' => ['NMAX', 'NMAX125'],
     'nmax155' => ['NMAX 155', 'SG92J'],
+    // NS-1（ホンダ・id=257・49cc・型式 AC12）。eBayの出品では「NS-1」「NS1」の両方が使われる。
+    // ★ 手で足した行。parts:ebay-aliases --write でも消えない。
+    'ns-1' => ['NS-1', 'NS1', 'AC12'],
     'pcx' => ['aliases' => ['PCX', 'JK05'], 'start_year' => 2021],
     'pcx-125' => ['PCX125', 'JK05'],
     'pcx-160' => ['PCX160', 'KF47'],

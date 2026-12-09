@@ -183,6 +183,10 @@ it('--execute で品番と根拠の出品を1件ずつ保存する', function ()
 
     Artisan::call('parts:ebay-import-research', ['tsv' => $tsv, '--execute' => true]);
 
+    // ★ --execute のときに「DB変更なし」と出さない（嘘になるため）
+    expect(Artisan::output())->toContain('このあと保存します')
+        ->not->toContain('DB変更なし');
+
     $part = EbayPart::where('bike_model_id', $model->id)->first();
 
     expect($part)->not->toBeNull()

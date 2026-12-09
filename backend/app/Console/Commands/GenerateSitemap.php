@@ -1553,6 +1553,44 @@ class GenerateSitemap extends Command
         $this->info(" -> {$modelPartsCount} URL (Model Parts)");
 
         // =========================================================
+        // 4.6.3c. 品番ページ (sitemap-part-numbers.xml)
+        //  公開ゲート＝PartNumberPageService::indexable（適合車種1件以上＋価格の記録か商品）。
+        //  ★ noindex のページは入れない。中身が育った品番だけが自然に増える。
+        //  ★ ここではモールAPIを叩かない（ページ自体がDBだけで作られる）。
+        // =========================================================
+        $this->info('品番サイトマップを生成中...');
+        $partNumbersFileName = 'sitemap-part-numbers.xml';
+        $handle = $this->openSitemap($partNumbersFileName);
+        $sitemapFiles[] = $partNumbersFileName;
+        $partNumberCount = 0;
+        $partNumberSkipped = 0;
+
+        $service = app(\App\Services\Parts\PartNumberPageService::class);
+
+        // 候補は「価格の記録がある品番」と「eBayで出品中の品番」。多すぎる場合は打ち切って件数を出す
+        $candidates = \App\Models\PartPriceSnapshot::query()->distinct()->pluck('code')
+            ->merge(\App\Models\EbayPart::query()->where('is_hidden', false)->pluck('mpn_raw'))
+            ->map(fn ($code) => trim((string) $code))
+            ->filter()
+            ->unique()
+            ->take(2000);
+
+        foreach ($candidates as $code) {
+            $page = $service->page($code);
+            if ($page === null || ! $service->indexable($page)) {
+                $partNumberSkipped++;
+
+                continue;
+            }
+
+            $this->writeUrl($handle, route('parts.number', ['code' => $page['code']]), date('Y-m-d'), 'weekly', '0.5');
+            $partNumberCount++;
+        }
+
+        $this->closeSitemap($handle);
+        $this->info(" -> {$partNumberCount} URL (Part Numbers) / 条件を満たさず除外 {$partNumberSkipped}件");
+
+        // =========================================================
         // 4.6.4. Googleニュース sitemap (sitemap-news.xml)
         //  仕様: 直近2日(48h)以内に公開された「オリジナル」記事のみ。
         //  RSS転載記事は含めない（scopeOriginal）。デイリーランキングで常時1本以上入る想定。

@@ -87,7 +87,7 @@ final class EbayImportResearchParts extends Command
             $results[] = $this->judge($row, $models, $classifier);
         }
 
-        $this->report($results, $rows);
+        $this->report($results, $rows, $execute);
 
         $detail = $this->resolvePath((string) ($this->option('out') ?? ''), 'ebay-research-import-'.now()->format('Ymd').'.tsv');
         $this->writeDetail($detail, $results);
@@ -300,14 +300,15 @@ final class EbayImportResearchParts extends Command
      * @param  array<int, array<string, mixed>>  $results
      * @param  array<int, array<string, string>>  $rows
      */
-    private function report(array $results, array $rows): void
+    private function report(array $results, array $rows, bool $execute = false): void
     {
         $new = array_filter($results, fn (array $r) => $r['status'] === 'new');
         $existing = array_filter($results, fn (array $r) => $r['status'] === 'existing');
         $skip = array_filter($results, fn (array $r) => $r['status'] === 'skip');
 
         $this->newLine();
-        $this->line('===== 調査TSVの取り込み（DB変更なし） =====');
+        // ★ --execute のときに「DB変更なし」と出すと嘘になる（2026-12-10 修正）
+        $this->line('===== 調査TSVの取り込み（'.($execute ? 'このあと保存します' : 'DB変更なし').'） =====');
         $this->line(sprintf('  TSVの品番            : %d件', count($rows)));
         $this->line(sprintf('  車種に紐付けできた   : %d件', count($new) + count($existing)));
         $this->line(sprintf('    うち新規           : %d件（車種 %d件）', count($new), count(array_unique(array_map(fn (array $r) => $r['model']->id, $new)))));

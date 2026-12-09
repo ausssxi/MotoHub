@@ -483,6 +483,14 @@ class PartsController extends Controller
 
         $genuineCount = count(array_filter($result['items'], fn ($i) => $i['is_genuine'] ?? false));
 
+        // 品番ページ（適合車種・価格の記録をまとめた内部ページ）があればリンクする。
+        // ★ 中身が無い品番のページは作らないので、存在するときだけ出す。
+        $partNumberUrl = null;
+        if (in_array($searchType, ['jan', 'partnum'], true)
+            && app(\App\Services\Parts\PartNumberPageService::class)->page($result['code']) !== null) {
+            $partNumberUrl = route('parts.number', ['code' => $result['code']]);
+        }
+
         // Amazon検索URL（JAN or 品番 or keyword）。組み立ては App\Support\MallSearchLink に集約。
         $amazonQuery = $jan ?: $partnum ?: $keyword;
         $amazonUrl = MallSearchLink::amazon($amazonQuery);
@@ -528,6 +536,7 @@ class PartsController extends Controller
             'amazonUrl' => $amazonUrl,
             'partLinks' => $partLinks,
             'partSummary' => $partSummary,
+            'partNumberUrl' => $partNumberUrl,
             'genuineOnly' => $genuineOnly,
             'genuineCount' => $genuineCount,
             'genuineBest' => $genuineBest,

@@ -1,0 +1,227 @@
+{{--
+    品番ページ（/parts/number/{品番}）。
+
+    ★ ここに出すのは全部DBから読んだもの。モールAPIは叩かない（502の再発を防ぐ）。
+    ★ 価格は「取得した日の記録」。最新を見たい人は /parts/compare のボタンへ送る。
+    ★ 入手性（A）とMotoHubの在庫（B）は、データが無いときは何も出さない。
+--}}
+<x-layout>
+    <x-slot:title>{{ $page['code'] }} の適合車種・価格 | MotoHub</x-slot:title>
+
+    <x-slot:metaDescription>
+        品番 {{ $page['code'] }}（{{ $page['summary'] }}）が付く車種と、楽天市場・Yahoo!ショッピングの価格の記録。
+    </x-slot:metaDescription>
+
+    @unless($indexable)
+        {{-- 適合車種や価格の記録が足りないページは検索結果に出さない（薄いページを量産しない） --}}
+        <x-slot:robotsMeta>noindex, follow</x-slot:robotsMeta>
+    @endunless
+
+    <x-slot:canonical>{{ $canonical }}</x-slot:canonical>
+
+    <x-slot:navigation>
+        <x-navigation :showSearch="true" />
+    </x-slot:navigation>
+
+    <div class="bg-gray-50 min-h-screen">
+        {{-- ヘッダー --}}
+        <section class="bg-gradient-to-r from-gray-900 to-gray-800 text-white py-8">
+            <div class="max-w-5xl mx-auto px-4">
+                <nav class="text-xs text-gray-400 mb-3">
+                    <a href="{{ route('parts.index') }}" class="hover:text-white">パーツ</a>
+                    <span class="mx-1">/</span>
+                    <span>品番</span>
+                </nav>
+                <h1 class="text-xl sm:text-2xl font-black font-mono">{{ $page['code'] }}</h1>
+                <p class="text-gray-300 text-sm mt-2">{{ $page['summary'] }}</p>
+            </div>
+        </section>
+
+        <div class="max-w-5xl mx-auto px-4 py-6 space-y-6">
+
+            {{-- 価格の記録 --}}
+            <section class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 sm:p-5">
+                <h2 class="text-sm font-black text-gray-800 mb-3">価格</h2>
+
+                @if($page['cheapest'] !== null)
+                    <div class="flex items-end gap-3 flex-wrap">
+                        <span class="text-3xl font-black text-green-600">&yen;{{ number_format($page['cheapest']) }}</span>
+                        <span class="text-xs text-gray-500">
+                            {{ $page['snapshot_date'] }} 時点の最安（商品価格。送料は含みません）
+                        </span>
+                    </div>
+                @else
+                    <p class="text-sm text-gray-500">価格の記録はまだありません。</p>
+                @endif
+
+                @if(count($page['history']) > 1)
+                    <div class="mt-4 overflow-x-auto">
+                        <table class="text-xs w-full min-w-[320px]">
+                            <thead>
+                                <tr class="text-gray-500 border-b border-gray-100">
+                                    <th class="text-left py-1.5 pr-3 font-bold">日付</th>
+                                    <th class="text-right py-1.5 font-bold">最安</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach(array_slice($page['history'], 0, 10) as $row)
+                                <tr class="border-b border-gray-50">
+                                    <td class="py-1.5 pr-3 text-gray-600">{{ $row['date'] }}</td>
+                                    <td class="py-1.5 text-right font-mono text-gray-800">&yen;{{ number_format($row['price']) }}</td>
+                                </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+
+                <a href="{{ $compareUrl }}"
+                    class="mt-4 inline-flex items-center gap-1.5 bg-gray-900 hover:bg-gray-800 text-white text-xs font-bold px-4 py-2.5 rounded-lg transition-colors">
+                    いまの価格を楽天・Yahoo!で見る
+                </a>
+            </section>
+
+            {{-- 入手性（A）。データが無ければ何も出さない --}}
+            @if($page['availability'])
+            <section class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 sm:p-5">
+                <h2 class="text-sm font-black text-gray-800 mb-2">入手性</h2>
+                <p class="text-sm text-gray-700">{{ $page['availability']['label'] }}</p>
+                @if($page['availability']['note'] ?? null)
+                <p class="text-xs text-gray-500 mt-1">{{ $page['availability']['note'] }}</p>
+                @endif
+            </section>
+            @endif
+
+            {{-- MotoHubの在庫（B）。データが無ければ何も出さない --}}
+            @if($page['shop_items'] !== [])
+            <section class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 sm:p-5">
+                <h2 class="text-sm font-black text-gray-800 mb-3">MotoHubで買う</h2>
+                @foreach($page['shop_items'] as $item)
+                <a href="{{ $item['url'] }}" class="block border border-gray-200 rounded-lg px-3 py-2.5 hover:border-gray-300">
+                    <span class="text-sm font-bold text-gray-800">{{ $item['title'] }}</span>
+                    <span class="text-sm font-black text-gray-900 ml-2">&yen;{{ number_format($item['price']) }}</span>
+                </a>
+                @endforeach
+            </section>
+            @endif
+
+            {{-- 適合車種 --}}
+            <section class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 sm:p-5">
+                <h2 class="text-sm font-black text-gray-800 mb-1">この品番が付く車種</h2>
+                @if($page['shared'])
+                    <p class="text-xs text-gray-500 mb-3">{{ count($page['models']) }}車種に共通の部品です。</p>
+                @else
+                    <p class="text-xs text-gray-500 mb-3">出品のタイトルとMotoHubの確認済みデータから集めています。</p>
+                @endif
+
+                @if($page['models'] === [])
+                    <p class="text-sm text-gray-500">まだ分かっていません。</p>
+                @else
+                    <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        @foreach($page['models'] as $model)
+                        <li class="border border-gray-200 rounded-lg px-3 py-2.5">
+                            <a href="{{ $model['url'] }}" class="text-sm font-bold text-gray-800 hover:text-blue-600">
+                                {{ $model['maker'] }} {{ $model['name'] }}
+                            </a>
+                            <div class="flex items-center gap-2 mt-1">
+                                @if($model['parts_url'])
+                                <a href="{{ $model['parts_url'] }}" class="text-[11px] text-blue-600 hover:underline">パーツ・品番一覧</a>
+                                @endif
+                                @if($model['stock'] > 0)
+                                <span class="text-[11px] text-gray-400">中古 {{ number_format($model['stock']) }}台</span>
+                                @endif
+                            </div>
+                        </li>
+                        @endforeach
+                    </ul>
+                @endif
+            </section>
+
+            {{-- 商品（スナップショットから。ライブAPIは叩かない） --}}
+            @if($page['products'] !== [])
+            <section class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 sm:p-5">
+                <div class="flex items-center justify-between gap-3 mb-3 flex-wrap">
+                    <h2 class="text-sm font-black text-gray-800">この品番の商品</h2>
+                    <span class="text-[10px] font-black tracking-widest text-gray-400 uppercase">PR・広告</span>
+                </div>
+                <p class="text-xs text-gray-500 mb-3">{{ $page['snapshot_date'] }} 時点で取得したものです。価格・在庫は商品ページでご確認ください。</p>
+
+                <ul class="divide-y divide-gray-100">
+                    @foreach($page['products'] as $item)
+                    <li class="flex items-center gap-3 py-3">
+                        <div class="shrink-0 w-14 h-14 bg-gray-100 rounded-lg overflow-hidden flex items-center justify-center">
+                            @if($item['image'] ?? '')
+                                <img src="{{ $item['image'] }}" alt="" class="w-full h-full object-contain p-1" loading="lazy">
+                            @else
+                                <span class="text-gray-300 text-xl">&#128295;</span>
+                            @endif
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-1.5 flex-wrap mb-0.5">
+                                @if(($item['mall'] ?? '') === 'yahoo')
+                                    <span class="shrink-0 bg-blue-100 text-blue-600 text-[9px] font-black px-1.5 py-0.5 rounded">Yahoo!</span>
+                                @else
+                                    <span class="shrink-0 bg-red-100 text-red-600 text-[9px] font-black px-1.5 py-0.5 rounded">楽天</span>
+                                @endif
+                                @include('parts.partials.genuine_badge', ['isGenuine' => $item['is_genuine'] ?? false])
+                                @include('parts.partials.shipping_badge', ['shipping' => $item['shipping'] ?? null])
+                            </div>
+                            <p class="text-xs font-bold text-gray-800 line-clamp-1">{{ $item['name'] }}</p>
+                            <p class="text-[10px] text-gray-400">{{ $item['shop'] }}</p>
+                        </div>
+                        <div class="shrink-0 text-right flex flex-col items-end gap-1">
+                            <span class="text-sm font-black text-gray-900">&yen;{{ number_format((int) $item['price']) }}</span>
+                            <a href="{{ $item['url'] }}" target="_blank" rel="nofollow noopener noreferrer sponsored"
+                                class="text-[10px] font-bold text-blue-600 hover:underline whitespace-nowrap">見る &rarr;</a>
+                        </div>
+                    </li>
+                    @endforeach
+                </ul>
+            </section>
+            @endif
+
+            {{-- eBayの出品（6時間以内に確認したものだけ・平均や相場は出さない） --}}
+            @if($page['ebay'] !== [])
+            <section class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 sm:p-5">
+                <h2 class="text-sm font-black text-gray-800 mb-1">eBayで出品中</h2>
+                <p class="text-xs text-gray-500 mb-3">
+                    eBay（アメリカ）の出品です。MotoHubは適合を確認していません。購入前に商品ページでご確認ください。
+                </p>
+                <ul class="divide-y divide-gray-100">
+                    @foreach($page['ebay'] as $item)
+                    <li class="flex items-center gap-3 py-3">
+                        <div class="shrink-0 w-14 h-14 bg-gray-100 rounded-lg overflow-hidden flex items-center justify-center">
+                            @if($item['image'])
+                                {{-- 画像はeBayのURLをそのまま参照する（保存しない） --}}
+                                <img src="{{ $item['image'] }}" alt="" class="w-full h-full object-contain p-1"
+                                     loading="lazy" decoding="async" referrerpolicy="no-referrer">
+                            @else
+                                <span class="text-gray-300 text-xl">&#128295;</span>
+                            @endif
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <p class="text-xs font-bold text-gray-800 line-clamp-2">{{ $item['title'] }}</p>
+                            <p class="text-[10px] text-gray-400">
+                                {{ $item['brand'] ?: '' }}@if($item['model']) / {{ $item['model'] }}向けの出品@endif
+                            </p>
+                        </div>
+                        <div class="shrink-0 text-right flex flex-col items-end gap-1">
+                            @if($item['price'])
+                            <span class="text-sm font-black text-gray-900">{{ $item['price'] }}</span>
+                            @endif
+                            <a href="{{ $item['url'] }}" target="_blank" rel="noopener sponsored"
+                                data-part-click="ebay" data-part-zone="part-number" data-part-key="ebay_part"
+                                class="text-[10px] font-bold text-blue-600 hover:underline whitespace-nowrap">eBayで見る &rarr;</a>
+                        </div>
+                    </li>
+                    @endforeach
+                </ul>
+                <p class="text-[11px] text-gray-400 mt-3">出品が終わると自動で消えます。</p>
+            </section>
+            @endif
+
+            {{-- 価格を取らない相手（Amazon・モノタロウ・モトカスタム店）はリンクだけ --}}
+            @include('parts.partials.link_only', ['links' => $page['links']])
+        </div>
+    </div>
+</x-layout>

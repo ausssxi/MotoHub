@@ -543,6 +543,11 @@ Route::get('/parts', [PartsController::class, 'index'])->name('parts.index');
 Route::get('/parts/search', [PartsController::class, 'search'])->name('parts.search');
 // 「品番で探す」の入口。品番・JANなら /parts/compare、それ以外は /parts?keyword= へ振り分ける。
 Route::get('/parts/lookup', [PartsController::class, 'lookup'])->name('parts.lookup');
+// 品番ページ（パス型・index可）。中身はDBだけで作る＝モールAPIは叩かない。
+// ★ スラッシュを含む品番は受けない（URLが曖昧になるため）。
+Route::get('/parts/number/{code}', [\App\Http\Controllers\Parts\PartNumberController::class, 'show'])
+    ->where('code', '[A-Za-z0-9][A-Za-z0-9.\-]{2,39}')
+    ->name('parts.number');
 // メーカー → 車種 → その車種のパーツマップ（/bikes/{メーカー}/{車種}/parts）への中間ページ。noindex。
 Route::get('/parts/bikes/{mfrSlug}', [\App\Http\Controllers\Parts\PartsBikePickerController::class, 'show'])
     ->where('mfrSlug', '[a-z][a-z0-9\-]*')
