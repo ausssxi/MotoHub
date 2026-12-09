@@ -4,29 +4,23 @@ namespace App\Http\Controllers\Parts;
 
 use App\Http\Controllers\Controller;
 use App\Models\BikeModel;
+use App\Services\Parts\PartPriceCompareService;
 use App\Services\Parts\PartsCodeExtractor;
+use App\Support\MallSearchLink;
+use App\Support\PartNumber;
 use App\Support\RakutenRateGate;
 use App\Support\YahooRateGate;
 use Carbon\Carbon;
-use Illuminate\Http\Client\Response;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class PartsController extends Controller
 {
-    /** 価格比較の取得結果キャッシュTTL（秒） */
-    private const COMPARE_CACHE_TTL = 600;
-
-    /**
-     * 両モールとも取得できなかったときのキャッシュTTL（秒）。
-     * 通常TTLで焼くと一時的なタイムアウトで10分間ずっと空ページになる。かといって
-     * キャッシュしないと相手APIが不調なときにアクセスのたび叩いて追い打ちをかける。
-     * 短めに焼いて、次の1分後の閲覧で再取得されるようにする。
-     */
-    private const COMPARE_CACHE_TTL_ON_FAILURE = 60;
+    // 価格比較（/parts/compare）の取得・キャッシュ・スナップショットは
+    // App\Services\Parts\PartPriceCompareService へ移した。TTLは config/part_price_compare.php。
 
     /**
      * キーワード組み立て（共通）
@@ -34,9 +28,16 @@ class PartsController extends Controller
     private function buildSearchQuery(Request $request): string
     {
         $parts = ['バイク'];
-        if ($request->filled('keyword')) $parts[] = $request->input('keyword');
-        if ($request->filled('bike')) $parts[] = $request->input('bike');
-        if ($request->filled('category')) $parts[] = $request->input('category');
+        if ($request->filled('keyword')) {
+            $parts[] = $request->input('keyword');
+        }
+        if ($request->filled('bike')) {
+            $parts[] = $request->input('bike');
+        }
+        if ($request->filled('category')) {
+            $parts[] = $request->input('category');
+        }
+
         return implode(' ', $parts);
     }
 
@@ -48,47 +49,56 @@ class PartsController extends Controller
     {
         $appId = config('services.rakuten.app_id');
         $accessKey = config('services.rakuten.access_key');
-        if (!$appId || !$accessKey) return null;
+        if (! $appId || ! $accessKey) {
+            return null;
+        }
 
-        $cacheKey = 'rakuten_parts_' . md5($searchQuery . '_page_' . $page . '_hits_' . $hits . '_genre_' . ($genreId ?? 0));
+        $cacheKey = 'rakuten_parts_'.md5($searchQuery.'_page_'.$page.'_hits_'.$hits.'_genre_'.($genreId ?? 0));
+
         return Cache::remember($cacheKey, 600, function () use ($appId, $accessKey, $searchQuery, $page, $hits, $genreId) {
             $gate = app(RakutenRateGate::class);
 
             // 楽天のレート枠は全経路の共有。休止中はここでも叩かない（迂回はしない）。
             if ($gate->isPaused()) {
                 Log::warning('PartsController rakuten がエラー応答', [
-                    'status'  => 0,
+                    'status' => 0,
                     'keyword' => $searchQuery,
-                    'body'    => $gate->pausedReason(),
+                    'body' => $gate->pausedReason(),
                 ]);
+
                 return null;
             }
 
             // 間隔制御の枠を取れなければ叩かずに null を返す（CLI=5秒/Web=0.5秒はゲートが判定）。
             if (! $gate->acquireSlot()) {
                 Log::warning('PartsController rakuten がエラー応答', [
-                    'status'  => 0,
+                    'status' => 0,
                     'keyword' => $searchQuery,
-                    'body'    => $gate->waitExceededReason(),
+                    'body' => $gate->waitExceededReason(),
                 ]);
+
                 return null;
             }
 
             $params = [
                 'applicationId' => $appId,
-                'accessKey'     => $accessKey,
-                'keyword'       => $searchQuery,
-                'hits'          => $hits,
-                'page'          => $page,
-                'format'        => 'json',
+                'accessKey' => $accessKey,
+                'keyword' => $searchQuery,
+                'hits' => $hits,
+                'page' => $page,
+                'format' => 'json',
             ];
-            if ($genreId) $params['genreId'] = $genreId;
+            if ($genreId) {
+                $params['genreId'] = $genreId;
+            }
             $affiliateId = config('services.rakuten.affiliate_id');
-            if ($affiliateId) $params['affiliateId'] = $affiliateId;
+            if ($affiliateId) {
+                $params['affiliateId'] = $affiliateId;
+            }
 
             $response = Http::withHeaders([
-                'Origin'     => 'https://motohub.jp',
-                'Referer'    => 'https://motohub.jp',
+                'Origin' => 'https://motohub.jp',
+                'Referer' => 'https://motohub.jp',
                 'User-Agent' => 'MotoHub',
             ])->timeout(10)->get(config('services.rakuten.item_search_url'), $params);
 
@@ -117,26 +127,30 @@ class PartsController extends Controller
         return collect($data['Items'] ?? [])->map(function ($wrapper) use ($withCodes) {
             $item = $wrapper['Item'] ?? $wrapper;
             $result = [
-                'name'         => $item['itemName'] ?? '',
-                'price'        => $item['itemPrice'] ?? 0,
-                'image'        => $item['mediumImageUrls'][0]['imageUrl'] ?? '',
-                'url'          => $item['itemUrl'] ?? '',
-                'shop'         => $item['shopName'] ?? '',
+                'name' => $item['itemName'] ?? '',
+                'price' => $item['itemPrice'] ?? 0,
+                'image' => $item['mediumImageUrls'][0]['imageUrl'] ?? '',
+                'url' => $item['itemUrl'] ?? '',
+                'shop' => $item['shopName'] ?? '',
                 'review_count' => $item['reviewCount'] ?? 0,
-                'review_avg'   => $item['reviewAverage'] ?? 0,
-                'caption'      => mb_substr(strip_tags($item['itemCaption'] ?? ''), 0, 200),
+                'review_avg' => $item['reviewAverage'] ?? 0,
+                'caption' => mb_substr(strip_tags($item['itemCaption'] ?? ''), 0, 200),
                 'caption_full' => strip_tags($item['itemCaption'] ?? ''),
                 'postage_flag' => (int) ($item['postageFlag'] ?? 0),
-                'point_rate'   => (int) ($item['pointRate'] ?? 1),
+                // 楽天の postageFlag は 0=送料込み/送料無料・1=送料別。
+                // 画面はこの 'shipping' を見る（postage_flag の0/1を画面側で読み違える事故があったため）。
+                'shipping' => ((int) ($item['postageFlag'] ?? 1)) === 0 ? 'free' : 'extra',
+                'point_rate' => (int) ($item['pointRate'] ?? 1),
             ];
             if ($withCodes) {
                 $codes = PartsCodeExtractor::extract(
                     $item['itemName'] ?? '',
                     $item['itemCaption'] ?? ''
                 );
-                $result['jan_code']    = $codes['jan'];
+                $result['jan_code'] = $codes['jan'];
                 $result['part_number'] = $codes['partNumber'];
             }
+
             return $result;
         })->all();
     }
@@ -147,9 +161,12 @@ class PartsController extends Controller
     private function fetchYahoo(string $searchQuery, int $page = 1, int $results = 20): ?array
     {
         $clientId = config('services.yahoo_shopping.client_id');
-        if (!$clientId) return null;
+        if (! $clientId) {
+            return null;
+        }
 
-        $cacheKey = 'yahoo_parts_' . md5($searchQuery . '_page_' . $page . '_results_' . $results);
+        $cacheKey = 'yahoo_parts_'.md5($searchQuery.'_page_'.$page.'_results_'.$results);
+
         return Cache::remember($cacheKey, 600, function () use ($clientId, $searchQuery, $page, $results) {
             // 間隔制御（2.1秒＝公式上限 30req/分）。枠が取れなければ Yahoo は叩かずに null を返す。
             // キャッシュ未ヒット時だけ通るので、表示のたびに待たされることはない。
@@ -160,12 +177,13 @@ class PartsController extends Controller
 
             $start = ($page - 1) * $results + 1;
             $response = Http::timeout(10)->get('https://shopping.yahooapis.jp/ShoppingWebService/V3/itemSearch', [
-                'appid'   => $clientId,
-                'query'   => $searchQuery,
+                'appid' => $clientId,
+                'query' => $searchQuery,
                 'results' => $results,
-                'start'   => $start,
-                'sort'    => '+price',
+                'start' => $start,
+                'sort' => '+price',
             ]);
+
             return $response->successful() ? $response->json() : null;
         });
     }
@@ -181,19 +199,20 @@ class PartsController extends Controller
         return collect($data['hits'] ?? [])->map(function ($item) use ($vcSid, $vcPid) {
             $productUrl = $item['url'] ?? '';
             if ($vcSid && $vcPid && $productUrl) {
-                $productUrl = 'https://ck.jp.ap.valuecommerce.com/servlet/referral?sid=' . $vcSid
-                    . '&pid=' . $vcPid
-                    . '&vc_url=' . urlencode($productUrl);
+                $productUrl = 'https://ck.jp.ap.valuecommerce.com/servlet/referral?sid='.$vcSid
+                    .'&pid='.$vcPid
+                    .'&vc_url='.urlencode($productUrl);
             }
             $image = $item['image']['medium'] ?? $item['image']['small'] ?? '';
+
             return [
-                'name'         => $item['name'] ?? '',
-                'price'        => $item['price'] ?? 0,
-                'image'        => $image,
-                'url'          => $productUrl,
-                'shop'         => $item['seller']['name'] ?? '',
+                'name' => $item['name'] ?? '',
+                'price' => $item['price'] ?? 0,
+                'image' => $image,
+                'url' => $productUrl,
+                'shop' => $item['seller']['name'] ?? '',
                 'review_count' => $item['review']['count'] ?? 0,
-                'review_avg'   => $item['review']['rate'] ?? 0,
+                'review_avg' => $item['review']['rate'] ?? 0,
             ];
         })->all();
     }
@@ -204,16 +223,17 @@ class PartsController extends Controller
     public function index()
     {
         $popularCategories = [
-            'マフラー'  => 'マフラー',
-            'タイヤ'    => 'タイヤ',
-            'チェーン'  => 'ドライブチェーン',
+            'マフラー' => 'マフラー',
+            'タイヤ' => 'タイヤ',
+            'チェーン' => 'ドライブチェーン',
         ];
         $popularItems = [];
 
         foreach ($popularCategories as $label => $query) {
-            $cacheKey = 'parts_popular_' . md5($query . '_genre_200305');
+            $cacheKey = 'parts_popular_'.md5($query.'_genre_200305');
             $items = Cache::remember($cacheKey, 3600, function () use ($query) {
                 $data = $this->fetchRakuten($query, 1, 4, genreId: 200305);
+
                 return $data ? $this->formatRakutenItems($data) : [];
             });
             $popularItems[$label] = $items;
@@ -228,14 +248,23 @@ class PartsController extends Controller
     public function search(Request $request)
     {
         $request->validate([
-            'keyword'  => 'nullable|string|max:200',
-            'bike'     => 'nullable|string|max:100',
+            'keyword' => 'nullable|string|max:200',
+            'bike' => 'nullable|string|max:100',
             'category' => 'nullable|string|max:100',
-            'page'     => 'nullable|integer|min:1|max:100',
+            'page' => 'nullable|integer|min:1|max:100',
         ]);
 
-        if (!$request->filled('keyword') && !$request->filled('bike')) {
+        if (! $request->filled('keyword') && ! $request->filled('bike')) {
             return response()->json(['error' => 'キーワードまたは車種名を入力してください', 'items' => []], 422);
+        }
+
+        // ★ 品番（またはJAN）で来たときは、楽天＋Yahoo!を横断して価格順に並べる。
+        //   「バイク」の前置とジャンル絞りも付けない（品番は十分に特異で、絞ると取りこぼす）。
+        //   車種名・カテゴリが一緒に入っているときは通常のキーワード検索のまま（品番単体のときだけ）。
+        $keyword = (string) $request->input('keyword', '');
+        if ($keyword !== '' && ! $request->filled('bike') && ! $request->filled('category')
+            && PartNumber::looksLike($keyword)) {
+            return $this->searchByPartNumber($keyword);
         }
 
         $searchQuery = $this->buildSearchQuery($request);
@@ -247,11 +276,47 @@ class PartsController extends Controller
         }
 
         return response()->json([
-            'items'       => $this->formatRakutenItems($data, withCodes: true),
+            'items' => $this->formatRakutenItems($data, withCodes: true),
             'currentPage' => (int) $page,
-            'totalPages'  => (int) ($data['pageCount'] ?? 1),
-            'totalCount'  => (int) ($data['count'] ?? 0),
-            'hasMore'     => $page < ($data['pageCount'] ?? 1),
+            'totalPages' => (int) ($data['pageCount'] ?? 1),
+            'totalCount' => (int) ($data['count'] ?? 0),
+            'hasMore' => $page < ($data['pageCount'] ?? 1),
+        ]);
+    }
+
+    /**
+     * 品番（JAN）での検索結果。楽天＋Yahoo!を1本の配列で返す。
+     *
+     * 返すJSONの形は従来の search() と同じ（items / currentPage / totalPages / totalCount / hasMore）。
+     * 受け手のJSを壊さないため。足しているのは searchType・partNumber・links などの追加キーだけ。
+     *
+     * 並び順は「送料無料が先 → 価格の安い順」。送料の金額はどちらのAPIにも無いので推定の総額は作らない。
+     * ページ送りは無し（1回で各モール30件まで取り、全部返す）。
+     */
+    private function searchByPartNumber(string $code)
+    {
+        $result = app(PartPriceCompareService::class)->compare($code, snapshot: true);
+
+        // 両モールとも取れなかったときだけエラー。片方だけなら取れた分を返す
+        if (! $result['obtained']['rakuten'] && ! $result['obtained']['yahoo']) {
+            return response()->json([
+                'error' => '楽天・Yahoo!の両方からデータを取得できませんでした。少し待ってからお試しください。',
+                'items' => [],
+            ], 502);
+        }
+
+        return response()->json([
+            'items' => $result['items'],
+            'currentPage' => 1,
+            'totalPages' => 1,
+            'totalCount' => count($result['items']),
+            'hasMore' => false,
+            'searchType' => 'partnum',
+            'partNumber' => $result['code'],
+            // 価格を取らない相手（Amazon・モノタロウ・モトカスタム店）は検索ページへのリンクだけ
+            'links' => MallSearchLink::forPartNumber($result['code']),
+            'fromSnapshot' => $result['from_snapshot'],
+            'snapshotDate' => $result['snapshot_date'],
         ]);
     }
 
@@ -261,13 +326,13 @@ class PartsController extends Controller
     public function searchYahoo(Request $request)
     {
         $request->validate([
-            'keyword'  => 'nullable|string|max:200',
-            'bike'     => 'nullable|string|max:100',
+            'keyword' => 'nullable|string|max:200',
+            'bike' => 'nullable|string|max:100',
             'category' => 'nullable|string|max:100',
-            'page'     => 'nullable|integer|min:1|max:100',
+            'page' => 'nullable|integer|min:1|max:100',
         ]);
 
-        if (!$request->filled('keyword') && !$request->filled('bike')) {
+        if (! $request->filled('keyword') && ! $request->filled('bike')) {
             return response()->json(['error' => 'キーワードまたは車種名を入力してください', 'items' => []], 422);
         }
 
@@ -283,11 +348,11 @@ class PartsController extends Controller
         $totalPages = $totalCount > 0 ? (int) ceil($totalCount / 20) : 1;
 
         return response()->json([
-            'items'       => $this->formatYahooItems($data),
+            'items' => $this->formatYahooItems($data),
             'currentPage' => (int) $page,
-            'totalPages'  => min($totalPages, 100),
-            'totalCount'  => (int) $totalCount,
-            'hasMore'     => $page < min($totalPages, 100),
+            'totalPages' => min($totalPages, 100),
+            'totalCount' => (int) $totalCount,
+            'hasMore' => $page < min($totalPages, 100),
         ]);
     }
 
@@ -299,7 +364,7 @@ class PartsController extends Controller
         $categories = config('parts-categories', []);
         $category = collect($categories)->firstWhere('slug', $slug);
 
-        if (!$category) {
+        if (! $category) {
             abort(404);
         }
 
@@ -357,152 +422,30 @@ class PartsController extends Controller
     }
 
     /**
-     * Http::pool の結果から、そのモールのJSONを取り出す。取れなければ null。
-     *
-     * ⚠️ pool は「接続できなかったリクエスト」に対して Response ではなく
-     *    Illuminate\Http\Client\ConnectionException を **返す**（投げない）。
-     *    PendingRequest::makePromise() の otherwise が
-     *      return $exception;
-     *    としているため。したがって isset() だけ確認して ->successful() を呼ぶと
-     *      Call to undefined method Illuminate\Http\Client\ConnectionException::successful()
-     *    で落ちる（本番で発生。cURL error 28 のタイムアウトと同時刻）。
-     *    ここで型を確かめ、Response 以外は「そのモールは結果なし」として扱う。
-     *
-     * 接続失敗を握りつぶさないよう、モール名と理由は必ずログに残す。
-     */
-    private function poolJson(array $responses, string $mall): ?array
-    {
-        $result = $responses[$mall] ?? null;
-
-        if ($result instanceof Response) {
-            if (! $result->successful()) {
-                Log::warning("parts:compare {$mall} がエラー応答を返しました", [
-                    'status' => $result->status(),
-                ]);
-
-                return null;
-            }
-
-            $json = $result->json();
-
-            return is_array($json) ? $json : null;
-        }
-
-        if ($result instanceof \Throwable) {
-            // 接続自体が確立していない（cURL 28 のタイムアウト等）のでレスポンスは存在しない。
-            Log::warning("parts:compare {$mall} へ接続できませんでした", [
-                'error' => $result->getMessage(),
-            ]);
-        }
-
-        return null;
-    }
-
-    /**
-     * pool の yahoo レスポンスを取り出しつつ、ゲート（ブレーカー）を更新する。
-     *
-     * poolRakutenJson() の Yahoo 版。Yahoo が 429 を返したら共有の YahooRateGate へ pause() し、
-     * ProductSearchService と休止状態を共有する（この pool 経路だけが迂回していたのを塞ぐ）。
-     * poolJson() 同様、pool は接続失敗時に Response ではなく ConnectionException を **返す** ため
-     * 型を確かめ、Response 以外は「取得できず」として扱う。
-     *
-     * 戻り値: 取得できた JSON（配列）。叩けなかった／エラー応答／接続失敗のときは null。
-     */
-    private function poolYahooJson(array $responses, YahooRateGate $gate, string $keyword): ?array
-    {
-        $result = $responses['yahoo'] ?? null;
-
-        if ($result instanceof Response) {
-            if (! $result->successful()) {
-                $gate->logErrorResponse('PartsController', $result->status(), $keyword, $result->body());
-
-                if ($result->status() === 429) {
-                    $gate->pause($keyword, 'PartsController');
-                }
-
-                return null;
-            }
-
-            $json = $result->json();
-
-            return is_array($json) ? $json : null;
-        }
-
-        if ($result instanceof \Throwable) {
-            Log::warning('parts:compare yahoo へ接続できませんでした', [
-                'error' => $result->getMessage(),
-            ]);
-        }
-
-        return null;
-    }
-
-    /**
-     * pool の rakuten レスポンスを取り出しつつ、ゲートを更新する。
-     *
-     * 楽天が 429 を返したら fetchRakuten() の 96〜101 行と同じく logErrorResponse＋pause() で
-     * ブレーカーを立てる。compare() の pool 経路はこれを行っておらず、429 を受けても
-     * ブレーカーが作動しないまま楽天を叩き続ける迂回になっていた（本番ログで発生）。
-     *
-     * poolJson() と同じく、pool は接続失敗時に Response ではなく ConnectionException を
-     * **返す**（投げない）ため、型を確かめて Response 以外は「取得できず」として扱う。
-     *
-     * 戻り値: 取得できた JSON（配列）。叩けなかった／エラー応答／接続失敗のときは null。
-     */
-    private function poolRakutenJson(array $responses, RakutenRateGate $gate, string $keyword): ?array
-    {
-        $result = $responses['rakuten'] ?? null;
-
-        if ($result instanceof Response) {
-            if (! $result->successful()) {
-                $gate->logErrorResponse('PartsController', $result->status(), $keyword, $result->body());
-
-                if ($result->status() === 429) {
-                    $gate->pause($keyword, 'PartsController');
-                }
-
-                return null;
-            }
-
-            $json = $result->json();
-
-            return is_array($json) ? $json : null;
-        }
-
-        if ($result instanceof \Throwable) {
-            Log::warning('parts:compare rakuten へ接続できませんでした', [
-                'error' => $result->getMessage(),
-            ]);
-        }
-
-        return null;
-    }
-
-    /**
      * 価格比較ページ（JAN/品番/キーワードで楽天・Yahoo並列取得）
      */
     public function compare(Request $request)
     {
         $request->validate([
-            'jan'     => 'nullable|string|size:13',
+            'jan' => 'nullable|string|size:13',
             'partnum' => 'nullable|string|max:50',
             'keyword' => 'nullable|string|max:300',
         ]);
 
-        $jan     = $request->input('jan');
+        $jan = $request->input('jan');
         $partnum = $request->input('partnum');
         $keyword = $request->input('keyword');
 
         // 検索クエリ決定（優先順位: JAN > 品番 > キーワード）
         if ($jan) {
             $searchQuery = $jan;
-            $searchType  = 'jan';
+            $searchType = 'jan';
         } elseif ($partnum) {
             $searchQuery = $partnum;
-            $searchType  = 'partnum';
+            $searchType = 'partnum';
         } elseif ($keyword) {
             $searchQuery = $keyword;
-            $searchType  = 'keyword';
+            $searchType = 'keyword';
         } else {
             abort(422, '検索条件が指定されていません');
         }
@@ -510,135 +453,36 @@ class PartsController extends Controller
         // 表示用タイトル
         $displayTitle = $keyword ?: $partnum ?: $jan;
 
-        $cacheKey = 'parts_compare_' . md5($searchQuery);
-        $cached = Cache::get($cacheKey);
-
-        if ($cached === null) {
-            $gate = app(RakutenRateGate::class);
-            $yahooGate = app(YahooRateGate::class);
-
-            // ★この pool 経路だけ楽天・Yahoo を直叩きしてゲートを迂回していた。そのため429を招き、
-            //   ルールを守っている BikePartsService / ProductSearchService 側がブレーカーで
-            //   巻き添えを受けていた（本番で発生）。両モールともゲートを通し、迂回はしない。
-            //   休止中・枠取得失敗のモールは pool に入れず、取れる側だけ取得する。
-            //   ログは fetchRakuten() と同じ書式（status/keyword/body）に揃える。
-            $rakutenAllowed = true;
-            if ($gate->isPaused()) {
-                Log::warning('PartsController rakuten がエラー応答', [
-                    'status'  => 0,
-                    'keyword' => $searchQuery,
-                    'body'    => $gate->pausedReason(),
-                ]);
-                $rakutenAllowed = false;
-            } elseif (! $gate->acquireSlot()) {
-                Log::warning('PartsController rakuten がエラー応答', [
-                    'status'  => 0,
-                    'keyword' => $searchQuery,
-                    'body'    => $gate->waitExceededReason(),
-                ]);
-                $rakutenAllowed = false;
-            }
-
-            // Yahoo も楽天と同じくブレーカー＋間隔制御（2.1秒＝公式上限 30req/分）を通す。
-            // どちらかで止められたら pool に入れない。ProductSearchService と状態を共有する。
-            $yahooAllowed = true;
-            if ($yahooGate->isPaused()) {
-                Log::warning('PartsController yahoo がエラー応答', [
-                    'status'  => 0,
-                    'keyword' => $searchQuery,
-                    'body'    => $yahooGate->pausedReason(),
-                ]);
-                $yahooAllowed = false;
-            } elseif (! $yahooGate->acquireSlot()) {
-                Log::warning('PartsController yahoo がエラー応答', [
-                    'status'  => 0,
-                    'keyword' => $searchQuery,
-                    'body'    => $yahooGate->waitExceededReason(),
-                ]);
-                $yahooAllowed = false;
-            }
-
-            $responses = Http::pool(function ($pool) use ($rakutenAllowed, $yahooAllowed, $searchQuery) {
-                $requests = [];
-
-                // 楽天はゲート（間隔制御＋ブレーカー）を通過したときだけ叩く。
-                if ($rakutenAllowed) {
-                    $requests[] = $pool->as('rakuten')->withHeaders([
-                        'Origin' => 'https://motohub.jp', 'Referer' => 'https://motohub.jp', 'User-Agent' => 'MotoHub',
-                    ])->timeout(10)->get(config('services.rakuten.item_search_url'), array_filter([
-                        'applicationId' => config('services.rakuten.app_id'),
-                        'accessKey'     => config('services.rakuten.access_key'),
-                        'keyword'       => $searchQuery,
-                        'hits'          => 10,
-                        'page'          => 1,
-                        'format'        => 'json',
-                        'affiliateId'   => config('services.rakuten.affiliate_id'),
-                    ]));
-                }
-
-                // Yahoo はブレーカー＋間隔制御を通過したときだけ叩く。
-                if ($yahooAllowed) {
-                    $requests[] = $pool->as('yahoo')->timeout(10)->get('https://shopping.yahooapis.jp/ShoppingWebService/V3/itemSearch', [
-                        'appid'   => config('services.yahoo_shopping.client_id'),
-                        'query'   => $searchQuery,
-                        'results' => 10,
-                        'start'   => 1,
-                        'sort'    => '+price',
-                    ]);
-                }
-
-                return $requests;
-            });
-
-            // 各モール 429 のとき poolRakutenJson / poolYahooJson が pause() でブレーカーを立てる（迂回を解消）。
-            $rakutenJson = $rakutenAllowed ? $this->poolRakutenJson($responses, $gate, $searchQuery) : null;
-            $yahooJson   = $yahooAllowed ? $this->poolYahooJson($responses, $yahooGate, $searchQuery) : null;
-
-            $cached = [
-                'rakuten' => $rakutenJson,
-                'yahoo'   => $yahooJson,
-            ];
-
-            // 「取得を試みて0件」と「取得していない」を区別する（BikePartsService と同じ考え方）。
-            //   ・ゲートでスキップ／エラー応答／接続失敗 = 取得していない（楽天・Yahoo とも）
-            // 不完全な結果を通常TTLで焼くと「商品なし」等が長時間居座る。両モールとも
-            // 取得できたとき（0件でも“取得済み”）だけ通常TTL、それ以外は短いTTLで取り直す。
-            $rakutenObtained = $rakutenAllowed && $rakutenJson !== null;
-            $yahooObtained   = $yahooAllowed && $yahooJson !== null;
-
-            Cache::put(
-                $cacheKey,
-                $cached,
-                ($rakutenObtained && $yahooObtained)
-                    ? self::COMPARE_CACHE_TTL
-                    : self::COMPARE_CACHE_TTL_ON_FAILURE
-            );
-        }
-
-        $rakutenItems = $cached['rakuten'] ? $this->formatRakutenItems($cached['rakuten'], withCodes: true) : [];
-        $yahooItems   = $cached['yahoo']   ? $this->formatYahooItems($cached['yahoo']) : [];
-
-        // 価格安い順ソート
-        usort($rakutenItems, fn ($a, $b) => $a['price'] - $b['price']);
-        usort($yahooItems, fn ($a, $b) => $a['price'] - $b['price']);
-
-        // 最安値を算出
-        $allItems = array_merge(
-            array_map(fn ($i) => array_merge($i, ['source' => 'rakuten']), $rakutenItems),
-            array_map(fn ($i) => array_merge($i, ['source' => 'yahoo']), $yahooItems),
+        // 取得は PartPriceCompareService に寄せた（楽天＋Yahoo!・各30件・ゲート経由・送料無料優先の並び）。
+        // 品番・JANのときは当日スナップショット（part_price_snapshots）を読み書きし、
+        // 同じ品番の再訪ではモールAPIを叩かない。キーワードのときは従来どおり短いキャッシュだけ。
+        $result = app(PartPriceCompareService::class)->compare(
+            $searchQuery,
+            snapshot: in_array($searchType, ['jan', 'partnum'], true),
         );
-        usort($allItems, fn ($a, $b) => $a['price'] - $b['price']);
-        $best = $allItems[0] ?? null;
+
+        // モール別は価格の安い順（画面の「楽天の最安」「Yahoo!の最安」が実際の最安になるように）
+        $rakutenItems = $result['rakuten'];
+        $yahooItems = $result['yahoo'];
+
+        // 最安値は価格そのものの最小。送料の金額はAPIに無いので、推定の総額では並べない
+        $best = $result['cheapest'] !== null
+            ? $result['cheapest'] + ['source' => $result['cheapest']['mall']]
+            : null;
 
         // Amazon検索URL（JAN or 品番 or keyword）。組み立ては App\Support\MallSearchLink に集約。
         $amazonQuery = $jan ?: $partnum ?: $keyword;
-        $amazonUrl = \App\Support\MallSearchLink::amazon($amazonQuery);
+        $amazonUrl = MallSearchLink::amazon($amazonQuery);
+
+        // 価格を取らない相手（Amazon・モノタロウ・モトカスタム店）は「検索ページへのリンク」だけ置く。
+        // モノタロウは利用規約で価格の転載が禁止、モトカスタム店は公式APIが無いため。
+        $partLinks = MallSearchLink::forPartNumber((string) $amazonQuery);
 
         // カテゴリ代表画像（キャッシュ済みデータの1件目）
         $categories = config('parts-categories', []);
         $categoryImages = [];
         foreach ($categories as $cat) {
-            $cachedItems = Cache::get('parts_category_' . $cat['slug']);
+            $cachedItems = Cache::get('parts_category_'.$cat['slug']);
             $categoryImages[$cat['slug']] = $cachedItems[0]['image'] ?? null;
         }
 
@@ -654,16 +498,19 @@ class PartsController extends Controller
             ->all();
 
         return view('parts.compare', [
-            'displayTitle'   => $displayTitle,
-            'jan'            => $jan,
-            'partNumber'     => $partnum,
-            'searchType'     => $searchType,
-            'rakutenItems'   => $rakutenItems,
-            'yahooItems'     => $yahooItems,
-            'best'           => $best,
-            'amazonUrl'      => $amazonUrl,
+            'displayTitle' => $displayTitle,
+            'jan' => $jan,
+            'partNumber' => $partnum,
+            'searchType' => $searchType,
+            'rakutenItems' => $rakutenItems,
+            'yahooItems' => $yahooItems,
+            'best' => $best,
+            'amazonUrl' => $amazonUrl,
+            'partLinks' => $partLinks,
+            'fromSnapshot' => $result['from_snapshot'],
+            'snapshotDate' => $result['snapshot_date'],
             'categoryImages' => $categoryImages,
-            'bikeCards'      => $bikeCards,
+            'bikeCards' => $bikeCards,
         ]);
     }
 }
