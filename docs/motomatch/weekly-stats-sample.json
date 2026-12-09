@@ -1,0 +1,551 @@
+{
+    "data": [
+        {
+            "bike_model_id": 181,
+            "aggregated_on": "2026-12-07",
+            "listing_count": 720,
+            "price_sample_count": 713,
+            "price_min": 345000,
+            "price_median": 495500,
+            "price_max": 1797000,
+            "years": [
+                {
+                    "model_year": 2027,
+                    "listing_count": 2,
+                    "price_min": 513000,
+                    "price_median": 513000,
+                    "price_max": 513000
+                },
+                {
+                    "model_year": 2026,
+                    "listing_count": 263,
+                    "price_min": 448000,
+                    "price_median": 514799,
+                    "price_max": 795300
+                },
+                {
+                    "model_year": 2025,
+                    "listing_count": 65,
+                    "price_min": 400000,
+                    "price_median": 498000,
+                    "price_max": 823000
+                },
+                {
+                    "model_year": 2024,
+                    "listing_count": 10,
+                    "price_min": 437000,
+                    "price_median": 478000,
+                    "price_max": 502000
+                },
+                {
+                    "model_year": 2023,
+                    "listing_count": 79,
+                    "price_min": 368000,
+                    "price_median": 476500,
+                    "price_max": 708800
+                },
+                {
+                    "model_year": 2022,
+                    "listing_count": 7,
+                    "price_min": 405000,
+                    "price_median": 435200,
+                    "price_max": 487000
+                },
+                {
+                    "model_year": 2021,
+                    "listing_count": 6,
+                    "price_min": 402600,
+                    "price_median": 427100,
+                    "price_max": 477000
+                },
+                {
+                    "model_year": 2020,
+                    "listing_count": 100,
+                    "price_min": 360100,
+                    "price_median": 446550,
+                    "price_max": 737000
+                }
+            ],
+            "year_unknown_count": 180
+        },
+        {
+            "bike_model_id": 590,
+            "aggregated_on": "2026-12-07",
+            "listing_count": 1009,
+            "price_sample_count": 999,
+            "price_min": 218000,
+            "price_median": 595000,
+            "price_max": 1845000,
+            "years": [
+                {
+                    "model_year": 2026,
+                    "listing_count": 7,
+                    "price_min": 614900,
+                    "price_median": 650900,
+                    "price_max": 708900
+                },
+                {
+                    "model_year": 2025,
+                    "listing_count": 200,
+                    "price_min": 525000,
+                    "price_median": 667500,
+                    "price_max": 784200
+                },
+                {
+                    "model_year": 2024,
+                    "listing_count": 8,
+                    "price_min": 520000,
+                    "price_median": 597300,
+                    "price_max": 652000
+                },
+                {
+                    "model_year": 2023,
+                    "listing_count": 89,
+                    "price_min": 486500,
+                    "price_median": 609000,
+                    "price_max": 803700
+                },
+                {
+                    "model_year": 2022,
+                    "listing_count": 14,
+                    "price_min": 447700,
+                    "price_median": 589250,
+                    "price_max": 666000
+                },
+                {
+                    "model_year": 2021,
+                    "listing_count": 21,
+                    "price_min": 499000,
+                    "price_median": 596000,
+                    "price_max": 783000
+                },
+                {
+                    "model_year": 2020,
+                    "listing_count": 137,
+                    "price_min": 396500,
+                    "price_median": 570000,
+                    "price_max": 931000
+                },
+                {
+                    "model_year": 2019,
+                    "listing_count": 70,
+                    "price_min": 380000,
+                    "price_median": 498550,
+                    "price_max": 1150000
+                },
+                {
+                    "model_year": 2018,
+                    "listing_count": 2,
+                    "price_min": 390000,
+                    "price_median": 459000,
+                    "price_max": 528000
+                },
+                {
+                    "model_year": 2017,
+                    "listing_count": 92,
+                    "price_min": 405000,
+                    "price_median": 505500,
+                    "price_max": 726000
+                },
+                {
+                    "model_year": 1996,
+                    "listing_count": 3,
+                    "price_min": 398000,
+                    "price_median": 461900,
+                    "price_max": 461900
+                },
+                {
+                    "model_year": 1993,
+                    "listing_count": 2,
+                    "price_min": 218000,
+                    "price_median": 497000,
+                    "price_max": 776000
+                }
+            ],
+            "year_unknown_count": 350
+        },
+        {
+            "bike_model_id": 785,
+            "aggregated_on": "2026-12-07",
+            "listing_count": 721,
+            "price_sample_count": 714,
+            "price_min": 996500,
+            "price_median": 1435450,
+            "price_max": 3612500,
+            "years": [
+                {
+                    "model_year": 2026,
+                    "listing_count": 15,
+                    "price_min": 1598000,
+                    "price_median": 1603100,
+                    "price_max": 2468000
+                },
+                {
+                    "model_year": 2025,
+                    "listing_count": 76,
+                    "price_min": 1310000,
+                    "price_median": 1554200,
+                    "price_max": 1799900
+                },
+                {
+                    "model_year": 2024,
+                    "listing_count": 97,
+                    "price_min": 1203100,
+                    "price_median": 1420000,
+                    "price_max": 1776699
+                },
+                {
+                    "model_year": 2023,
+                    "listing_count": 50,
+                    "price_min": 1225000,
+                    "price_median": 1437700,
+                    "price_max": 1940000
+                },
+                {
+                    "model_year": 2022,
+                    "listing_count": 81,
+                    "price_min": 1076700,
+                    "price_median": 1640100,
+                    "price_max": 3612500
+                },
+                {
+                    "model_year": 2021,
+                    "listing_count": 48,
+                    "price_min": 1150000,
+                    "price_median": 1351250,
+                    "price_max": 2198000
+                },
+                {
+                    "model_year": 2020,
+                    "listing_count": 53,
+                    "price_min": 1068800,
+                    "price_median": 1306000,
+                    "price_max": 2278100
+                },
+                {
+                    "model_year": 2019,
+                    "listing_count": 42,
+                    "price_min": 1020800,
+                    "price_median": 1397400,
+                    "price_max": 1958700
+                },
+                {
+                    "model_year": 2018,
+                    "listing_count": 38,
+                    "price_min": 1001000,
+                    "price_median": 1347400,
+                    "price_max": 1701699
+                },
+                {
+                    "model_year": 2017,
+                    "listing_count": 3,
+                    "price_min": 1058000,
+                    "price_median": 1727000,
+                    "price_max": 2750000
+                }
+            ],
+            "year_unknown_count": 211
+        },
+        {
+            "bike_model_id": 1285,
+            "aggregated_on": "2026-12-07",
+            "listing_count": 811,
+            "price_sample_count": 799,
+            "price_min": 319000,
+            "price_median": 805699,
+            "price_max": 2803399,
+            "years": [
+                {
+                    "model_year": 2022,
+                    "listing_count": 5,
+                    "price_min": 766300,
+                    "price_median": 919700,
+                    "price_max": 1054000
+                },
+                {
+                    "model_year": 2021,
+                    "listing_count": 208,
+                    "price_min": 569000,
+                    "price_median": 858450,
+                    "price_max": 2803399
+                },
+                {
+                    "model_year": 2020,
+                    "listing_count": 10,
+                    "price_min": 738100,
+                    "price_median": 798400,
+                    "price_max": 1480000
+                },
+                {
+                    "model_year": 2019,
+                    "listing_count": 79,
+                    "price_min": 643100,
+                    "price_median": 797000,
+                    "price_max": 1168000
+                },
+                {
+                    "model_year": 2018,
+                    "listing_count": 7,
+                    "price_min": 694700,
+                    "price_median": 1094500,
+                    "price_max": 1240200
+                },
+                {
+                    "model_year": 2017,
+                    "listing_count": 25,
+                    "price_min": 598000,
+                    "price_median": 798000,
+                    "price_max": 1204500
+                },
+                {
+                    "model_year": 2016,
+                    "listing_count": 16,
+                    "price_min": 611800,
+                    "price_median": 732000,
+                    "price_max": 994000
+                },
+                {
+                    "model_year": 2015,
+                    "listing_count": 4,
+                    "price_min": 635800,
+                    "price_median": 667300,
+                    "price_max": 876300
+                },
+                {
+                    "model_year": 2014,
+                    "listing_count": 13,
+                    "price_min": 650900,
+                    "price_median": 818000,
+                    "price_max": 968000
+                },
+                {
+                    "model_year": 2013,
+                    "listing_count": 8,
+                    "price_min": 499000,
+                    "price_median": 708500,
+                    "price_max": 839000
+                },
+                {
+                    "model_year": 2012,
+                    "listing_count": 10,
+                    "price_min": 615000,
+                    "price_median": 697500,
+                    "price_max": 885300
+                },
+                {
+                    "model_year": 2010,
+                    "listing_count": 9,
+                    "price_min": 638800,
+                    "price_median": 763199,
+                    "price_max": 938199
+                },
+                {
+                    "model_year": 2008,
+                    "listing_count": 2,
+                    "price_min": 1287800,
+                    "price_median": 1392800,
+                    "price_max": 1497800
+                },
+                {
+                    "model_year": 2007,
+                    "listing_count": 16,
+                    "price_min": 534600,
+                    "price_median": 672500,
+                    "price_max": 1839300
+                },
+                {
+                    "model_year": 2006,
+                    "listing_count": 4,
+                    "price_min": 549000,
+                    "price_median": 588000,
+                    "price_max": 673100
+                },
+                {
+                    "model_year": 2005,
+                    "listing_count": 17,
+                    "price_min": 488000,
+                    "price_median": 750000,
+                    "price_max": 2728800
+                },
+                {
+                    "model_year": 2004,
+                    "listing_count": 13,
+                    "price_min": 499000,
+                    "price_median": 671000,
+                    "price_max": 1234000
+                },
+                {
+                    "model_year": 2003,
+                    "listing_count": 20,
+                    "price_min": 460000,
+                    "price_median": 698500,
+                    "price_max": 1507800
+                },
+                {
+                    "model_year": 2002,
+                    "listing_count": 9,
+                    "price_min": 490000,
+                    "price_median": 698000,
+                    "price_max": 1639800
+                },
+                {
+                    "model_year": 2001,
+                    "listing_count": 14,
+                    "price_min": 460000,
+                    "price_median": 672750,
+                    "price_max": 1300000
+                },
+                {
+                    "model_year": 2000,
+                    "listing_count": 9,
+                    "price_min": 420000,
+                    "price_median": 1048000,
+                    "price_max": 1572200
+                },
+                {
+                    "model_year": 1999,
+                    "listing_count": 9,
+                    "price_min": 600000,
+                    "price_median": 880000,
+                    "price_max": 1287800
+                },
+                {
+                    "model_year": 1998,
+                    "listing_count": 10,
+                    "price_min": 588100,
+                    "price_median": 1130000,
+                    "price_max": 2609000
+                },
+                {
+                    "model_year": 1997,
+                    "listing_count": 16,
+                    "price_min": 536500,
+                    "price_median": 994000,
+                    "price_max": 1609000
+                },
+                {
+                    "model_year": 1996,
+                    "listing_count": 6,
+                    "price_min": 565100,
+                    "price_median": 997500,
+                    "price_max": 2353200
+                },
+                {
+                    "model_year": 1995,
+                    "listing_count": 6,
+                    "price_min": 597200,
+                    "price_median": 822000,
+                    "price_max": 1256700
+                },
+                {
+                    "model_year": 1994,
+                    "listing_count": 13,
+                    "price_min": 499000,
+                    "price_median": 838000,
+                    "price_max": 1663700
+                },
+                {
+                    "model_year": 1993,
+                    "listing_count": 4,
+                    "price_min": 460000,
+                    "price_median": 565000,
+                    "price_max": 1289700
+                },
+                {
+                    "model_year": 1992,
+                    "listing_count": 6,
+                    "price_min": 600000,
+                    "price_median": 680950,
+                    "price_max": 898000
+                },
+                {
+                    "model_year": 1991,
+                    "listing_count": 2,
+                    "price_min": 338000,
+                    "price_median": 649000,
+                    "price_max": 960000
+                },
+                {
+                    "model_year": 1987,
+                    "listing_count": 2,
+                    "price_min": 590000,
+                    "price_median": 640000,
+                    "price_max": 690000
+                },
+                {
+                    "model_year": 1985,
+                    "listing_count": 5,
+                    "price_min": 430000,
+                    "price_median": 565100,
+                    "price_max": 884000
+                },
+                {
+                    "model_year": 1984,
+                    "listing_count": 2,
+                    "price_min": 1120000,
+                    "price_median": 1127500,
+                    "price_max": 1135000
+                },
+                {
+                    "model_year": 1981,
+                    "listing_count": 2,
+                    "price_min": 744000,
+                    "price_median": 1047000,
+                    "price_max": 1350000
+                },
+                {
+                    "model_year": 1979,
+                    "listing_count": 2,
+                    "price_min": 917500,
+                    "price_median": 1036250,
+                    "price_max": 1155000
+                }
+            ],
+            "year_unknown_count": 207
+        },
+        {
+            "bike_model_id": 3527,
+            "aggregated_on": "2026-12-07",
+            "listing_count": 19,
+            "price_sample_count": 18,
+            "price_min": 691000,
+            "price_median": 966550,
+            "price_max": 1783600,
+            "years": [
+                {
+                    "model_year": 2019,
+                    "listing_count": 5,
+                    "price_min": 1423400,
+                    "price_median": 1464400,
+                    "price_max": 1783600
+                },
+                {
+                    "model_year": 2010,
+                    "listing_count": 2,
+                    "price_min": 850800,
+                    "price_median": 866550,
+                    "price_max": 882300
+                },
+                {
+                    "model_year": 2008,
+                    "listing_count": 2,
+                    "price_min": 815000,
+                    "price_median": 853400,
+                    "price_max": 891800
+                }
+            ],
+            "year_unknown_count": 2
+        }
+    ],
+    "meta": {
+        "total": 5,
+        "page": 1,
+        "per_page": 100,
+        "aggregated_on": "2026-12-07",
+        "generated_at": "2026-12-09T15:53:26+09:00",
+        "currency": "JPY",
+        "price_basis": "total_price（諸費用込み）。10,000円以下と50,000,000円以上は集計から除外",
+        "notes": "掲載中（売り切れでない）出品の集計です。個々の出品は含みません。年式別は model_year がある出品のみ。残りは year_unknown_count に入ります。",
+        "sample": "この例は5車種のみ"
+    }
+}

@@ -49,6 +49,11 @@ Route::post('/ai-search', [\App\Http\Controllers\Api\AiSearchController::class, 
 // 外部パートナー向け ランキングデータAPI（第1段階・限定提供）。
 // APIキー必須(api.key) + キー単位レート制限(throttle:rankings-api)。本番公開のGOは別途。
 Route::middleware(['api.key', 'throttle:rankings-api'])->prefix('v1')->group(function () {
+    // 車種の一覧と週次の集計（MOTO MATCH 向けに追加。中身は提携先共通）。
+    // ★ /models/{modelId}/stats は whereNumber なので weekly-stats と衝突しない。
+    Route::get('/models', [\App\Http\Controllers\Api\ModelFeedApiController::class, 'models']);
+    Route::get('/models/weekly-stats', [\App\Http\Controllers\Api\ModelFeedApiController::class, 'weeklyStats']);
+
     Route::get('/rankings/listings', [\App\Http\Controllers\Api\RankingApiController::class, 'listings']);
     Route::get('/rankings/price-trends', [\App\Http\Controllers\Api\RankingApiController::class, 'priceTrends']);
     Route::get('/models/{modelId}/stats', [\App\Http\Controllers\Api\ModelStatsApiController::class, 'show'])->whereNumber('modelId');
