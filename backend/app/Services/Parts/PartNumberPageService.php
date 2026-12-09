@@ -9,7 +9,9 @@ use App\Models\EbayPart;
 use App\Models\ModelFitment;
 use App\Models\ModelPart;
 use App\Models\PartPriceSnapshot;
+use App\Support\HondaPartsCode;
 use App\Support\MallSearchLink;
+use App\Support\PartGenuine;
 use App\Support\PartNumber;
 use Illuminate\Support\Facades\Cache;
 
@@ -104,7 +106,7 @@ final class PartNumberPageService
      */
     private function build(string $code, string $key): array
     {
-        $models = $this->models($key);
+        $models = $this->models($key, $code);
 
         // スナップショットは「ハイフンつきの形」で保存されている。URLの形と原文の形の両方で引く
         $codes = array_values(array_unique([$code, $key]));
@@ -128,7 +130,26 @@ final class PartNumberPageService
             ->all();
 
         $items = $snapshot !== null ? (array) ($snapshot->payload['items'] ?? []) : [];
+
+        // 純正かどうかは商品名と店名から毎回付け直す（判定を直したら保存済みのスナップショットにも効く）
+        $items = array_map(function (array $item): array {
+            $item['is_genuine'] = PartGenuine::isGenuine(
+                (string) ($item['name'] ?? ''),
+                (string) ($item['shop'] ?? '')
+            );
+
+            return $item;
+        }, $items);
+
         $products = $this->products($items);
+
+        // 純正の最安は別に出す。社外・互換品のほうが安いことが普通にあり、
+        // 全体の最安だけだと「純正の相場」と誤解される
+        $genuinePrices = array_values(array_map(
+            fn (array $i) => (int) $i['price'],
+            array_filter($items, fn (array $i) => ($i['is_genuine'] ?? false) && ($i['price'] ?? 0) > 0)
+        ));
+        sort($genuinePrices);
 
         return [
             'code' => $code,
@@ -140,8 +161,12 @@ final class PartNumberPageService
             'shared' => count($models) > 1,
             'snapshot_date' => $snapshot?->snapshot_date?->toDateString(),
             'cheapest' => $snapshot?->cheapest_price !== null ? (int) $snapshot->cheapest_price : null,
+            'genuine_cheapest' => $genuinePrices[0] ?? null,
             'history' => $history,
             'products' => $products,
+            // 画面は「純正」と「社外・互換品」に分けて並べる
+            'products_genuine' => array_values(array_filter($products, fn (array $i) => $i['is_genuine'] ?? false)),
+            'products_aftermarket' => array_values(array_filter($products, fn (array $i) => ! ($i['is_genuine'] ?? false))),
             'ebay' => $this->ebayListings($key),
             // 価格を取らない相手（Amazon・モノタロウ・モトカスタム店）は検索ページへのリンクだけ
             'links' => MallSearchLink::forPartNumber($code),
@@ -156,20 +181,22 @@ final class PartNumberPageService
      *
      * @return array<int, array<string, mixed>>
      */
-    private function models(string $key): array
+    private function models(string $key, string $code): array
     {
+        // 確認済み（MotoHubが人で確かめたもの）の車種IDを先に押さえる
+        $verifiedIds = ModelPart::query()->whereNotNull('verified_at')
+            ->where('part_number_normalized', $key)->pluck('bike_model_id');
+
         $ids = EbayPart::query()
             ->where('mpn', $key)
             ->where('is_hidden', false)
             ->pluck('bike_model_id');
 
-        $ids = $ids->merge(
-            ModelPart::query()->whereNotNull('verified_at')->where('part_number_normalized', $key)->pluck('bike_model_id')
-        );
+        $ids = $ids->merge($verifiedIds);
 
         // model_fitments は品番の列が3つ（推奨・OEM・互換のJSON）あるので、PHPで照合する。
         // 行数が少ない（本番264行）ので全件読んでよい。
-        $ids = $ids->merge(
+        $verifiedIds = $verifiedIds->merge(
             ModelFitment::query()->whereNotNull('verified_at')
                 ->get(['bike_model_id', 'recommended_part_no', 'oem_part_no', 'compatible_part_nos'])
                 ->filter(function (ModelFitment $f) use ($key): bool {
@@ -189,7 +216,8 @@ final class PartNumberPageService
                 ->pluck('bike_model_id')
         );
 
-        $ids = $ids->filter()->unique()->values();
+        $verifiedIds = $verifiedIds->filter()->unique();
+        $ids = $ids->merge($verifiedIds)->filter()->unique()->values();
         if ($ids->isEmpty()) {
             return [];
         }
@@ -208,12 +236,83 @@ final class PartNumberPageService
                 'maker' => $m->manufacturer->name ?? '',
                 'stock' => (int) $m->stock,
                 'url' => $m->seo_url,
+                // 確かさを3段に分ける（確認済み / 型式が一致 / 要確認）
+                ...$this->confidence($m, $code, $verifiedIds->contains($m->id)),
                 'parts_url' => $m->manufacturer?->slug
                     ? route('bikes.model_parts', [$m->manufacturer->slug, $m->slug])
                     : null,
             ])
             ->values()
             ->all();
+    }
+
+    /**
+     * その車種の確かさ。3段に分ける。
+     *
+     *   verified    … MotoHubが人で確かめたデータ（model_parts / model_fitments）
+     *   frame_match … ホンダのパーツコード表（config/honda_parts_codes.php）と型式が一致した
+     *   unconfirmed … 表に無い（分からない）／型式が合わなかった
+     *
+     * ★ 合わなかった車種も消さない。KAZ のように本当に複数世代で共通の品番があるため、
+     *   「要確認」として理由つきで出す。
+     *
+     * @return array{confidence: string, confidence_note: ?string}
+     */
+    private function confidence(BikeModel $model, string $code, bool $verified): array
+    {
+        if ($verified) {
+            return ['confidence' => 'verified', 'confidence_note' => null];
+        }
+
+        $frameCodes = $this->frameCodesOf($model);
+        $matches = HondaPartsCode::matches($code, $frameCodes);
+
+        if ($matches === true) {
+            return ['confidence' => 'frame_match', 'confidence_note' => null];
+        }
+
+        if ($matches === false) {
+            $allowed = implode('・', HondaPartsCode::frameCodes($code) ?? []);
+
+            return [
+                'confidence' => 'unconfirmed',
+                'confidence_note' => 'この品番は '.$allowed.' 向けとして記録しています（この車種の型式と一致しません）',
+            ];
+        }
+
+        return ['confidence' => 'unconfirmed', 'confidence_note' => null];
+    }
+
+    /**
+     * その車種の型式（世代が複数ある車種があるので配列）。
+     * bike_models.model_code と、別名表の型式（aliases / frame_years）から集める。
+     *
+     * @return array<int, string>
+     */
+    private function frameCodesOf(BikeModel $model): array
+    {
+        $classifier = app(EbayPartClassifier::class);
+
+        $codes = [$classifier->frameCodeOf($model->model_code)];
+
+        $entry = config('ebay_model_aliases.'.$model->slug, []);
+        $entry = is_array($entry) ? $entry : [];
+
+        foreach (array_keys((array) ($entry['frame_years'] ?? [])) as $frameCode) {
+            $codes[] = (string) $frameCode;
+        }
+
+        // 別名に型式そのものが入っていることがある（['CB400SF','NC31','NC39','NC42']）
+        foreach ($classifier->aliases($model) as $alias) {
+            if (preg_match('/^[A-Z]{2,3}\d{2,3}[A-Z]?$/i', $alias) === 1) {
+                $codes[] = $alias;
+            }
+        }
+
+        return array_values(array_unique(array_filter(array_map(
+            fn ($code) => $code === null ? '' : mb_strtoupper(trim((string) $code)),
+            $codes
+        ))));
     }
 
     /**

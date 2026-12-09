@@ -217,6 +217,117 @@ it('config で楽天の画像を止められる', function () {
         ->not->toContain('thumbnail.image.rakuten.co.jp');
 });
 
+// ─────────────────────────────── 純正と社外・互換品の分離
+
+it('商品を「純正」と「社外・互換品」に分けて出す', function () {
+    $model = pnModel();
+    pnEbayPart($model);
+    pnSnapshot('16211-KAZ-000', now()->toDateString(), 900, [
+        pnItem('rakuten', 1571, ['name' => 'ホンダ純正 インシュレーター 16211-KAZ-000', 'shop' => 'ヒロチー商事']),
+        pnItem('rakuten', 900, ['name' => 'Motoforti インテークマニホールド CBR250に対応 16211-KAZ-000', 'shop' => 'ソウテン']),
+        pnItem('yahoo', 1540, ['name' => 'ホンダ純正 16211-KAZ-000 インシュレーター', 'shop' => 'バイクマン']),
+    ]);
+
+    $html = $this->get('/parts/number/16211-KAZ-000')->assertOk()->getContent();
+
+    expect($html)->toContain('純正')
+        ->toContain('社外・互換品')
+        ->toContain('純正品番に「対応」と書かれた商品です');
+});
+
+it('価格は「純正の最安」と「全体の最安」を分けて出す', function () {
+    $model = pnModel();
+    pnEbayPart($model);
+    pnSnapshot('16211-KAZ-000', now()->toDateString(), 900, [
+        pnItem('rakuten', 900, ['name' => '【互換品】インマニ 16211-KAZ-000 対応', 'shop' => 'ゼブランドショップ']),
+        pnItem('rakuten', 1571, ['name' => 'ホンダ純正 インシュレーター 16211-KAZ-000', 'shop' => 'ヒロチー商事']),
+    ]);
+
+    $html = $this->get('/parts/number/16211-KAZ-000')->assertOk()->getContent();
+
+    expect($html)->toContain('純正の最安')
+        ->toContain('&yen;1,571')
+        // 全体の最安（社外込み）は別に添える
+        ->toContain('&yen;900')
+        ->toContain('社外・互換品を含みます');
+});
+
+it('純正が見つからない品番は「社外・互換品を含む最安」と書く', function () {
+    $model = pnModel();
+    pnEbayPart($model);
+    pnSnapshot('16211-KAZ-000', now()->toDateString(), 900, [
+        pnItem('rakuten', 900, ['name' => 'uxcell インテークマニホールド 16211-KAZ-000 対応', 'shop' => 'uxcell japan']),
+    ]);
+
+    expect($this->get('/parts/number/16211-KAZ-000')->assertOk()->getContent())
+        ->toContain('純正は見つかりませんでした');
+});
+
+// ─────────────────────────────── 世代（型式）の確かさ3段
+
+it('ホンダ品番の中央3桁から、使われる型式を引ける', function () {
+    config(['honda_parts_codes' => ['KAZ' => ['MC22', 'NC31', 'NC39'], 'K64' => ['MC51']]]);
+
+    expect(App\Support\HondaPartsCode::of('16211-KAZ-000'))->toBe('KAZ')
+        ->and(App\Support\HondaPartsCode::of('16211kaz000'))->toBe(null)   // 区切りが無い形は読まない
+        ->and(App\Support\HondaPartsCode::of('5YR-H5540-00'))->toBe(null); // ヤマハの形
+
+    expect(App\Support\HondaPartsCode::frameCodes('16211-KAZ-000'))->toBe(['MC22', 'NC31', 'NC39'])
+        // 表に無い中央3桁は null（「分からない」。違うとは言わない）
+        ->and(App\Support\HondaPartsCode::frameCodes('30510-KT7-023'))->toBeNull();
+
+    expect(App\Support\HondaPartsCode::matches('16211-KAZ-000', ['NC31']))->toBeTrue()
+        ->and(App\Support\HondaPartsCode::matches('22210-K64-305', ['NC31']))->toBeFalse()
+        ->and(App\Support\HondaPartsCode::matches('30510-KT7-023', ['NC31']))->toBeNull();
+});
+
+it('型式が一致する車種と、要確認の車種を分けて出す', function () {
+    config([
+        'honda_parts_codes' => ['KAZ' => ['MC22', 'NC31', 'NC39']],
+        'ebay_model_aliases' => [
+            'cbr250rr-mc51' => ['aliases' => ['CBR250RR', 'MC51']],
+            'cb400super-four' => [
+                'aliases' => ['CB400SUPER FOUR', 'CB400SF', 'NC31'],
+                'frame_years' => ['NC31' => [1992, 1998]],
+            ],
+        ],
+    ]);
+
+    // 型式が合う車種（NC31）と、合わない車種（MC51）
+    $ok = pnModel('CB400SF', 'cb400super-four');
+    $ok->forceFill(['model_code' => 'ホンダ・NC31'])->save();
+    $ng = pnModel('CBR250RR', 'cbr250rr-mc51');
+    $ng->forceFill(['model_code' => 'ホンダ・8BK-MC51'])->save();
+
+    pnEbayPart($ok);
+    pnEbayPart($ng);
+
+    $html = $this->get('/parts/number/16211-KAZ-000')->assertOk()->getContent();
+
+    expect($html)->toContain('型式が一致')
+        ->toContain('要確認')
+        // 合わない車種は消さず、理由を添える
+        ->toContain('MC22・NC31・NC39 向けとして記録しています');
+});
+
+it('確認済みの車種は「MotoHubで確認済み」に入る', function () {
+    $model = pnModel('CB400SF', 'cb400sf');
+    ModelPart::create([
+        'bike_model_id' => $model->id,
+        'system' => 'engine',
+        'name_ja' => 'インシュレーター',
+        'maker' => 'ホンダ',
+        'kind' => 'genuine',
+        'part_number' => '16211-KAZ-000',
+        'part_number_normalized' => ModelPart::normalizePartNumber('16211-KAZ-000'),
+        'verified_at' => '2026-12-01',
+    ]);
+
+    expect($this->get('/parts/number/16211-KAZ-000')->assertOk()->getContent())
+        ->toContain('MotoHubで確認済み')
+        ->toContain('実物やパーツリストで確かめたものです');
+});
+
 it('6時間より古いeBayの出品は出さない（規約8.1(c)）', function () {
     $model = pnModel();
     $part = pnEbayPart($model);

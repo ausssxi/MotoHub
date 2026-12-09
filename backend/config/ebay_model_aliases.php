@@ -52,7 +52,20 @@ return [
     'cb250r' => ['CB250R', 'MC52'],
     'cb400-super' => ['Cb400 Super', 'NC42'],
     'cb400f' => ['CB400F', 'NC47'],
-    'cb400super-four' => ['CB400SUPER FOUR', 'NC42'],
+    // CB400SUPER FOUR（id=59）。1992年のNC31から2022年のNC42まで、全世代がこの1ページに載っている
+    // （在庫135台の内訳：NC31期40台 / NC39期8台 / NC42期35台・2026-12-10 実測）。
+    // ★ 「CB400SF」はどの世代でも使われる略称なので、型式が書かれた出品だけが世代まで決まる。
+    //   型式の販売年は frame_years に書いて ModelFrameYears に判断させる（世代別の車種ページは作らない）。
+    'cb400super-four' => [
+        'aliases' => ['CB400SUPER FOUR', 'CB400SF', 'NC31', 'NC39', 'NC42'],
+        // 根拠: NC31=1992-1998 / NC39=1999-2007（VTEC〜SPEC3）/ NC42=2008-（VTEC REVO）
+        'frame_years' => ['NC31' => [1992, 1998], 'NC39' => [1999, 2007], 'NC42' => [2008, null]],
+    ],
+    // ★ id=56「cb400four」は品番を付けない（空にしておく）。
+    //   1975年のCB400FOUR（ヨンフォア・型式 CB400F系）と、1997年〜のCB400FOUR（NC36）が
+    //   同じ名前で1ページに混ざっているため、出品がどちらの品番か決められない。
+    //   空の行にしておけば isCollectable() が false になり、parts:ebay-aliases --write でも残る。
+    'cb400four' => [],
     'cb400super-four-vtec-revo' => ['CB400SUPER FOUR VTEC REVO', 'NC42'],
     'cb400super-vtec-revo' => ['Cb400super Vtec Revo', 'NC42'],
     'cb650r' => ['CB650R', 'RH17'],

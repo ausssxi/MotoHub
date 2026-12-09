@@ -44,12 +44,27 @@
                 <h2 class="text-sm font-black text-gray-800 mb-3">価格</h2>
 
                 @if($page['cheapest'] !== null)
-                    <div class="flex items-end gap-3 flex-wrap">
-                        <span class="text-3xl font-black text-green-600">&yen;{{ number_format($page['cheapest']) }}</span>
-                        <span class="text-xs text-gray-500">
-                            {{ $page['snapshot_date'] }} 時点の最安（商品価格。送料は含みません）
-                        </span>
-                    </div>
+                    {{-- 純正の最安を先に出す。社外・互換品のほうが安いことが普通にあるため、
+                         全体の最安だけだと「純正の相場」と誤解される --}}
+                    @if(($page['genuine_cheapest'] ?? null) !== null)
+                        <div class="flex items-end gap-3 flex-wrap">
+                            <span class="bg-gray-900 text-white text-[10px] font-black px-2 py-0.5 rounded">純正の最安</span>
+                            <span class="text-3xl font-black text-green-600">&yen;{{ number_format($page['genuine_cheapest']) }}</span>
+                        </div>
+                        @if(($page['genuine_cheapest'] ?? null) !== $page['cheapest'])
+                        <p class="text-xs text-gray-500 mt-2">
+                            全体の最安は &yen;{{ number_format($page['cheapest']) }}（社外・互換品を含みます）
+                        </p>
+                        @endif
+                    @else
+                        <div class="flex items-end gap-3 flex-wrap">
+                            <span class="text-3xl font-black text-gray-800">&yen;{{ number_format($page['cheapest']) }}</span>
+                            <span class="text-xs text-gray-500">社外・互換品を含む最安です（純正は見つかりませんでした）</span>
+                        </div>
+                    @endif
+                    <p class="text-xs text-gray-500 mt-1">
+                        {{ $page['snapshot_date'] }} 時点・商品価格（送料は含みません）
+                    </p>
                 @else
                     <p class="text-sm text-gray-500">価格の記録はまだありません。</p>
                 @endif
@@ -117,23 +132,50 @@
                 @if($page['models'] === [])
                     <p class="text-sm text-gray-500">まだ分かっていません。</p>
                 @else
-                    <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        @foreach($page['models'] as $model)
-                        <li class="border border-gray-200 rounded-lg px-3 py-2.5">
-                            <a href="{{ $model['url'] }}" class="text-sm font-bold text-gray-800 hover:text-blue-600">
-                                {{ $model['maker'] }} {{ $model['name'] }}
-                            </a>
-                            <div class="flex items-center gap-2 mt-1">
-                                @if($model['parts_url'])
-                                <a href="{{ $model['parts_url'] }}" class="text-[11px] text-blue-600 hover:underline">パーツ・品番一覧</a>
+                    {{-- 確かさを3段に分ける。合わないものも消さず「要確認」として理由つきで出す
+                         （本当に複数世代で共通の品番があるため） --}}
+                    @foreach([
+                        'verified' => ['label' => 'MotoHubで確認済み', 'note' => '実物やパーツリストで確かめたものです。'],
+                        'frame_match' => ['label' => '型式が一致', 'note' => 'この品番が使われる型式と、車種の型式が一致しています。'],
+                        'unconfirmed' => ['label' => '要確認', 'note' => '出品のタイトルから拾ったもので、世代（型式）までは確かめていません。'],
+                    ] as $tier => $meta)
+                    @php($rows = array_values(array_filter($page['models'], fn ($m) => ($m['confidence'] ?? 'unconfirmed') === $tier)))
+                    @if($rows !== [])
+                    <div class="mt-3">
+                        <h3 class="text-xs font-black text-gray-600 flex items-center gap-2">
+                            @if($tier === 'verified')
+                                <span class="bg-gray-900 text-white text-[10px] font-black px-1.5 py-0.5 rounded">{{ $meta['label'] }}</span>
+                            @elseif($tier === 'frame_match')
+                                <span class="bg-gray-100 text-gray-700 text-[10px] font-black px-1.5 py-0.5 rounded">{{ $meta['label'] }}</span>
+                            @else
+                                <span class="border border-gray-300 text-gray-500 text-[10px] font-black px-1.5 py-0.5 rounded">{{ $meta['label'] }}</span>
+                            @endif
+                            <span class="font-normal text-gray-400">{{ count($rows) }}車種</span>
+                        </h3>
+                        <p class="text-[11px] text-gray-400 mt-0.5 mb-2">{{ $meta['note'] }}</p>
+                        <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            @foreach($rows as $model)
+                            <li class="border {{ $tier === 'unconfirmed' ? 'border-dashed border-gray-200' : 'border-gray-200' }} rounded-lg px-3 py-2.5">
+                                <a href="{{ $model['url'] }}" class="text-sm font-bold {{ $tier === 'unconfirmed' ? 'text-gray-600' : 'text-gray-800' }} hover:text-blue-600">
+                                    {{ $model['maker'] }} {{ $model['name'] }}
+                                </a>
+                                @if($model['confidence_note'] ?? null)
+                                <p class="text-[11px] text-gray-500 mt-1">{{ $model['confidence_note'] }}</p>
                                 @endif
-                                @if($model['stock'] > 0)
-                                <span class="text-[11px] text-gray-400">中古 {{ number_format($model['stock']) }}台</span>
-                                @endif
-                            </div>
-                        </li>
-                        @endforeach
-                    </ul>
+                                <div class="flex items-center gap-2 mt-1">
+                                    @if($model['parts_url'])
+                                    <a href="{{ $model['parts_url'] }}" class="text-[11px] text-blue-600 hover:underline">パーツ・品番一覧</a>
+                                    @endif
+                                    @if($model['stock'] > 0)
+                                    <span class="text-[11px] text-gray-400">中古 {{ number_format($model['stock']) }}台</span>
+                                    @endif
+                                </div>
+                            </li>
+                            @endforeach
+                        </ul>
+                    </div>
+                    @endif
+                    @endforeach
                 @endif
             </section>
 
@@ -146,8 +188,21 @@
                 </div>
                 <p class="text-xs text-gray-500 mb-3">{{ $page['snapshot_date'] }} 時点で取得したものです。価格・在庫は商品ページでご確認ください。</p>
 
+                {{-- 純正と社外・互換品を分けて並べる。同じ品番でも別の商品なので、混ぜて安さだけ比べさせない --}}
+                @foreach(['genuine' => '純正', 'aftermarket' => '社外・互換品'] as $group => $label)
+                {{-- ?? [] は古い形のキャッシュを読んでしまったときの保険（キーを増やしたら
+                     config の cache_version も上げること） --}}
+                @php($rows = $page['products_'.$group] ?? [])
+                @if($rows !== [])
+                <h3 class="text-xs font-black text-gray-600 mt-3 mb-1 flex items-center gap-2">
+                    {{ $label }}
+                    <span class="font-normal text-gray-400">{{ count($rows) }}件</span>
+                    @if($group === 'aftermarket')
+                    <span class="font-normal text-[10px] text-gray-400">純正品番に「対応」と書かれた商品です。適合は商品ページでご確認ください</span>
+                    @endif
+                </h3>
                 <ul class="divide-y divide-gray-100">
-                    @foreach($page['products'] as $item)
+                    @foreach($rows as $item)
                     <li class="flex items-center gap-3 py-3">
                         <div class="shrink-0 w-14 h-14 bg-gray-100 rounded-lg overflow-hidden flex items-center justify-center">
                             @if($item['image'] ?? '')
@@ -177,6 +232,8 @@
                     </li>
                     @endforeach
                 </ul>
+                @endif
+                @endforeach
             </section>
             @endif
 

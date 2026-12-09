@@ -381,9 +381,12 @@ final class PartPriceCompareService
     {
         $items = array_values(array_filter($items, fn (array $i) => ($i['price'] ?? 0) > 0));
 
-        // 純正かどうかは商品名から毎回付け直す（判定を直したとき、保存済みのスナップショットにも効く）
+        // 純正かどうかは商品名と店名から毎回付け直す（判定を直したとき、保存済みのスナップショットにも効く）
         $items = array_map(function (array $item): array {
-            $item['is_genuine'] = PartGenuine::isGenuine((string) ($item['name'] ?? ''));
+            $item['is_genuine'] = PartGenuine::isGenuine(
+                (string) ($item['name'] ?? ''),
+                (string) ($item['shop'] ?? '')
+            );
 
             return $item;
         }, $items);
