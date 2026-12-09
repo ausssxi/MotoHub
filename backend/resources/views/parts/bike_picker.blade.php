@@ -29,6 +29,11 @@
                 <p class="mt-2 text-sm text-muted">車種を選ぶと、部位から部品を探せるパーツマップへ移動します（{{ number_format($models->count()) }}車種・掲載台数の多い順）。</p>
             </header>
 
+            {{-- 品番が分かっているなら、車種を選ばずに価格比較へ行けるようにする --}}
+            <div class="mb-6">
+                @include('parts.partials.partnum_search')
+            </div>
+
             @if($models->isEmpty())
                 <p class="rounded-2xl border border-line bg-white px-5 py-8 text-center text-sm text-muted">登録されている車種がありません。</p>
             @else

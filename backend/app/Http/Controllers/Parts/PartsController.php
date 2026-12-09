@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\BikeModel;
 use App\Services\Parts\PartPriceCompareService;
 use App\Services\Parts\PartsCodeExtractor;
+use App\Services\Parts\PartSummary;
 use App\Support\MallSearchLink;
 use App\Support\PartNumber;
 use App\Support\RakutenRateGate;
@@ -461,14 +462,26 @@ class PartsController extends Controller
             snapshot: in_array($searchType, ['jan', 'partnum'], true),
         );
 
-        // モール別は価格の安い順（画面の「楽天の最安」「Yahoo!の最安」が実際の最安になるように）
-        $rakutenItems = $result['rakuten'];
-        $yahooItems = $result['yahoo'];
+        // 純正だけに絞る（?genuine=1）。同じ品番で純正と互換品が並ぶため
+        $genuineOnly = $request->boolean('genuine');
 
-        // 最安値は価格そのものの最小。送料の金額はAPIに無いので、推定の総額では並べない
-        $best = $result['cheapest'] !== null
-            ? $result['cheapest'] + ['source' => $result['cheapest']['mall']]
+        // モール別は価格の安い順（画面の「楽天の最安」「Yahoo!の最安」が実際の最安になるように）
+        $rakutenItems = $genuineOnly ? $this->onlyGenuine($result['rakuten']) : $result['rakuten'];
+        $yahooItems = $genuineOnly ? $this->onlyGenuine($result['yahoo']) : $result['yahoo'];
+
+        // 最安値は価格そのものの最小。送料の金額はAPIに無いので、推定の総額では並べない。
+        // 「純正の最安」は絞り込みの有無に関わらず全体から計算する（純正と互換品の差が分かるように）
+        $best = $this->withSource($genuineOnly ? ($result['genuine_cheapest'] ?? null) : $result['cheapest']);
+        $genuineBest = $this->withSource($result['genuine_cheapest'] ?? null);
+        $overallBest = $this->withSource($result['cheapest']);
+
+        // 画面に出す説明は自分で作る（他店の商品説明は載せない）。
+        // 品番・JANのときだけ。キーワード検索では「品番 マフラー」のような変な行になるため。
+        $partSummary = in_array($searchType, ['jan', 'partnum'], true)
+            ? PartSummary::text($result['code'], $result['items'])
             : null;
+
+        $genuineCount = count(array_filter($result['items'], fn ($i) => $i['is_genuine'] ?? false));
 
         // Amazon検索URL（JAN or 品番 or keyword）。組み立ては App\Support\MallSearchLink に集約。
         $amazonQuery = $jan ?: $partnum ?: $keyword;
@@ -486,14 +499,21 @@ class PartsController extends Controller
             $categoryImages[$cat['slug']] = $cachedItems[0]['image'] ?? null;
         }
 
-        // 人気車種の画像
+        // 人気車種の画像。
+        // ★ 名前の照合は name（正規化済みの小文字名）で行い、画面に出すのは display_label。
+        //   name をそのまま出すと「cbr250rr」「ct125」のように小文字で並ぶ。
         $popularBikeNames = ['CBR250RR', 'PCX', 'レブル250', 'スーパーカブ', 'モンキー125',
             'CT125', 'YZF-R25', 'Ninja250', 'Z900RS', 'MT-07'];
         $bikeCards = BikeModel::with('representativeListing')
+            ->whereNull('merged_into_id')
             ->whereIn('name', $popularBikeNames)
             ->get()
-            ->map(fn ($bike) => ['name' => $bike->name, 'image_url' => $bike->image_url])
-            ->sortBy(fn ($b) => array_search($b['name'], $popularBikeNames))
+            ->map(fn ($bike) => [
+                'name' => $bike->display_label,
+                'search_name' => $bike->name,
+                'image_url' => $bike->image_url,
+            ])
+            ->sortBy(fn ($b) => array_search($b['search_name'], $popularBikeNames))
             ->values()
             ->all();
 
@@ -507,10 +527,54 @@ class PartsController extends Controller
             'best' => $best,
             'amazonUrl' => $amazonUrl,
             'partLinks' => $partLinks,
+            'partSummary' => $partSummary,
+            'genuineOnly' => $genuineOnly,
+            'genuineCount' => $genuineCount,
+            'genuineBest' => $genuineBest,
+            'overallBest' => $overallBest,
             'fromSnapshot' => $result['from_snapshot'],
             'snapshotDate' => $result['snapshot_date'],
             'categoryImages' => $categoryImages,
             'bikeCards' => $bikeCards,
         ]);
+    }
+
+    /**
+     * 「品番で探す」の入口（/parts/lookup?code=...）。
+     *
+     * 入力が品番・JANの形なら価格比較ページへ、そうでなければ通常のキーワード検索へ送る。
+     * 判定を1か所に寄せるため、フォームの action は全部このURLにしている。
+     */
+    public function lookup(Request $request)
+    {
+        $request->validate(['code' => 'nullable|string|max:60']);
+
+        $code = trim((string) $request->input('code'));
+        if ($code === '') {
+            return redirect()->route('parts.index');
+        }
+
+        if (PartNumber::isJan($code)) {
+            return redirect()->route('parts.compare', ['jan' => PartNumber::normalize($code)]);
+        }
+
+        if (PartNumber::looksLike($code)) {
+            return redirect()->route('parts.compare', ['partnum' => PartNumber::normalize($code)]);
+        }
+
+        // 品番の形でなければ、いつものキーワード検索（/parts?keyword=... は自動で検索が走る）
+        return redirect()->route('parts.index', ['keyword' => $code]);
+    }
+
+    /** 純正だけに絞る。 */
+    private function onlyGenuine(array $items): array
+    {
+        return array_values(array_filter($items, fn (array $i) => $i['is_genuine'] ?? false));
+    }
+
+    /** 画面が使う 'source'（モール名）を足す。 */
+    private function withSource(?array $item): ?array
+    {
+        return $item !== null ? $item + ['source' => $item['mall']] : null;
     }
 }

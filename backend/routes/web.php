@@ -541,6 +541,8 @@ Route::get('/ar', [ArController::class, 'index'])->name('ar.index');
 // パーツ検索（楽天市場・Yahoo!ショッピングAPI）
 Route::get('/parts', [PartsController::class, 'index'])->name('parts.index');
 Route::get('/parts/search', [PartsController::class, 'search'])->name('parts.search');
+// 「品番で探す」の入口。品番・JANなら /parts/compare、それ以外は /parts?keyword= へ振り分ける。
+Route::get('/parts/lookup', [PartsController::class, 'lookup'])->name('parts.lookup');
 // メーカー → 車種 → その車種のパーツマップ（/bikes/{メーカー}/{車種}/parts）への中間ページ。noindex。
 Route::get('/parts/bikes/{mfrSlug}', [\App\Http\Controllers\Parts\PartsBikePickerController::class, 'show'])
     ->where('mfrSlug', '[a-z][a-z0-9\-]*')

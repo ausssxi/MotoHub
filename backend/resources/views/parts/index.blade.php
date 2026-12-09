@@ -16,10 +16,15 @@
             </div>
         </section>
 
+        {{-- 品番で探す（一番上）。品番・JANなら価格比較ページへ直行する --}}
+        <section aria-label="品番で探す" class="max-w-5xl mx-auto px-4 -mt-6">
+            @include('parts.partials.partnum_search')
+        </section>
+
         {{-- 車種から探す（メインの導線）。
              メーカー → 車種 → その車種のパーツマップ（部位から探す）へ送る。
              キーワード検索は下に残す。 --}}
-        <section aria-labelledby="parts-by-bike-title" class="max-w-5xl mx-auto px-4 -mt-6">
+        <section aria-labelledby="parts-by-bike-title" class="max-w-5xl mx-auto px-4 mt-4">
             <div class="rounded-xl bg-white p-5 shadow-lg sm:p-6">
                 <h2 id="parts-by-bike-title" class="text-lg font-black text-gray-900">車種から探す</h2>
                 <p class="mt-1 text-sm text-gray-500">メーカーを選ぶと車種の一覧が出ます。車種を選ぶと、バイクの絵から部位ごとに部品を探せます。</p>
@@ -381,6 +386,14 @@
                             </label>
                         </div>
 
+                        {{-- 純正（品番で検索したとき、純正と互換品・社外品が並ぶため） --}}
+                        <div class="mb-4 border-t border-gray-100 pt-4">
+                            <h4 class="text-xs font-bold text-gray-600 mb-2">純正</h4>
+                            <label class="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                                <input type="checkbox" id="filter-genuine" class="rounded border-gray-300"> 純正のみ
+                            </label>
+                        </div>
+
                         {{-- リセット --}}
                         <div class="border-t border-gray-100 pt-3">
                             <button type="button" id="filter-reset-btn" class="text-xs font-bold text-blue-600 hover:text-blue-800 transition-colors">
@@ -461,6 +474,7 @@
         const filterToggleBtn = document.getElementById('filter-toggle-btn');
         const sortSelect = document.getElementById('sort-select');
         const filterFreeShipping = document.getElementById('filter-free-shipping');
+        const filterGenuine = document.getElementById('filter-genuine');
         const filterResetBtn = document.getElementById('filter-reset-btn');
         const filterActiveEl = document.getElementById('filter-active');
         const filteredCountEl = document.getElementById('filtered-count');
@@ -609,6 +623,11 @@
             } else {
                 postageBadge = '<span class="inline-block px-1.5 py-0.5 bg-gray-100 text-gray-500 text-[10px] font-bold rounded">送料は商品ページで確認</span>';
             }
+            // 純正バッジ（サーバー側の判定 is_genuine をそのまま使う）
+            const isGenuine = item.is_genuine === true;
+            const genuineBadge = isGenuine
+                ? '<span class="inline-block px-1.5 py-0.5 bg-gray-900 text-white text-[10px] font-black rounded">純正</span>'
+                : '';
             const mallBadge = item.mall === 'yahoo'
                 ? '<span class="inline-block px-1.5 py-0.5 bg-blue-100 text-blue-600 text-[10px] font-black rounded">Yahoo!</span>'
                 : (item.mall === 'rakuten'
@@ -672,6 +691,7 @@
             card.dataset.price = item.price || 0;
             // 「送料無料のみ」フィルタ用。postage_flag の0/1を直接見ない（意味が逆で誤作動していた）
             card.dataset.freeShipping = isFreeShipping ? '1' : '0';
+            card.dataset.genuine = isGenuine ? '1' : '0';
             card.dataset.review = item.review_avg || 0;
             card.innerHTML = `
                 <div class="aspect-square bg-gray-100 flex items-center justify-center overflow-hidden">
@@ -686,6 +706,7 @@
                     <div class="mt-auto">
                         <div class="flex items-center gap-2 flex-wrap mb-1">
                             ${mallBadge}
+                            ${genuineBadge}
                             <p class="text-lg font-black text-red-600">&yen;${price}</p>
                             ${postageBadge}
                             ${pointBadge}
@@ -758,6 +779,7 @@
         function applyFilters() {
             const checkedPrices = Array.from(document.querySelectorAll('.filter-price:checked')).map(cb => cb.value);
             const freeOnly = filterFreeShipping.checked;
+            const genuineOnly = filterGenuine.checked;
             const sortBy = sortSelect.value;
             const cards = Array.from(resultGrid.children);
             let visibleCount = 0;
@@ -765,6 +787,7 @@
             cards.forEach(card => {
                 const price = parseInt(card.dataset.price) || 0;
                 const isFree = card.dataset.freeShipping === '1';
+                const isGenuineCard = card.dataset.genuine === '1';
                 let show = true;
 
                 if (checkedPrices.length > 0) {
@@ -777,6 +800,7 @@
                 }
 
                 if (show && freeOnly && !isFree) show = false;
+                if (show && genuineOnly && !isGenuineCard) show = false;
 
                 card.style.display = show ? '' : 'none';
                 if (show) visibleCount++;
@@ -800,7 +824,7 @@
                 allCards.forEach(card => resultGrid.appendChild(card));
             }
 
-            if (checkedPrices.length > 0 || freeOnly) {
+            if (checkedPrices.length > 0 || freeOnly || genuineOnly) {
                 filteredCountEl.textContent = visibleCount;
                 totalLoadedCountEl.textContent = cards.length;
                 filterActiveEl.classList.remove('hidden');
@@ -811,11 +835,13 @@
 
         document.querySelectorAll('.filter-price').forEach(cb => cb.addEventListener('change', applyFilters));
         filterFreeShipping.addEventListener('change', applyFilters);
+        filterGenuine.addEventListener('change', applyFilters);
         sortSelect.addEventListener('change', applyFilters);
 
         filterResetBtn.addEventListener('click', () => {
             document.querySelectorAll('.filter-price').forEach(cb => cb.checked = false);
             filterFreeShipping.checked = false;
+            filterGenuine.checked = false;
             sortSelect.value = 'default';
             applyFilters();
         });
@@ -890,6 +916,7 @@
             // Reset filters on new search
             document.querySelectorAll('.filter-price').forEach(cb => cb.checked = false);
             filterFreeShipping.checked = false;
+            filterGenuine.checked = false;
             sortSelect.value = 'default';
             filterActiveEl.classList.add('hidden');
 

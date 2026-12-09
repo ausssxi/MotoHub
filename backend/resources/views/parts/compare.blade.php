@@ -17,8 +17,8 @@
         $rakutenRest  = array_slice($rakutenItems, 1);
         $yahooRest    = array_slice($yahooItems, 1);
         $hasRest      = count($rakutenRest) > 0 || count($yahooRest) > 0;
-        $commonCaption     = $rakutenBest['caption'] ?? '';
-        $commonCaptionFull = $rakutenBest['caption_full'] ?? '';
+        // ★ 商品説明は出さない。他店（出品者）の文章だから。
+        //   代わりに partSummary（メーカー名＋部品名＋品番だけの1行）をコントローラで作っている。
         $commonJan         = $rakutenBest['jan_code'] ?? $jan ?? '';
         $commonPartNumber  = $rakutenBest['part_number'] ?? $partNumber ?? '';
     @endphp
@@ -45,8 +45,8 @@
         </section>
 
         <div class="max-w-5xl mx-auto px-4 py-6 space-y-6">
-            {{-- 共通: 品番・JAN・商品説明 --}}
-            @if($commonCaption || $commonJan || $commonPartNumber)
+            {{-- 共通: 品番・JAN・この部品の短い説明（MotoHubが作った1行。他店の商品説明は載せない） --}}
+            @if(($partSummary ?? null) || $commonJan || $commonPartNumber)
             <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 sm:p-5">
                 @if($commonPartNumber || $commonJan)
                 <div class="flex items-center gap-2 flex-wrap mb-2">
@@ -58,14 +58,8 @@
                     @endif
                 </div>
                 @endif
-                @if($commonCaption)
-                <div x-data="{ open: false }" class="text-xs text-gray-600 leading-relaxed">
-                    <p x-show="!open" class="line-clamp-3">{{ $commonCaption }}@if(mb_strlen($commonCaptionFull) > 200)...@endif</p>
-                    @if(mb_strlen($commonCaptionFull) > 200)
-                    <p x-show="open" x-cloak>{{ $commonCaptionFull }}</p>
-                    <button @click="open = !open" class="text-blue-500 hover:underline text-[10px] font-bold mt-1" x-text="open ? '閉じる' : 'もっと見る'"></button>
-                    @endif
-                </div>
+                @if($partSummary ?? null)
+                <p class="text-sm font-bold text-gray-700">{{ $partSummary }}</p>
                 @endif
             </div>
             @endif
@@ -86,6 +80,18 @@
                     </span>
                     @include('parts.partials.shipping_badge', ['shipping' => $best['shipping'] ?? null])
                 </div>
+                {{-- 純正の最安を別に出す。同じ品番で純正と互換品が並ぶので、
+                     「全体の最安」だけだと互換品の値段を純正の相場と誤解されるため --}}
+                @if(($genuineBest ?? null) && ($overallBest ?? null) && $genuineBest['price'] !== $overallBest['price'])
+                <div class="mt-3 pt-3 border-t border-gray-100 flex items-center gap-3 flex-wrap">
+                    <span class="bg-gray-900 text-white text-[10px] font-black px-2 py-0.5 rounded">純正の最安</span>
+                    <span class="text-lg font-black text-gray-800">&yen;{{ number_format($genuineBest['price']) }}</span>
+                    <span class="text-xs text-gray-500">{{ $genuineBest['shop'] }}</span>
+                    <span class="text-[10px] text-gray-400">
+                        （全体の最安 &yen;{{ number_format($overallBest['price']) }} は互換品・社外品を含みます）
+                    </span>
+                </div>
+                @endif
                 {{-- 送料の金額はモールのAPIから取れないため、総額では比較していないことを明記する --}}
                 <p class="text-[10px] text-gray-400 mt-2">
                     商品価格での比較です（送料は含みません）。送料の有無はバッジのとおりで、金額は各商品ページでご確認ください。
@@ -93,6 +99,26 @@
                         価格は {{ $snapshotDate ?? '' }} 時点に取得したものです。
                     @endif
                 </p>
+            </div>
+            @endif
+
+            {{-- 純正だけに絞る（JSなしで動くようURLのクエリで切り替える） --}}
+            @if(($genuineCount ?? 0) > 0)
+            <div class="flex items-center justify-between gap-3 flex-wrap bg-white rounded-xl border border-gray-100 px-4 py-3">
+                <p class="text-xs text-gray-600">
+                    同じ品番でも<strong>純正</strong>と互換品・社外品が並びます（純正 {{ $genuineCount }}件）。
+                </p>
+                @if($genuineOnly ?? false)
+                    <a href="{{ request()->fullUrlWithQuery(['genuine' => null]) }}"
+                        class="shrink-0 inline-flex items-center gap-1.5 bg-gray-900 text-white text-xs font-bold px-3 py-2 rounded-lg hover:bg-gray-800 transition-colors">
+                        純正のみ：ON（すべて表示に戻す）
+                    </a>
+                @else
+                    <a href="{{ request()->fullUrlWithQuery(['genuine' => 1]) }}"
+                        class="shrink-0 inline-flex items-center gap-1.5 bg-white border border-gray-300 text-gray-700 text-xs font-bold px-3 py-2 rounded-lg hover:border-gray-400 transition-colors">
+                        純正のみ表示
+                    </a>
+                @endif
             </div>
             @endif
 
@@ -123,6 +149,7 @@
                             @if($best && $best['source'] === 'rakuten' && $best['price'] === $rakutenBest['price'])
                                 <span class="text-[10px] font-bold text-green-600">最安値</span>
                             @endif
+                            @include('parts.partials.genuine_badge', ['isGenuine' => $rakutenBest['is_genuine'] ?? false])
                             @include('parts.partials.shipping_badge', ['shipping' => $rakutenBest['shipping'] ?? null])
                             @if(($rakutenBest['point_rate'] ?? 1) > 1)
                                 <span class="inline-block px-1.5 py-0.5 bg-red-100 text-red-600 text-[10px] font-bold rounded">ポイント{{ $rakutenBest['point_rate'] }}倍</span>
@@ -166,6 +193,7 @@
                             @if($best && $best['source'] === 'yahoo' && $best['price'] === $yahooBest['price'])
                                 <span class="text-[10px] font-bold text-green-600">最安値</span>
                             @endif
+                            @include('parts.partials.genuine_badge', ['isGenuine' => $yahooBest['is_genuine'] ?? false])
                             @include('parts.partials.shipping_badge', ['shipping' => $yahooBest['shipping'] ?? null])
                         </div>
                         @if($yahooBest['review_count'] > 0)
@@ -240,6 +268,7 @@
                                 </div>
                                 <div class="flex items-center gap-1.5 flex-wrap">
                                     <p class="text-[10px] text-gray-400">{{ $item['shop'] }}</p>
+                                    @include('parts.partials.genuine_badge', ['isGenuine' => $item['is_genuine'] ?? false])
                                     @include('parts.partials.shipping_badge', ['shipping' => $item['shipping'] ?? null])
                                     @if(($item['point_rate'] ?? 1) > 1)
                                     <span class="inline-block px-1 py-0.5 bg-red-100 text-red-600 text-[9px] font-bold rounded">P{{ $item['point_rate'] }}倍</span>
@@ -282,6 +311,7 @@
                                 </div>
                                 <div class="flex items-center gap-1.5 flex-wrap">
                                     <p class="text-[10px] text-gray-400">{{ $item['shop'] }}</p>
+                                    @include('parts.partials.genuine_badge', ['isGenuine' => $item['is_genuine'] ?? false])
                                     @include('parts.partials.shipping_badge', ['shipping' => $item['shipping'] ?? null])
                                 </div>
                             </div>
@@ -544,6 +574,7 @@
                 <h3 class="text-sm font-black text-gray-800 mb-3">車種からパーツを探す</h3>
                 <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                     @foreach($bikeCards as $bike)
+                    {{-- 表示・検索語ともに display_label（DBの name は小文字なのでそのまま出さない） --}}
                     <a href="{{ route('parts.index', ['keyword' => $bike['name']]) }}"
                        class="bg-white rounded-xl border border-gray-100 overflow-hidden hover:shadow-md hover:border-blue-200 transition-all group">
                         <div class="aspect-[4/3] bg-gray-50 overflow-hidden flex items-center justify-center">

@@ -33,6 +33,13 @@ beforeEach(function () {
     config()->set('services.amazon.associate_tag', 'motohub-22');
 });
 
+/** メーカー（name は fillable に無いので forceCreate で作る） */
+function pcMaker(): App\Models\Manufacturer
+{
+    return App\Models\Manufacturer::where('slug', 'honda')->first()
+        ?? App\Models\Manufacturer::forceCreate(['name' => 'ホンダ', 'slug' => 'honda']);
+}
+
 function rakutenItem(array $overrides = []): array
 {
     return ['Item' => array_merge([
@@ -294,4 +301,147 @@ it('価格比較ページも各モール30件を取りに行く', function () {
 
     Http::assertSent(fn ($request) => ! str_contains($request->url(), 'openapi.rakuten.co.jp')
         || (int) $request['hits'] === 30);
+});
+
+// ─────────────────────────────── 他店の商品説明を載せない
+
+it('他店の商品説明は出さず、自分で作った1行を出す', function () {
+    fakeMalls();
+
+    $html = $this->get('/parts/compare?partnum=16211-KAZ-000')->assertOk()->getContent();
+
+    // 出品者（ショップ）が書いた説明文は1文字も出さない
+    expect($html)->not->toContain('のインシュレーターです')
+        // 代わりに「メーカー名＋部品名／品番」の1行
+        ->toContain('ホンダ純正 インシュレーター／品番 16211-KAZ-000');
+});
+
+it('説明の1行はメーカー名と部品名を純正の商品名から作る', function () {
+    $items = [
+        ['name' => 'ホンダ純正 インシュレーター キャブレター 16211-KAZ-000', 'price' => 1571],
+        ['name' => '【即納】 ホンダ純正 インシュレーター キャブレター 16211-KAZ-000 HD店', 'price' => 1571],
+        // 互換品は部品名の材料にしない（長い商品名に引っぱられるため）
+        ['name' => 'Motoforti オートバイキャブレター インテークマニホールドブーツジョイント 16211-KAZ-000', 'price' => 1888],
+    ];
+
+    expect(App\Services\Parts\PartSummary::text('16211-KAZ-000', $items))
+        ->toBe('ホンダ純正 インシュレーター（キャブレター）／品番 16211-KAZ-000');
+
+    // 部品名が取れないときは出さない（無理に当てない）。
+    // メーカーは品番の形から分かるので、ホンダの形なら「ホンダ純正」までは出す
+    expect(App\Services\Parts\PartSummary::text('99999-ZZZ-000', []))
+        ->toBe('ホンダ純正／品番 99999-ZZZ-000');
+
+    // 形からもメーカーが分からなければ品番だけ
+    expect(App\Services\Parts\PartSummary::text('11-22-33', []))
+        ->toBe('品番 11-22-33');
+});
+
+// ─────────────────────────────── 純正かどうか
+
+it('純正とそれ以外を商品名で見分ける', function () {
+    expect(App\Support\PartGenuine::isGenuine('ホンダ純正 インシュレーター 16211-KAZ-000'))->toBeTrue()
+        ->and(App\Support\PartGenuine::isGenuine('HONDA Genuine Insulator'))->toBeTrue();
+
+    expect(App\Support\PartGenuine::isGenuine('Motoforti インテークマニホールド'))->toBeFalse()
+        ->and(App\Support\PartGenuine::isGenuine('【互換品】ホンダ純正品番 16211-KAZ-000 対応'))->toBeFalse()
+        ->and(App\Support\PartGenuine::isGenuine('並行輸入品 ヤマハ CDI'))->toBeFalse()
+        ->and(App\Support\PartGenuine::isGenuine('EnergyPrice インシュレーター 社外品'))->toBeFalse();
+});
+
+/** 互換品のほうが安い状況（純正の最安と全体の最安が分かれる）を作る */
+function fakeMallsWithAftermarket(): void
+{
+    Http::swap(new Illuminate\Http\Client\Factory);
+    Http::preventStrayRequests();
+    Http::fake([
+        'openapi.rakuten.co.jp/*' => Http::response([
+            'count' => 2,
+            'pageCount' => 1,
+            'Items' => [
+                rakutenItem(),  // ホンダ純正 1,571円
+                rakutenItem(['itemName' => 'Motoforti 【互換品】インテークマニホールド 16211-KAZ-000', 'itemPrice' => 900, 'shopCode' => 'aftershop', 'itemUrl' => 'https://item.rakuten.co.jp/aftershop/1/']),
+            ],
+        ]),
+        'shopping.yahooapis.jp/*' => Http::response(['totalResultsAvailable' => 0, 'hits' => []]),
+    ]);
+}
+
+it('純正バッジと「純正のみ」の絞り込みを出し、純正の最安を別に見せる', function () {
+    fakeMallsWithAftermarket();
+
+    $html = $this->get('/parts/compare?partnum=16211-KAZ-000')->assertOk()->getContent();
+
+    expect($html)->toContain('純正')
+        ->toContain('純正のみ表示')
+        ->toContain('純正の最安')
+        ->toContain('&yen;1,571')      // 純正の最安
+        ->toContain('&yen;900');       // 全体の最安（互換品）
+
+    // 純正のみに絞ると互換品は出ない
+    $only = $this->get('/parts/compare?partnum=16211-KAZ-000&genuine=1')->assertOk()->getContent();
+
+    expect($only)->toContain('ホンダ純正')
+        ->not->toContain('Motoforti');
+});
+
+it('品番検索のJSONに純正かどうかを入れる', function () {
+    fakeMallsWithAftermarket();
+
+    $items = collect($this->getJson('/parts/search?keyword=16211-KAZ-000')->assertOk()->json('items'))
+        ->keyBy('price');
+
+    expect($items[1571]['is_genuine'])->toBeTrue()
+        ->and($items[900]['is_genuine'])->toBeFalse();
+});
+
+// ─────────────────────────────── 「品番で探す」の入口
+
+it('品番で探すの入力は、品番なら価格比較ページへ送る', function () {
+    $this->get('/parts/lookup?code=16211-kaz-000')
+        ->assertRedirect('/parts/compare?partnum=16211-KAZ-000');
+
+    $this->get('/parts/lookup?code=4580168670305')
+        ->assertRedirect('/parts/compare?jan=4580168670305');
+});
+
+it('品番の形でなければ、いつものキーワード検索へ送る', function () {
+    $this->get('/parts/lookup?code='.urlencode('マフラー'))
+        ->assertRedirect('/parts?keyword='.urlencode('マフラー'));
+
+    $this->get('/parts/lookup?code=')->assertRedirect('/parts');
+});
+
+it('品番で探すの入力欄が /parts とメーカー別ページの上にある', function () {
+    fakeMalls();
+
+    expect($this->get('/parts')->assertOk()->getContent())
+        ->toContain('品番で探す')
+        ->toContain('name="code"')
+        ->toContain(route('parts.lookup'));
+
+    pcMaker();
+
+    expect($this->get('/parts/bikes/honda')->assertOk()->getContent())
+        ->toContain('品番で探す')
+        ->toContain('name="code"');
+});
+
+// ─────────────────────────────── 車種カードの表記
+
+it('車種カードは display_label で出す（小文字のnameを出さない）', function () {
+    fakeMalls();
+
+    $mfr = pcMaker();
+    App\Models\BikeModel::forceCreate([
+        'manufacturer_id' => $mfr->id,
+        // 照合は name（本番は大文字小文字を区別しない）、表示は display_name
+        'name' => 'CT125',
+        'display_name' => 'CT125ハンターカブ',
+        'slug' => 'ct125-'.bin2hex(random_bytes(3)),
+    ]);
+
+    $html = $this->get('/parts/compare?partnum=16211-KAZ-000')->assertOk()->getContent();
+
+    expect($html)->toContain('CT125ハンターカブ');
 });

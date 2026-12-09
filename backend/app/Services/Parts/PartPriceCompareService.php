@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Parts;
 
 use App\Models\PartPriceSnapshot;
+use App\Support\PartGenuine;
 use App\Support\PartNumber;
 use App\Support\RakutenRateGate;
 use App\Support\YahooRateGate;
@@ -55,6 +56,7 @@ final class PartPriceCompareService
      *     rakuten: array<int, array<string, mixed>>,
      *     yahoo: array<int, array<string, mixed>>,
      *     cheapest: ?array<string, mixed>,
+     *     genuine_cheapest: ?array<string, mixed>,
      *     obtained: array{rakuten: bool, yahoo: bool},
      *     errors: array<string, string>,
      *     from_snapshot: bool,
@@ -379,6 +381,13 @@ final class PartPriceCompareService
     {
         $items = array_values(array_filter($items, fn (array $i) => ($i['price'] ?? 0) > 0));
 
+        // 純正かどうかは商品名から毎回付け直す（判定を直したとき、保存済みのスナップショットにも効く）
+        $items = array_map(function (array $item): array {
+            $item['is_genuine'] = PartGenuine::isGenuine((string) ($item['name'] ?? ''));
+
+            return $item;
+        }, $items);
+
         // 一覧の並びは「価格の安い順」。
         // ★ 以前は送料無料を先に出していたが、実データでは送料無料の商品が多く、
         //   本当の最安（送料が設定なしの商品）が一覧の10件目以降に沈んでしまった。
@@ -393,12 +402,22 @@ final class PartPriceCompareService
         $rakuten = array_values(array_filter($byPrice, fn (array $i) => $i['mall'] === 'rakuten'));
         $yahoo = array_values(array_filter($byPrice, fn (array $i) => $i['mall'] === 'yahoo'));
 
+        // 純正の最安（純正と互換品が同じ品番で並ぶので、全体の最安とは別に出す）
+        $genuineCheapest = null;
+        foreach ($byPrice as $item) {
+            if ($item['is_genuine'] ?? false) {
+                $genuineCheapest = $item;
+                break;
+            }
+        }
+
         return [
             'code' => $code,
             'items' => $items,
             'rakuten' => $rakuten,
             'yahoo' => $yahoo,
             'cheapest' => $cheapest,
+            'genuine_cheapest' => $genuineCheapest,
             'obtained' => $obtained,
             'errors' => $this->lastErrors,
             'from_snapshot' => $fromSnapshot,
