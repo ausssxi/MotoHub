@@ -4,7 +4,7 @@ MotoHub（https://motohub.jp）から MOTO MATCH（https://motomatch.biridian.co
 **車種の一覧**と**週次の集計**を JSON で提供します。
 
 - 提供するのは **集計値だけ**です。個々の中古車（出品）のデータは含みません。
-  出品情報は各掲載元（グーバイク・BDS 等）のものなので、MotoHub から再配布しません。
+  出品情報は各掲載元のものなので、MotoHub から再配布しません。
 - 同梱のサンプル
   - `models-sample.json` … 車種一覧（5車種ぶん）
   - `weekly-stats-sample.json` … 週次の集計（5車種ぶん・年式別の内訳つき）
