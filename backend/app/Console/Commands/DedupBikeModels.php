@@ -76,7 +76,7 @@ final class DedupBikeModels extends Command
             ->get();
 
         $groups = $models
-            ->groupBy(fn (BikeModel $m) => $m->manufacturer_id . '|' . $this->normalizeKey((string) $m->name))
+            ->groupBy(fn (BikeModel $m) => $m->manufacturer_id.'|'.$this->normalizeKey((string) $m->name))
             ->filter(fn (Collection $g) => $g->count() > 1);
 
         if ($this->option('group') !== null) {
@@ -91,11 +91,11 @@ final class DedupBikeModels extends Command
 
             $manualReasons = [];
             if ($distinctDisp->count() > 1) {
-                $manualReasons[] = '排気量不一致(' . $distinctDisp->sort()->implode('/') . ')';
+                $manualReasons[] = '排気量不一致('.$distinctDisp->sort()->implode('/').')';
             }
             $softNotes = [];
             if ($distinctCat->count() > 1) {
-                $softNotes[] = 'カテゴリ不一致(' . $distinctCat->sort()->implode('/') . ')';
+                $softNotes[] = 'カテゴリ不一致('.$distinctCat->sort()->implode('/').')';
             }
 
             return [
@@ -132,6 +132,7 @@ final class DedupBikeModels extends Command
             if (! $e['auto'] && ! $this->option('force')) {
                 $this->warn("スキップ(manual): {$canonical->name} [".implode(',', $e['reasons']).'] — --force で統合可');
                 $skipped++;
+
                 continue;
             }
 
@@ -149,6 +150,7 @@ final class DedupBikeModels extends Command
                 }
                 if ($ans === 'n') {
                     $skipped++;
+
                     continue;
                 }
                 if ($ans === 'a') {
@@ -262,7 +264,11 @@ final class DedupBikeModels extends Command
             $this->assignSurvivorSlug($canonical, $dupes);
 
             // dupe を統合済みに（= 301シグナル＋一覧除外）。slug は assignSurvivorSlug で必要分のみ空けた
-            BikeModel::whereIn('id', $dupeIds)->update(['merged_into_id' => $canonical->id]);
+            // merged_at は提携先API /api/v1/models/merged が「いつ統合されたか」を返すために入れる
+            BikeModel::whereIn('id', $dupeIds)->update([
+                'merged_into_id' => $canonical->id,
+                'merged_at' => now(),
+            ]);
         });
 
         foreach ($cacheKeys as $key) {
@@ -304,7 +310,7 @@ final class DedupBikeModels extends Command
                 }
 
                 // 既定: null を含むタプルは MySQL のユニーク制約上どの行とも衝突しない → 行単位で一意化し正規化対象外に
-                return in_array(null, $vals, true) ? 'null:' . $r->id : implode("\0", $vals);
+                return in_array(null, $vals, true) ? 'null:'.$r->id : implode("\0", $vals);
             })
             ->flatMap(function ($group) use ($canonicalId) {
                 $hasCanonical = $group->contains(fn ($r) => (int) $r->bike_model_id === $canonicalId);
@@ -360,9 +366,9 @@ final class DedupBikeModels extends Command
 
         $this->newLine();
         $this->line('===== model:dedup レポート（read-only・DB変更なし）=====');
-        $this->line('重複グループ          : ' . $evaluated->count());
-        $this->line('  auto-merge 可        : ' . $autoGroups->count());
-        $this->line('  manual review 必要   : ' . $manualGroups->count());
+        $this->line('重複グループ          : '.$evaluated->count());
+        $this->line('  auto-merge 可        : '.$autoGroups->count());
+        $this->line('  manual review 必要   : '.$manualGroups->count());
 
         $this->reportMakerDuplicates();
 
@@ -419,14 +425,14 @@ final class DedupBikeModels extends Command
         }
         $this->warn('⚠️ maker重複の兆候あり（別案件・本dedupの前提に影響）:');
         foreach ($dupes as $g) {
-            $this->line('    ' . $g->map(fn ($m) => "id={$m->id}:{$m->name}")->implode(' / '));
+            $this->line('    '.$g->map(fn ($m) => "id={$m->id}:{$m->name}")->implode(' / '));
         }
     }
 
     private function reportBlastRadius(array $dupeIds): void
     {
         $this->newLine();
-        $this->line('----- 付け替え影響（auto対象 dupe ' . count($dupeIds) . '件が参照される行数）-----');
+        $this->line('----- 付け替え影響（auto対象 dupe '.count($dupeIds).'件が参照される行数）-----');
         if ($dupeIds === []) {
             $this->line('    （対象なし）');
 

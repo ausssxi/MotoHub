@@ -8,12 +8,14 @@ use App\Http\Controllers\Controller;
 use App\Services\Partner\ModelFeedService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 /**
  * 提携先向けの車種データ提供（第1弾の相手は MOTO MATCH）。
  *
  *   GET /api/v1/models               … 車種の一覧
  *   GET /api/v1/models/weekly-stats  … 週次の集計（必要なら年式別の内訳つき）
+ *   GET /api/v1/models/merged        … 統合された車種（旧ID → 統合先ID）
  *
  * ★ 既存の提携先API（/api/v1/rankings/... 等）と同じ枠に入れる。
  *   認証は api.key（api_keys テーブル・キーごとに失効できる）、レート制限は throttle:rankings-api。
@@ -38,6 +40,42 @@ final class ModelFeedApiController extends Controller
                 'per_page' => $result['per_page'],
                 'generated_at' => now()->toIso8601String(),
                 'notes' => '統合済みの車種は含みません。name は表示用の表記です。',
+            ],
+        ]);
+    }
+
+    /**
+     * 統合された車種の一覧（旧ID → 統合先ID）。
+     *
+     * /models からは統合済みが消えるため、相手が持っている旧IDをこれで付け替えてもらう。
+     * since=2026-12-01（または ISO8601）で、その日時以降に統合されたぶんだけ取れる。
+     */
+    public function merged(Request $request): JsonResponse
+    {
+        [$page, $perPage] = $this->paging($request);
+
+        $since = null;
+        $raw = trim((string) $request->query('since', ''));
+        if ($raw !== '') {
+            try {
+                $since = Carbon::parse($raw);
+            } catch (\Throwable) {
+                return response()->json(['message' => 'since の形式が不正です（例: 2026-12-01）'], 422);
+            }
+        }
+
+        $result = $this->feed->mergedModels($page, $perPage, $since);
+
+        return response()->json([
+            'data' => $result['items'],
+            'meta' => [
+                'total' => $result['total'],
+                'page' => $result['page'],
+                'per_page' => $result['per_page'],
+                'since' => $since?->toIso8601String(),
+                'generated_at' => now()->toIso8601String(),
+                'notes' => '車種は統合されることがあります。統合された車種は /models から消えるため、'
+                    .'merged_into_id の車種へ付け替えてください。統合先がさらに統合された場合は最終的な統合先を返します。',
             ],
         ]);
     }

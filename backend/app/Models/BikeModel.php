@@ -43,6 +43,7 @@ final class BikeModel extends Model
      */
     protected $fillable = [
         'merged_into_id',
+        'merged_at',
         'name',
         'display_name',
         'is_discontinued',
@@ -71,6 +72,7 @@ final class BikeModel extends Model
         'content_generated_at' => 'datetime',
         'model_history' => 'array',
         'history_generated_at' => 'datetime',
+        'merged_at' => 'datetime',
     ];
 
     /**
