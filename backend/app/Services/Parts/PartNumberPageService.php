@@ -10,6 +10,7 @@ use App\Models\ModelFitment;
 use App\Models\ModelPart;
 use App\Models\PartPriceSnapshot;
 use App\Support\MallSearchLink;
+use App\Support\PartGenuine;
 use App\Support\PartNumber;
 use Illuminate\Support\Facades\Cache;
 
@@ -128,7 +129,26 @@ final class PartNumberPageService
             ->all();
 
         $items = $snapshot !== null ? (array) ($snapshot->payload['items'] ?? []) : [];
+
+        // 純正かどうかは商品名と店名から毎回付け直す（判定を直したら保存済みのスナップショットにも効く）
+        $items = array_map(function (array $item): array {
+            $item['is_genuine'] = PartGenuine::isGenuine(
+                (string) ($item['name'] ?? ''),
+                (string) ($item['shop'] ?? '')
+            );
+
+            return $item;
+        }, $items);
+
         $products = $this->products($items);
+
+        // 純正の最安は別に出す。社外・互換品のほうが安いことが普通にあり、
+        // 全体の最安だけだと「純正の相場」と誤解される
+        $genuinePrices = array_values(array_map(
+            fn (array $i) => (int) $i['price'],
+            array_filter($items, fn (array $i) => ($i['is_genuine'] ?? false) && ($i['price'] ?? 0) > 0)
+        ));
+        sort($genuinePrices);
 
         return [
             'code' => $code,
@@ -140,8 +160,12 @@ final class PartNumberPageService
             'shared' => count($models) > 1,
             'snapshot_date' => $snapshot?->snapshot_date?->toDateString(),
             'cheapest' => $snapshot?->cheapest_price !== null ? (int) $snapshot->cheapest_price : null,
+            'genuine_cheapest' => $genuinePrices[0] ?? null,
             'history' => $history,
             'products' => $products,
+            // 画面は「純正」と「社外・互換品」に分けて並べる
+            'products_genuine' => array_values(array_filter($products, fn (array $i) => $i['is_genuine'] ?? false)),
+            'products_aftermarket' => array_values(array_filter($products, fn (array $i) => ! ($i['is_genuine'] ?? false))),
             'ebay' => $this->ebayListings($key),
             // 価格を取らない相手（Amazon・モノタロウ・モトカスタム店）は検索ページへのリンクだけ
             'links' => MallSearchLink::forPartNumber($code),

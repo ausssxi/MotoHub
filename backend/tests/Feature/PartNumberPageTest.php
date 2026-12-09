@@ -217,6 +217,52 @@ it('config で楽天の画像を止められる', function () {
         ->not->toContain('thumbnail.image.rakuten.co.jp');
 });
 
+// ─────────────────────────────── 純正と社外・互換品の分離
+
+it('商品を「純正」と「社外・互換品」に分けて出す', function () {
+    $model = pnModel();
+    pnEbayPart($model);
+    pnSnapshot('16211-KAZ-000', now()->toDateString(), 900, [
+        pnItem('rakuten', 1571, ['name' => 'ホンダ純正 インシュレーター 16211-KAZ-000', 'shop' => 'ヒロチー商事']),
+        pnItem('rakuten', 900, ['name' => 'Motoforti インテークマニホールド CBR250に対応 16211-KAZ-000', 'shop' => 'ソウテン']),
+        pnItem('yahoo', 1540, ['name' => 'ホンダ純正 16211-KAZ-000 インシュレーター', 'shop' => 'バイクマン']),
+    ]);
+
+    $html = $this->get('/parts/number/16211-KAZ-000')->assertOk()->getContent();
+
+    expect($html)->toContain('純正')
+        ->toContain('社外・互換品')
+        ->toContain('純正品番に「対応」と書かれた商品です');
+});
+
+it('価格は「純正の最安」と「全体の最安」を分けて出す', function () {
+    $model = pnModel();
+    pnEbayPart($model);
+    pnSnapshot('16211-KAZ-000', now()->toDateString(), 900, [
+        pnItem('rakuten', 900, ['name' => '【互換品】インマニ 16211-KAZ-000 対応', 'shop' => 'ゼブランドショップ']),
+        pnItem('rakuten', 1571, ['name' => 'ホンダ純正 インシュレーター 16211-KAZ-000', 'shop' => 'ヒロチー商事']),
+    ]);
+
+    $html = $this->get('/parts/number/16211-KAZ-000')->assertOk()->getContent();
+
+    expect($html)->toContain('純正の最安')
+        ->toContain('&yen;1,571')
+        // 全体の最安（社外込み）は別に添える
+        ->toContain('&yen;900')
+        ->toContain('社外・互換品を含みます');
+});
+
+it('純正が見つからない品番は「社外・互換品を含む最安」と書く', function () {
+    $model = pnModel();
+    pnEbayPart($model);
+    pnSnapshot('16211-KAZ-000', now()->toDateString(), 900, [
+        pnItem('rakuten', 900, ['name' => 'uxcell インテークマニホールド 16211-KAZ-000 対応', 'shop' => 'uxcell japan']),
+    ]);
+
+    expect($this->get('/parts/number/16211-KAZ-000')->assertOk()->getContent())
+        ->toContain('純正は見つかりませんでした');
+});
+
 it('6時間より古いeBayの出品は出さない（規約8.1(c)）', function () {
     $model = pnModel();
     $part = pnEbayPart($model);

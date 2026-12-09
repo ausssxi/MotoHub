@@ -44,12 +44,27 @@
                 <h2 class="text-sm font-black text-gray-800 mb-3">価格</h2>
 
                 @if($page['cheapest'] !== null)
-                    <div class="flex items-end gap-3 flex-wrap">
-                        <span class="text-3xl font-black text-green-600">&yen;{{ number_format($page['cheapest']) }}</span>
-                        <span class="text-xs text-gray-500">
-                            {{ $page['snapshot_date'] }} 時点の最安（商品価格。送料は含みません）
-                        </span>
-                    </div>
+                    {{-- 純正の最安を先に出す。社外・互換品のほうが安いことが普通にあるため、
+                         全体の最安だけだと「純正の相場」と誤解される --}}
+                    @if($page['genuine_cheapest'] !== null)
+                        <div class="flex items-end gap-3 flex-wrap">
+                            <span class="bg-gray-900 text-white text-[10px] font-black px-2 py-0.5 rounded">純正の最安</span>
+                            <span class="text-3xl font-black text-green-600">&yen;{{ number_format($page['genuine_cheapest']) }}</span>
+                        </div>
+                        @if($page['genuine_cheapest'] !== $page['cheapest'])
+                        <p class="text-xs text-gray-500 mt-2">
+                            全体の最安は &yen;{{ number_format($page['cheapest']) }}（社外・互換品を含みます）
+                        </p>
+                        @endif
+                    @else
+                        <div class="flex items-end gap-3 flex-wrap">
+                            <span class="text-3xl font-black text-gray-800">&yen;{{ number_format($page['cheapest']) }}</span>
+                            <span class="text-xs text-gray-500">社外・互換品を含む最安です（純正は見つかりませんでした）</span>
+                        </div>
+                    @endif
+                    <p class="text-xs text-gray-500 mt-1">
+                        {{ $page['snapshot_date'] }} 時点・商品価格（送料は含みません）
+                    </p>
                 @else
                     <p class="text-sm text-gray-500">価格の記録はまだありません。</p>
                 @endif
@@ -146,8 +161,19 @@
                 </div>
                 <p class="text-xs text-gray-500 mb-3">{{ $page['snapshot_date'] }} 時点で取得したものです。価格・在庫は商品ページでご確認ください。</p>
 
+                {{-- 純正と社外・互換品を分けて並べる。同じ品番でも別の商品なので、混ぜて安さだけ比べさせない --}}
+                @foreach(['genuine' => '純正', 'aftermarket' => '社外・互換品'] as $group => $label)
+                @php($rows = $page['products_'.$group])
+                @if($rows !== [])
+                <h3 class="text-xs font-black text-gray-600 mt-3 mb-1 flex items-center gap-2">
+                    {{ $label }}
+                    <span class="font-normal text-gray-400">{{ count($rows) }}件</span>
+                    @if($group === 'aftermarket')
+                    <span class="font-normal text-[10px] text-gray-400">純正品番に「対応」と書かれた商品です。適合は商品ページでご確認ください</span>
+                    @endif
+                </h3>
                 <ul class="divide-y divide-gray-100">
-                    @foreach($page['products'] as $item)
+                    @foreach($rows as $item)
                     <li class="flex items-center gap-3 py-3">
                         <div class="shrink-0 w-14 h-14 bg-gray-100 rounded-lg overflow-hidden flex items-center justify-center">
                             @if($item['image'] ?? '')
@@ -177,6 +203,8 @@
                     </li>
                     @endforeach
                 </ul>
+                @endif
+                @endforeach
             </section>
             @endif
 

@@ -349,6 +349,34 @@ it('純正とそれ以外を商品名で見分ける', function () {
         ->and(App\Support\PartGenuine::isGenuine('EnergyPrice インシュレーター 社外品'))->toBeFalse();
 });
 
+it('「純正」と「交換用・対応」が同時にあるものは社外寄りにする', function () {
+    // 本番で見つかった誤判定（末尾の「純正」だけを見て純正にしていた）
+    $title = 'UTTERG 交換用 ホンダ CB400SF インマニ インシュレーター 4 個セット NC31 NC39 '
+        .'CBR250RR MC17/MC19/MC22 CB-1 CBR400R NC23対応 クランプ付き 16211-KY1-000 16211-KAZ-000 純正';
+
+    expect(App\Support\PartGenuine::isGenuine($title))->toBeFalse();
+
+    // 「対応」だけで純正を落とさない（純正の出品にも出る書き方）
+    expect(App\Support\PartGenuine::isGenuine('ホンダ純正 インシュレーター 16211-KAZ-000 CBR250RRに対応'))->toBeFalse()
+        ->and(App\Support\PartGenuine::isGenuine('ホンダ純正 インシュレーター 16211-KAZ-000'))->toBeTrue();
+});
+
+it('純正品番が2つ以上並んでいるものは「対応品の一覧」として社外寄りにする', function () {
+    expect(App\Support\PartGenuine::countPartNumbers('16211-KY1-000 16211-KAZ-000 純正'))->toBe(2);
+
+    expect(App\Support\PartGenuine::isGenuine('ホンダ純正 インマニ 16211-KY1-000 16211-KAZ-000'))->toBeFalse()
+        ->and(App\Support\PartGenuine::isGenuine('ホンダ純正 インマニ 16211-KAZ-000'))->toBeTrue();
+});
+
+it('社外品を扱うブランド・店名は純正にしない', function () {
+    // 商品名に出る場合
+    expect(App\Support\PartGenuine::isGenuine('uxcell ホンダ純正互換 インマニ'))->toBeFalse();
+
+    // 店名で分かる場合（商品名には「純正」しか書いていない）
+    expect(App\Support\PartGenuine::isGenuine('ホンダ純正 インシュレーター 16211-KAZ-000', 'ソウテン3号店'))->toBeFalse()
+        ->and(App\Support\PartGenuine::isGenuine('ホンダ純正 インシュレーター 16211-KAZ-000', 'ヒロチー商事'))->toBeTrue();
+});
+
 /** 互換品のほうが安い状況（純正の最安と全体の最安が分かれる）を作る */
 function fakeMallsWithAftermarket(): void
 {
