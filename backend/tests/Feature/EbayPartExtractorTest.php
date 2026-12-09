@@ -99,6 +99,58 @@ it('車種名・型式そのものは品番にしない', function () {
     }
 });
 
+it('タイトルからヤマハの品番（区切りに英字が入る形）を拾う', function () {
+    $extractor = app(EbayPartExtractor::class);
+
+    // 実データ（eBayの日本出品・8,618タイトル）で出てきた形。
+    // mpn欄が空でタイトルにしか品番が無い出品が多く、これまで取りこぼしていた。
+    foreach ([
+        'YAMAHA XJR400 4HM Genuine Carburetor Assy 4HM-14940-00 new' => '4HM-14940-00',
+        'Yamaha Genuine YZ250 Shift Fork No.2 5BE-18502-20-00' => '5BE-18502-20-00',
+        'YAMAHA Genuine Piston Kit 4HM-11631-10-A0 spares' => '4HM-11631-10-A0',
+        'Yamaha genuine gasket 1J3-W0047-00 NOS' => '1J3-W0047-00',
+        'YAMAHA SR400 Genuine 2H6-11651-00-00 connecting rod' => '2H6-11651-00-00',
+    ] as $title => $expected) {
+        expect($extractor->extractAll(['title' => $title]))
+            ->toHaveCount(1, '「'.$title.'」から品番が取れること')
+            ->and($extractor->extractAll(['title' => $title])[0]['part_number'])->toBe($expected);
+    }
+});
+
+it('車名・型式はヤマハ形のパターンで拾わない（各ブロックに数字を要求する）', function () {
+    $extractor = app(EbayPartExtractor::class);
+
+    // ★ ヤマハ形は「英数3-英数4〜5-英数2」なので、数字を要求しないと車名を品番として拾う。
+    //   先頭3文字に数字が無いものは通さない（ヤマハの3文字コードは 5YR/4HM/2RD/1WD/BS8 等）。
+    foreach ([
+        'Suzuki GSX-R750-00 fuel tank for sale',
+        'Yamaha YZF-R125A-00 mirror',
+    ] as $title) {
+        expect($extractor->extractAll(['title' => $title]))
+            ->toBe([], '「'.$title.'」は車名・型式であって品番ではない');
+    }
+});
+
+it('既知の取りこぼし: ハイフン付きの型式は別経路で拾われてしまう（今回の変更前と同じ）', function () {
+    $extractor = app(EbayPartExtractor::class);
+
+    // ★ どちらも今回足したヤマハ形のパターンでは一致しない（先頭3文字 ZRX / CBR に数字が無い）。
+    //   拾っているのは PartsCodeExtractor のフォールバックで、今回の変更前から同じ挙動。
+    //   PartsCodeExtractor::BIKE_MODEL_RE は「CBR\d」のように数字が続く形で車名を弾くため、
+    //   「CBR-600RR」のようにハイフンが入ると車名と見なされず通ってしまう。
+    //   直すと楽天側の抽出にも影響するので、別の修正として扱う。
+    //   ここでは現状を固定し、直したときに気づけるようにしておく。
+    foreach ([
+        'Kawasaki ZRX-1200R-00 seat cowl' => 'ZRX-1200R-00',
+        'Honda CBR-600RR-07 fairing set' => 'CBR-600RR-07',
+    ] as $title => $picked) {
+        $found = $extractor->extractAll(['title' => $title]);
+
+        expect($found)->toHaveCount(1)
+            ->and($found[0]['part_number'])->toBe($picked);
+    }
+});
+
 it('1つの出品に品番が2つ並んでいたら、両方を取り出す', function () {
     $extractor = app(EbayPartExtractor::class);
 
