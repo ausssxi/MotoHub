@@ -53,6 +53,8 @@ Route::middleware(['api.key', 'throttle:rankings-api'])->prefix('v1')->group(fun
     // ★ /models/{modelId}/stats は whereNumber なので weekly-stats と衝突しない。
     Route::get('/models', [\App\Http\Controllers\Api\ModelFeedApiController::class, 'models']);
     Route::get('/models/weekly-stats', [\App\Http\Controllers\Api\ModelFeedApiController::class, 'weeklyStats']);
+    // 統合された車種（旧ID→統合先ID）。一覧から消えたIDの付け替え用。
+    Route::get('/models/merged', [\App\Http\Controllers\Api\ModelFeedApiController::class, 'merged']);
 
     Route::get('/rankings/listings', [\App\Http\Controllers\Api\RankingApiController::class, 'listings']);
     Route::get('/rankings/price-trends', [\App\Http\Controllers\Api\RankingApiController::class, 'priceTrends']);

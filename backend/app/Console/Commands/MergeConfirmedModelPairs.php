@@ -12,14 +12,15 @@ use Throwable;
 /**
  * 人が目視確認済みの「残す側 canonical / 消す側 dupe」の id 組（CSV）を受け取り、統合する実行コマンド。
  *
- * 判定と実行の分離が目的。検出は models:detect-name-dupes（カタカナ↔ローマ字の表記体系差など model:dedup が
+ * 判定と実行の分離が目的。検出は model:name-variants（カタカナ↔英語の表記体系差など model:dedup が
  * 拾えない重複）で行い、人が確認した組だけを、実績ある DedupBikeModels の統合処理に流す。
  * canonical はコマンドが選び直さない（pickCanonical 不使用）＝人が指定した survivor を必ず残す。
  *
  * 安全設計（DedupBikeModels と同じ二重ゲート）:
  *   - 既定は dry-run。--execute を明示しない限り DB を一切変更しない。
  *   - --execute には --i-have-a-backup が必須。片方だけなら拒否して終了。
- *   - 実行前に対象件数を出して確認プロンプト。--no-interaction 時は実行しない。
+ *   - **1組ずつの手動承認**（y=統合 / n=スキップ / a=以降すべて / q=中止）。--no-interaction 時は実行しない。
+ *     ※以前はまとめて1回の confirm だったが、途中で気づいても止められないため1組ずつに変えた。
  *   - 1組ごとに DB::transaction ＋ try/catch で隔離（1組の失敗が他組へ波及しない）。
  *
  * 統合本体は DedupBikeModels::mergePair（本タスクで追加した public 入口）を再利用する。再実装しない。
@@ -185,20 +186,44 @@ final class MergeConfirmedModelPairs extends Command
             return self::FAILURE;
         }
         $this->newLine();
-        if (! $this->confirm(count($valid).' 組を統合します。DB を変更します。よろしいですか？', false)) {
-            $this->warn('中止しました。DB は変更していません。');
-
-            return self::SUCCESS;
-        }
+        $this->warn(count($valid).' 組が対象です。この先は1組ずつ承認します（DedupBikeModels と同じ y/n/a/q）。');
 
         $dedup = app(DedupBikeModels::class);
         $merged = 0;
         $failed = 0;
+        $skippedByUser = 0;
+        $approveAll = false;
         foreach ($valid as $v) {
             /** @var BikeModel $c */
             $c = $v['canonical'];
             /** @var BikeModel $d */
             $d = $v['dupe'];
+
+            // ★ 1組ずつの承認。まとめて1回の confirm だと、途中で気づいても止められない
+            if (! $approveAll) {
+                $this->newLine();
+                $this->line('■ L'.$v['line']);
+                $this->line('    canonical(残す): '.$this->describe($c));
+                $this->line('    dupe(消す)     : '.$this->describe($d));
+                $ans = $this->choice(
+                    'この1組を統合しますか？',
+                    ['y' => '統合する', 'n' => 'スキップ', 'a' => '以降すべて統合', 'q' => '中止'],
+                    'n'
+                );
+                if ($ans === 'q') {
+                    $this->warn('中止しました（ここまでの統合は確定しています）。');
+                    break;
+                }
+                if ($ans === 'n') {
+                    $skippedByUser++;
+
+                    continue;
+                }
+                if ($ans === 'a') {
+                    $approveAll = true;
+                }
+            }
+
             try {
                 // 1組=1トランザクション。mergePair 内の slug NULL 化と mergeGroup の付け替えを atomic に。
                 DB::transaction(fn () => $dedup->mergePair($c, collect([$d])));
@@ -211,7 +236,7 @@ final class MergeConfirmedModelPairs extends Command
         }
 
         $this->newLine();
-        $this->info("完了: {$merged}組統合 / {$failed}組失敗 / ".count($skips).'件スキップ');
+        $this->info("完了: {$merged}組統合 / {$failed}組失敗 / {$skippedByUser}組は承認せず / ".count($skips).'件スキップ');
         $this->line('次の手順（本番コンテナ内・DedupBikeModels と同じ）:');
         $this->line('  php artisan scout:sync-flagged          # 付け替えlistingをMeilisearch差分同期');
         $this->line('  php artisan bikes:update-market-stats   # canonicalの相場/在庫再計算');

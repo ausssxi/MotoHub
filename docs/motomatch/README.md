@@ -8,6 +8,7 @@ MotoHub（https://motohub.jp）から MOTO MATCH（https://motomatch.biridian.co
 - 同梱のサンプル
   - `models-sample.json` … 車種一覧（5車種ぶん）
   - `weekly-stats-sample.json` … 週次の集計（5車種ぶん・年式別の内訳つき）
+  - `merged-sample.json` … 統合された車種（旧ID → 統合先ID。5件ぶん）
   - サンプルの5車種: CB400スーパーフォア / CT125ハンターカブ / レブル250 / Z900RS / SR400
 
 ---
@@ -42,9 +43,34 @@ GET https://motohub.jp/api/v1/models?page=1&per_page=100
 
 - `page` / `per_page` でページ送り（`per_page` の上限は 500、既定 100）。総数は `meta.total`。
 - **統合済みの車種は含みません**（表記の違いで二重に存在していた車種をまとめたもの。
-  URLが別の車種へ転送されるため、一覧には出しません）。
+  URLが別の車種へ転送されるため、一覧には出しません）。→ 付け替えは **2-2** をご覧ください。
 
-### 2-2. 週次の集計
+### 2-2. 統合された車種（旧ID → 統合先ID）
+
+```
+GET https://motohub.jp/api/v1/models/merged?page=1&per_page=100
+GET https://motohub.jp/api/v1/models/merged?since=2026-12-01   # その日以降に統合されたぶんだけ
+```
+
+| 項目 | 内容 |
+|---|---|
+| `bike_model_id` | 統合された車種のID（**旧ID**。今後 2-1 の一覧には出てきません） |
+| `name` | その旧IDの車種名 |
+| `merged_into_id` | **統合先の車種ID**（こちらに付け替えてください） |
+| `merged_into_name` | 統合先の車種名 |
+| `merged_into_url` | 統合先の車種ページのURL |
+| `merged_at` | 統合した日時（ISO 8601・JST） |
+
+**車種は統合されることがあります。**
+同じ車種が表記の違い（例: 英語名とカタカナ名）で二重に登録されていた場合、MotoHub 側で1つにまとめます。
+**統合された車種IDは 2-1 の一覧から消えます。**お手数ですが、この一覧で `merged_into_id` の車種へ
+付け替えてください（旧IDの車種ページは統合先へ 301 で転送されます）。
+
+- 統合先がさらに統合された場合は、**最終的な統合先**を返します（辿り直しは不要です）。
+- 古い `merged_at` は目安です（この項目を用意する前に統合したぶんは、当時の更新日時で代用しています）。
+- 週次の取得のついでに `since=前回取得日` で引いていただくのが軽いと思います。
+
+### 2-3. 週次の集計
 
 ```
 GET https://motohub.jp/api/v1/models/weekly-stats?page=1&per_page=100

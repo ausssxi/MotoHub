@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Cache;
  * ★ 統合済みの車種（merged_into_id あり）は出さない。URLが301で動く＝相手側で重複するため。
  * ★ 価格の条件（下限・上限）と「掲載中」の定義は、サイトの相場表示と同じものを使う：
  *     掲載中 = listings.is_sold_out = false（Listing::active スコープ）
- *     価格   = total_price（諸費用込み）。config/motomatch.php の範囲内のみ
+ *     価格   = total_price（諸費用込み）。config/partner_feed.php の範囲内のみ
  *   別の数字が出ると「サイトと違う」と問い合わせになるため、ここを揃える。
  */
 final class ModelFeedService
@@ -49,6 +49,87 @@ final class ModelFeedService
             ->all();
 
         return ['items' => $items, 'total' => $total, 'page' => $page, 'per_page' => $perPage];
+    }
+
+    /**
+     * 統合された車種の一覧（1ページ分）。
+     *
+     * 一覧（models）からは統合済みが消えるので、相手が持っている旧IDを付け替えられるように
+     * 「旧ID → 統合先ID」をここで出す。
+     *
+     * ★ 統合先がさらに統合されている場合（A→B のあとで B→C）は、最終的な統合先（C）を返す。
+     *   相手が2回引き直さなくて済むようにするため。chain は merged_into_id を辿って解決する。
+     * ★ merged_at は統合した日時。列を足す前に統合されたぶんは、当時の updated_at で埋めた目安値
+     *   （移行 2026_12_09_000200）。
+     *
+     * @param  ?Carbon  $since  指定するとこの日時以降に統合されたものだけ
+     * @return array{items: array<int, array<string, mixed>>, total: int, page: int, per_page: int}
+     */
+    public function mergedModels(int $page, int $perPage, ?Carbon $since = null): array
+    {
+        $query = BikeModel::query()
+            ->whereNotNull('merged_into_id')
+            ->when($since !== null, fn ($q) => $q->where('merged_at', '>=', $since))
+            ->orderBy('merged_at')
+            ->orderBy('id');
+
+        $total = $query->count();
+        $rows = $query->forPage($page, $perPage)->get(['id', 'name', 'display_name', 'merged_into_id', 'merged_at']);
+
+        // 連鎖（A→B→C）を辿るための対応表。統合済みは全体でも少数なので一括で持つ
+        $chain = BikeModel::query()->whereNotNull('merged_into_id')->pluck('merged_into_id', 'id')->all();
+
+        $targetIds = [];
+        $resolved = [];
+        foreach ($rows as $row) {
+            $final = $this->resolveMergeTarget((int) $row->merged_into_id, $chain);
+            $resolved[$row->id] = $final;
+            $targetIds[$final] = true;
+        }
+
+        $targets = BikeModel::query()
+            ->with('manufacturer')
+            ->whereIn('id', array_keys($targetIds))
+            ->get()
+            ->keyBy('id');
+
+        $items = $rows->map(function (BikeModel $row) use ($resolved, $targets): array {
+            $finalId = $resolved[$row->id];
+            /** @var ?BikeModel $target */
+            $target = $targets->get($finalId);
+
+            return [
+                'bike_model_id' => $row->id,
+                'name' => $row->display_label,
+                'merged_into_id' => $finalId,
+                'merged_into_name' => $target?->display_label,
+                'merged_into_url' => $target !== null ? url($target->seo_url) : null,
+                'merged_at' => $row->merged_at?->toIso8601String(),
+            ];
+        })->values()->all();
+
+        return ['items' => $items, 'total' => $total, 'page' => $page, 'per_page' => $perPage];
+    }
+
+    /**
+     * 最終的な統合先を返す。循環や異常に長い連鎖は打ち切って、そこまでのIDを返す（無限ループ防止）。
+     *
+     * @param  array<int, int>  $chain  旧ID => 統合先ID
+     */
+    private function resolveMergeTarget(int $id, array $chain): int
+    {
+        $seen = [$id => true];
+
+        for ($i = 0; $i < 10; $i++) {
+            $next = $chain[$id] ?? null;
+            if ($next === null || isset($seen[$next])) {
+                break;
+            }
+            $id = (int) $next;
+            $seen[$id] = true;
+        }
+
+        return $id;
     }
 
     /**

@@ -20,6 +20,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
  *   4. 年式別の内訳を返す（年式が無い出品は year_unknown_count に入る）
  *   5. 個々の出品（価格・URL・店名）は1件も混ざらない
  *   6. 売り切れ（is_sold_out）は集計に入らない
+ *   7. 統合された車種は「旧ID → 統合先ID」で返す（連鎖していたら最終的な統合先）
  */
 
 uses(RefreshDatabase::class);
@@ -240,6 +241,72 @@ it('出品のURL・店名・タイトルは返さない', function () {
         ->not->toContain('店頭価格のテスト出品')
         ->not->toContain('source_url')
         ->not->toContain('description');
+});
+
+// ─────────────────────────────── 統合された車種（旧ID → 統合先ID）
+
+it('統合された車種の一覧は 旧ID・統合先ID・統合日時 を返す', function () {
+    $canonical = feedModel(['name' => 'CB400SUPER FOUR', 'display_name' => null, 'slug' => 'cb400super-four']);
+    $old = feedModel([
+        'name' => 'cb400スーパーフォア',
+        'display_name' => null,
+        'merged_into_id' => $canonical->id,
+        'merged_at' => now()->subDay(),
+    ]);
+    $key = feedKey();
+
+    $res = $this->withHeaders(['X-API-Key' => $key])->getJson('/api/v1/models/merged')->assertOk();
+    $row = collect($res->json('data'))->firstWhere('bike_model_id', $old->id);
+
+    expect(array_keys($row))->toBe([
+        'bike_model_id', 'name', 'merged_into_id', 'merged_into_name', 'merged_into_url', 'merged_at',
+    ])
+        ->and($row['merged_into_id'])->toBe($canonical->id)
+        ->and($row['merged_into_name'])->toBe('CB400SUPER FOUR')
+        ->and($row['merged_into_url'])->toContain('/bikes/honda/cb400super-four')
+        ->and($row['merged_at'])->not->toBeNull();
+
+    // 統合されていない車種は出ない
+    expect(collect($res->json('data'))->pluck('bike_model_id'))->not->toContain($canonical->id);
+});
+
+it('統合先がさらに統合されていたら最終的な統合先を返す', function () {
+    // A → B → C（Bをあとから統合したときに起きる連鎖）。相手に2回引き直させない
+    $c = feedModel(['name' => 'C', 'slug' => 'c-'.bin2hex(random_bytes(3))]);
+    $b = feedModel(['name' => 'B', 'slug' => 'b-'.bin2hex(random_bytes(3)), 'merged_into_id' => $c->id, 'merged_at' => now()]);
+    $a = feedModel(['name' => 'A', 'slug' => 'a-'.bin2hex(random_bytes(3)), 'merged_into_id' => $b->id, 'merged_at' => now()]);
+    $key = feedKey();
+
+    $rows = collect($this->withHeaders(['X-API-Key' => $key])
+        ->getJson('/api/v1/models/merged')->assertOk()->json('data'))->keyBy('bike_model_id');
+
+    expect($rows[$a->id]['merged_into_id'])->toBe($c->id)
+        ->and($rows[$b->id]['merged_into_id'])->toBe($c->id);
+});
+
+it('since でその日時以降に統合されたぶんだけ取れる', function () {
+    $canonical = feedModel();
+    $oldMerge = feedModel(['name' => 'old', 'slug' => 'o-'.bin2hex(random_bytes(3)), 'merged_into_id' => $canonical->id, 'merged_at' => now()->subMonths(2)]);
+    $newMerge = feedModel(['name' => 'new', 'slug' => 'n-'.bin2hex(random_bytes(3)), 'merged_into_id' => $canonical->id, 'merged_at' => now()->subDay()]);
+    $key = feedKey();
+
+    $ids = collect($this->withHeaders(['X-API-Key' => $key])
+        ->getJson('/api/v1/models/merged?since='.now()->subWeek()->toDateString())
+        ->assertOk()->json('data'))->pluck('bike_model_id');
+
+    expect($ids)->toContain($newMerge->id)
+        ->not->toContain($oldMerge->id);
+});
+
+it('since の形式が不正なら 422', function () {
+    $key = feedKey();
+
+    $this->withHeaders(['X-API-Key' => $key])
+        ->getJson('/api/v1/models/merged?since=きのう')->assertStatus(422);
+});
+
+it('統合された車種の一覧もAPIキーが必要', function () {
+    $this->getJson('/api/v1/models/merged')->assertStatus(401);
 });
 
 it('掲載が無い車種は週次集計に出さない', function () {
