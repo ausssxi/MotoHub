@@ -282,6 +282,25 @@ final class BikeModel extends Model
     }
 
     /**
+     * 画面に出す車種名。
+     *
+     * ★ name は正規化・検索・slug生成に使う列で、小文字で入っている
+     *   （スクレイパーが小文字に揃えて取り込む。例「cb400スーパーフォア」「sr400」）。
+     *   表示にそのまま使うと小文字のまま出るので、表記用の display_name を優先する。
+     * ★ display_name が空の車種では name のまま出る（2026-12-09 時点で1,386件）。
+     *   その穴埋めは display_name 側のデータを直す仕事で、ここでは何も加工しない
+     *   （表示時に大文字化すると「E-Clutch」「Dio 110」のような固有の表記を壊すため）。
+     * ★ 表示用の名前が必要な箇所は、必ずこのアクセサを使うこと（name を直接出さない）。
+     *   検索語・URLパラメータ・比較に使うのは name のまま（表示ではないので変えない）。
+     */
+    public function getDisplayLabelAttribute(): string
+    {
+        $label = trim((string) ($this->display_name ?? ''));
+
+        return $label !== '' ? $label : trim((string) $this->name);
+    }
+
+    /**
      * SEOフレンドリーなURLを生成
      * スラッグがあれば /bikes/honda/cb400sf
      * なければ /bikes/honda/123 (IDフォールバック)

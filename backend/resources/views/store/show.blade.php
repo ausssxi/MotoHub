@@ -147,7 +147,7 @@
                 @if($bikeModel && $bikeModel->manufacturer)
                     <a href="{{ route('bikes.model_detail', [$bikeModel->manufacturer->slug, $bikeModel->slug]) }}"
                        class="inline-flex min-h-[44px] items-center rounded-full border border-line bg-white px-5 text-sm font-bold text-ink transition-colors hover:border-accent">
-                        {{ trim(($bikeModel->manufacturer->name ?? '').' '.($bikeModel->display_name ?: $bikeModel->name)) }} の車種ページ
+                        {{ trim(($bikeModel->manufacturer->name ?? '').' '.$bikeModel->display_label) }} の車種ページ
                     </a>
                 @endif
                 <a href="{{ route('store.index') }}"

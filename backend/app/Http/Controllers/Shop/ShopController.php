@@ -259,7 +259,7 @@ class ShopController extends Controller
 
                 return [
                     'bike_model_id' => $item->bike_model_id,
-                    'name' => $m->name ?? '不明',
+                    'name' => $m?->display_label ?? '不明',
                     'manufacturer' => $m->manufacturer->name ?? '',
                     'seo_url' => $m?->seo_url,
                     'sold_count' => $item->sold_count,
@@ -405,7 +405,7 @@ class ShopController extends Controller
             ->get();
         $latestListings = collect(ListingResource::collection($latestModels)->resolve());
         $itemList = $latestModels->map(fn (Listing $l) => [
-            'name' => $l->title ?: ($l->bikeModel?->name ?? '中古バイク'),
+            'name' => $l->title ?: ($l->bikeModel?->display_label ?? '中古バイク'),
             'url' => route('bikes.show', $l->id),
             'image' => (is_array($l->image_urls) && ! empty($l->image_urls)) ? $l->image_urls[0] : null,
             'price' => $l->total_price ? (int) $l->total_price : null,

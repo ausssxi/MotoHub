@@ -74,7 +74,7 @@
                     @foreach($footerPopularBikes as $bike)
                         <a href="{{ $bike->seo_url }}"
                            class="rounded-lg border border-ink-600 bg-ink-800 px-3 py-1.5 text-xs font-bold text-base-200 transition-colors hover:border-accent hover:text-accent">
-                            {{ $bike->manufacturer?->name }} {{ $bike->name }}
+                            {{ $bike->manufacturer?->name }} {{ $bike->display_label }}
                         </a>
                     @endforeach
                 </div>

@@ -143,7 +143,7 @@
                                 {{ $index + 1 }}
                             </span>
                             <div class="ml-4 min-w-0 flex-1">
-                                <div class="font-black text-gray-900 text-sm truncate">{{ $model->name }}</div>
+                                <div class="font-black text-gray-900 text-sm truncate">{{ $model->display_label }}</div>
                                 <div class="text-xs text-gray-400 font-bold mt-0.5">{{ $model->listing_count }}台掲載</div>
                             </div>
                             @if($model->avg_price)

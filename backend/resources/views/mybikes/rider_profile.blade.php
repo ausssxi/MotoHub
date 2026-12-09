@@ -128,7 +128,7 @@
                 @foreach($reviews as $review)
                     <a href="{{ $review->bikeModel->seo_url }}" class="block bg-white rounded-2xl shadow-sm border border-gray-100 p-4 hover:shadow-md hover:border-pink-200 transition-all">
                         <div class="flex items-center justify-between mb-1">
-                            <p class="text-xs font-bold text-gray-500">{{ $review->bikeModel->manufacturer->name ?? '' }} {{ $review->bikeModel->name ?? '' }}</p>
+                            <p class="text-xs font-bold text-gray-500">{{ $review->bikeModel->manufacturer->name ?? '' }} {{ $review->bikeModel->display_label ?? '' }}</p>
                             <span class="text-[11px] font-black text-amber-500 shrink-0 ml-2">{{ str_repeat('★', (int) $review->rating) }}{{ str_repeat('☆', 5 - (int) $review->rating) }}</span>
                         </div>
                         @if($review->title)<p class="text-sm font-black text-gray-800 line-clamp-1 mb-0.5">{{ $review->title }}</p>@endif

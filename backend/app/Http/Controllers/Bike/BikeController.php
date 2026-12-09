@@ -559,7 +559,7 @@ final class BikeController extends Controller
                 : [];
 
             $makerName = $listing->bikeModel?->manufacturer?->name ?? '';
-            $modelName = $listing->bikeModel?->name ?? $listing->title ?? '';
+            $modelName = $listing->bikeModel?->display_label ?? $listing->title ?? '';
 
             $news = [];
             if ($listing->bike_model_id) {

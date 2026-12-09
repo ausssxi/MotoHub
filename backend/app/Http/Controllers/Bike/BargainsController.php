@@ -61,7 +61,7 @@ final class BargainsController extends Controller
                 $percentOff = (int) round((($avgPrice - $listing->total_price) / $avgPrice) * 100);
                 $bargains[] = [
                     'id' => $listing->id,
-                    'name' => $listing->bikeModel?->name ?? '不明',
+                    'name' => $listing->bikeModel?->display_label ?? '不明',
                     'manufacturer' => $listing->bikeModel?->manufacturer?->name ?? '',
                     'price' => $listing->total_price,
                     'avg_price' => (int) round($avgPrice),

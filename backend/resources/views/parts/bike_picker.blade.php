@@ -43,7 +43,7 @@
                             {{-- モバイルは2行（車種名／排気量・掲載台数）、sm以上は1行で右寄せ --}}
                             <a href="{{ route('bikes.model_parts', [$manufacturer->slug, $m->slug]) }}"
                                class="flex min-h-[48px] flex-col justify-center gap-0.5 rounded-xl border border-line bg-white px-4 py-2.5 text-sm transition-colors hover:border-accent sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-                                <span class="min-w-0 truncate font-bold text-ink">{{ $m->display_name ?: $m->name }}</span>
+                                <span class="min-w-0 truncate font-bold text-ink">{{ $m->display_label }}</span>
                                 <span class="font-numeric text-xs text-muted sm:shrink-0 sm:text-right">
                                     @if($m->displacement){{ $m->displacement }}cc @endif
                                     @if($m->active_listings_count > 0)

@@ -325,8 +325,9 @@
                                         <ul class="moto-combobox__list" role="listbox" aria-label="車種一覧">
                                             <li role="option" class="moto-combobox__opt" data-value="" data-label="すべての車種"><span class="moto-combobox__opt-name">すべての車種</span></li>
                                             @foreach($models as $model)
-                                                <li role="option" class="moto-combobox__opt" data-value="{{ $model->id }}" data-label="{{ $model->name }}" data-search="{{ $model->name }}">
-                                                    <span class="moto-combobox__opt-name">{{ $model->name }}</span>
+                                                {{-- data-label=入力欄に入る表示名 / data-search=絞り込み用（小文字の正規化名のまま） --}}
+                                                <li role="option" class="moto-combobox__opt" data-value="{{ $model->id }}" data-label="{{ $model->display_label }}" data-search="{{ $model->name }}">
+                                                    <span class="moto-combobox__opt-name">{{ $model->display_label }}</span>
                                                     @if(($model->listings_count ?? 0) > 0)<span class="moto-combobox__opt-count">{{ number_format($model->listings_count) }}</span>@endif
                                                 </li>
                                             @endforeach

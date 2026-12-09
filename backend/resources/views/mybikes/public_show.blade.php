@@ -1,6 +1,6 @@
 <x-layout>
     {{-- 公開表示は本人設定の公開ハンドルのみ。user->name(本名) は絶対に出さない。未設定は「名無しライダー」 --}}
-    <x-slot:title>{{ $myBike->user->review_display_name ?? '名無しライダー' }}の{{ $myBike->bikeModel->name ?? $myBike->name }} | 愛車ガレージ | MotoHub</x-slot:title>
+    <x-slot:title>{{ $myBike->user->review_display_name ?? '名無しライダー' }}の{{ $myBike->bikeModel->display_label ?? $myBike->name }} | 愛車ガレージ | MotoHub</x-slot:title>
     <x-slot:metaDescription>{{ $myBike->user->review_display_name ?? '名無しライダー' }}の愛車「{{ $myBike->display_name }}」。走行{{ number_format($myBike->current_odometer) }}km・累計維持費¥{{ number_format($share['total_cost']) }}{{ $share['avg_efficiency'] !== null ? '・平均燃費'.$share['avg_efficiency'].'km/L' : '' }}。燃費記録・整備ログを公開中。</x-slot:metaDescription>
     {{-- 動的OGP画像（バイク名＋走行距離＋維持費＋平均燃費＋カバー写真を合成したカード） --}}
     <x-slot:ogImage>{{ route('garage.public.ogp', $myBike->id) }}</x-slot:ogImage>
@@ -172,7 +172,7 @@
                             <i data-lucide="file-text" class="w-4 h-4"></i>
                         </span>
                         <div>
-                            <p class="text-sm font-black text-gray-800 group-hover:text-blue-600 transition-colors">{{ $myBike->bikeModel->name }} の車種情報</p>
+                            <p class="text-sm font-black text-gray-800 group-hover:text-blue-600 transition-colors">{{ $myBike->bikeModel->display_label }} の車種情報</p>
                             <p class="text-[10px] text-gray-400 font-bold">中古車相場・スペック・レビューを見る</p>
                         </div>
                     </div>

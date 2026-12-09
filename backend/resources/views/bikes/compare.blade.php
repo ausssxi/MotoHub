@@ -1,6 +1,6 @@
 <x-layout>
-    <x-slot:title>{{ $model1->name }} vs {{ $model2->name }} 徹底比較 | MotoHub</x-slot:title>
-    <x-slot:metaDescription>{{ $model1->name }}と{{ $model2->name }}のスペック・中古相場を徹底比較。排気量・車両重量・シート高・価格帯分布を並べてチェック。あなたに合った1台を見つけましょう。</x-slot:metaDescription>
+    <x-slot:title>{{ $model1->display_label }} vs {{ $model2->display_label }} 徹底比較 | MotoHub</x-slot:title>
+    <x-slot:metaDescription>{{ $model1->display_label }}と{{ $model2->display_label }}のスペック・中古相場を徹底比較。排気量・車両重量・シート高・価格帯分布を並べてチェック。あなたに合った1台を見つけましょう。</x-slot:metaDescription>
     {{-- canonical は layout 既定の url()->current()。非canonicalは controller が 301 するため常に正規URLで描画される --}}
 
     <x-slot:navigation>
@@ -19,16 +19,16 @@
                         <li><span class="text-gray-300">＞</span></li>
                         <li><a href="{{ route('bikes.models') }}" class="hover:text-gray-600 transition-colors">車種一覧</a></li>
                         <li><span class="text-gray-300">＞</span></li>
-                        <li><span class="text-gray-800">{{ $model1->name }} vs {{ $model2->name }}</span></li>
+                        <li><span class="text-gray-800">{{ $model1->display_label }} vs {{ $model2->display_label }}</span></li>
                     </ol>
                 </nav>
 
                 <h1 class="text-2xl sm:text-3xl font-black text-gray-900 mb-3 tracking-tight">
-                    {{ $model1->name }} vs {{ $model2->name }}<span class="text-lg text-gray-400 ml-2">徹底比較</span>
+                    {{ $model1->display_label }} vs {{ $model2->display_label }}<span class="text-lg text-gray-400 ml-2">徹底比較</span>
                 </h1>
 
                 <p class="text-sm text-gray-500 leading-relaxed max-w-3xl">
-                    {{ $model1->name }}と{{ $model2->name }}のスペック・中古価格相場を比較します。
+                    {{ $model1->display_label }}と{{ $model2->display_label }}のスペック・中古価格相場を比較します。
                     排気量・車両重量・シート高などの基本スペックから、現在の在庫数・平均価格・価格帯分布まで一目で比較できます。
                 </p>
             </div>
@@ -41,7 +41,7 @@
                     <div class="text-center">
                         <div class="bg-gray-50 rounded-2xl overflow-hidden aspect-[4/3] flex items-center justify-center">
                             @if($model1->image_url)
-                                <img src="{{ $model1->image_url }}" alt="{{ $model1->name }}" class="w-full h-full object-contain" loading="lazy">
+                                <img src="{{ $model1->image_url }}" alt="{{ $model1->display_label }}" class="w-full h-full object-contain" loading="lazy">
                             @else
                                 <div class="text-gray-300 flex flex-col items-center gap-2">
                                     <i data-lucide="image" class="w-12 h-12"></i>
@@ -50,13 +50,13 @@
                             @endif
                         </div>
                         {{-- 逆方向の内部リンク: 各車種の詳細ページへ --}}
-                        <a href="{{ $model1->seo_url }}" class="mt-3 inline-block font-black text-blue-600 text-sm hover:underline">{{ $model1->name }}の詳細</a>
+                        <a href="{{ $model1->seo_url }}" class="mt-3 inline-block font-black text-blue-600 text-sm hover:underline">{{ $model1->display_label }}の詳細</a>
                         <p class="text-xs font-bold text-gray-400">{{ $model1->manufacturer?->name }} / {{ $model1->displacement ? $model1->displacement . 'cc' : '-' }}</p>
                     </div>
                     <div class="text-center">
                         <div class="bg-gray-50 rounded-2xl overflow-hidden aspect-[4/3] flex items-center justify-center">
                             @if($model2->image_url)
-                                <img src="{{ $model2->image_url }}" alt="{{ $model2->name }}" class="w-full h-full object-contain" loading="lazy">
+                                <img src="{{ $model2->image_url }}" alt="{{ $model2->display_label }}" class="w-full h-full object-contain" loading="lazy">
                             @else
                                 <div class="text-gray-300 flex flex-col items-center gap-2">
                                     <i data-lucide="image" class="w-12 h-12"></i>
@@ -64,7 +64,7 @@
                                 </div>
                             @endif
                         </div>
-                        <a href="{{ $model2->seo_url }}" class="mt-3 inline-block font-black text-blue-600 text-sm hover:underline">{{ $model2->name }}の詳細</a>
+                        <a href="{{ $model2->seo_url }}" class="mt-3 inline-block font-black text-blue-600 text-sm hover:underline">{{ $model2->display_label }}の詳細</a>
                         <p class="text-xs font-bold text-gray-400">{{ $model2->manufacturer?->name }} / {{ $model2->displacement ? $model2->displacement . 'cc' : '-' }}</p>
                     </div>
                 </div>
@@ -84,8 +84,8 @@
                         <thead>
                             <tr class="border-b-2 border-gray-200">
                                 <th class="text-left py-3 px-4 font-bold text-gray-500 w-1/4">項目</th>
-                                <th class="text-center py-3 px-4 font-black text-gray-900 w-[37.5%] bg-blue-50 rounded-tl-xl">{{ $model1->name }}</th>
-                                <th class="text-center py-3 px-4 font-black text-gray-900 w-[37.5%] bg-orange-50 rounded-tr-xl">{{ $model2->name }}</th>
+                                <th class="text-center py-3 px-4 font-black text-gray-900 w-[37.5%] bg-blue-50 rounded-tl-xl">{{ $model1->display_label }}</th>
+                                <th class="text-center py-3 px-4 font-black text-gray-900 w-[37.5%] bg-orange-50 rounded-tr-xl">{{ $model2->display_label }}</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-100">
@@ -138,8 +138,8 @@
                         <thead>
                             <tr class="border-b-2 border-gray-200">
                                 <th class="text-left py-3 px-4 font-bold text-gray-500 w-1/4">指標</th>
-                                <th class="text-center py-3 px-4 font-black text-gray-900 w-[37.5%] bg-blue-50">{{ $model1->name }}</th>
-                                <th class="text-center py-3 px-4 font-black text-gray-900 w-[37.5%] bg-orange-50">{{ $model2->name }}</th>
+                                <th class="text-center py-3 px-4 font-black text-gray-900 w-[37.5%] bg-blue-50">{{ $model1->display_label }}</th>
+                                <th class="text-center py-3 px-4 font-black text-gray-900 w-[37.5%] bg-orange-50">{{ $model2->display_label }}</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-100">
@@ -185,7 +185,7 @@
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {{-- Model 1 --}}
                     <div class="bg-blue-50 rounded-2xl p-5">
-                        <h3 class="text-sm font-black text-gray-900 mb-4">{{ $model1->name }}</h3>
+                        <h3 class="text-sm font-black text-gray-900 mb-4">{{ $model1->display_label }}</h3>
                         @if(!empty($kpi['model1']['price_distribution']))
                         <div class="space-y-2">
                             @foreach($kpi['model1']['price_distribution'] as $band)
@@ -205,7 +205,7 @@
 
                     {{-- Model 2 --}}
                     <div class="bg-orange-50 rounded-2xl p-5">
-                        <h3 class="text-sm font-black text-gray-900 mb-4">{{ $model2->name }}</h3>
+                        <h3 class="text-sm font-black text-gray-900 mb-4">{{ $model2->display_label }}</h3>
                         @if(!empty($kpi['model2']['price_distribution']))
                         <div class="space-y-2">
                             @foreach($kpi['model2']['price_distribution'] as $band)
@@ -238,14 +238,14 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <a href="{{ route('bikes.search', ['keyword' => $model1->name]) }}" class="flex items-center justify-between bg-blue-50 hover:bg-blue-100 rounded-2xl p-5 transition-colors group">
                         <div>
-                            <div class="font-black text-gray-900 group-hover:text-blue-600 transition-colors">{{ $model1->name }}の在庫一覧</div>
+                            <div class="font-black text-gray-900 group-hover:text-blue-600 transition-colors">{{ $model1->display_label }}の在庫一覧</div>
                             <div class="text-xs font-bold text-gray-400 mt-1">{{ number_format($kpi['model1']['total_count']) }}台掲載中</div>
                         </div>
                         <i data-lucide="chevron-right" class="w-5 h-5 text-gray-400 group-hover:text-blue-500"></i>
                     </a>
                     <a href="{{ route('bikes.search', ['keyword' => $model2->name]) }}" class="flex items-center justify-between bg-orange-50 hover:bg-orange-100 rounded-2xl p-5 transition-colors group">
                         <div>
-                            <div class="font-black text-gray-900 group-hover:text-orange-600 transition-colors">{{ $model2->name }}の在庫一覧</div>
+                            <div class="font-black text-gray-900 group-hover:text-orange-600 transition-colors">{{ $model2->display_label }}の在庫一覧</div>
                             <div class="text-xs font-bold text-gray-400 mt-1">{{ number_format($kpi['model2']['total_count']) }}台掲載中</div>
                         </div>
                         <i data-lucide="chevron-right" class="w-5 h-5 text-gray-400 group-hover:text-orange-500"></i>
@@ -256,14 +256,14 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
                     <a href="{{ url($model1->seo_url) }}" class="flex items-center justify-between bg-gray-50 hover:bg-gray-100 rounded-2xl p-5 transition-colors group">
                         <div>
-                            <div class="font-black text-gray-900 group-hover:text-blue-600 transition-colors">{{ $model1->name }}の詳細・スペック</div>
+                            <div class="font-black text-gray-900 group-hover:text-blue-600 transition-colors">{{ $model1->display_label }}の詳細・スペック</div>
                             <div class="text-xs font-bold text-gray-400 mt-1">カタログ情報・レビュー</div>
                         </div>
                         <i data-lucide="chevron-right" class="w-5 h-5 text-gray-400"></i>
                     </a>
                     <a href="{{ url($model2->seo_url) }}" class="flex items-center justify-between bg-gray-50 hover:bg-gray-100 rounded-2xl p-5 transition-colors group">
                         <div>
-                            <div class="font-black text-gray-900 group-hover:text-orange-600 transition-colors">{{ $model2->name }}の詳細・スペック</div>
+                            <div class="font-black text-gray-900 group-hover:text-orange-600 transition-colors">{{ $model2->display_label }}の詳細・スペック</div>
                             <div class="text-xs font-bold text-gray-400 mt-1">カタログ情報・レビュー</div>
                         </div>
                         <i data-lucide="chevron-right" class="w-5 h-5 text-gray-400"></i>
@@ -379,14 +379,14 @@
         {
             "@@context": "https://schema.org",
             "@@type": "WebPage",
-            "name": "{{ $model1->name }} vs {{ $model2->name }} 徹底比較",
-            "description": "{{ $model1->name }}と{{ $model2->name }}のスペック・中古相場を徹底比較",
+            "name": "{{ $model1->display_label }} vs {{ $model2->display_label }} 徹底比較",
+            "description": "{{ $model1->display_label }}と{{ $model2->display_label }}のスペック・中古相場を徹底比較",
             "breadcrumb": {
                 "@@type": "BreadcrumbList",
                 "itemListElement": [
                     { "@@type": "ListItem", "position": 1, "name": "HOME", "item": "{{ url('/') }}" },
                     { "@@type": "ListItem", "position": 2, "name": "車種一覧", "item": "{{ route('bikes.models') }}" },
-                    { "@@type": "ListItem", "position": 3, "name": "{{ $model1->name }} vs {{ $model2->name }}" }
+                    { "@@type": "ListItem", "position": 3, "name": "{{ $model1->display_label }} vs {{ $model2->display_label }}" }
                 ]
             }
         }

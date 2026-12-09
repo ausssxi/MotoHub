@@ -13,7 +13,7 @@
       （JSON-LD は PHPブロックで組んで json_encode する）。
 --}}
 @php
-    $modelLabel = trim(($model->manufacturer->name ?? '').' '.($model->display_name ?: $model->name));
+    $modelLabel = trim(($model->manufacturer->name ?? '').' '.$model->display_label);
 
     $kindLabels = ['oem' => '純正', 'aftermarket' => '社外', 'standard' => '規格品'];
 

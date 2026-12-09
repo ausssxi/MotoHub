@@ -1,6 +1,6 @@
 @php
     $taskLabel = $taskConfig['label'] ?? $task;
-    $modelName = $bikeModel->name;
+    $modelName = $bikeModel->display_label;
     $single = $fitments->count() === 1;
     $first = $fitments->first();
     $isOil = $task === 'oil';

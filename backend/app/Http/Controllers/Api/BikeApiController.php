@@ -122,13 +122,25 @@ final class BikeApiController extends Controller
     /**
      * 特定メーカーの車種一覧（軽量版: id, name のみ）
      * GET /api/manufacturers/{manufacturer}/models-light
+     *
+     * ★ name は「画面に出す名前」を返す（display_name があればそれ、無ければ name）。
+     *   name 列は小文字で入っているため、そのまま返すと /sell のフォームなどで
+     *   「sr400」「ninja 400」のように小文字で出てしまう（2026-12-09 修正）。
+     * ★ キー名は name のまま（受け手のJSを変えないため）。
+     * ★ 並び順は name（小文字の正規化名）のまま。表示名で並べ替えると、
+     *   同じ一覧の並びが display_name の有無で揺れる。
      */
     public function modelsLight(int $manufacturerId): JsonResponse
     {
         $models = BikeModel::where('manufacturer_id', $manufacturerId)
-            ->select(['id', 'name'])
+            ->select(['id', 'name', 'display_name'])
             ->orderBy('name', 'asc')
-            ->get();
+            ->get()
+            ->map(fn (BikeModel $model): array => [
+                'id' => $model->id,
+                'name' => $model->display_label,
+            ])
+            ->values();
 
         return response()->json($models);
     }

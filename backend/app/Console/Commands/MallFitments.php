@@ -93,7 +93,7 @@ final class MallFitments extends Command
         foreach ($models as $model) {
             $this->newLine();
             $this->info('■ '.($model->manufacturer->name ?? '').' '
-                .($model->display_name ?: $model->name).'（slug: '.$model->slug.'）');
+                .$model->display_label.'（slug: '.$model->slug.'）');
 
             $result = $collector->collectModel($model, $apply, $hits, $keywords, $makers);
 

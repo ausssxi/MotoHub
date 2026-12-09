@@ -173,7 +173,7 @@
                             @endif
                         </div>
                         <div class="p-2.5">
-                            <p class="text-xs font-bold text-gray-800 truncate">{{ $nl->bikeModel->name ?? $nl->title }}</p>
+                            <p class="text-xs font-bold text-gray-800 truncate">{{ $nl->bikeModel->display_label ?? $nl->title }}</p>
                             @if($price)
                             <p class="text-sm font-black text-red-500 mt-0.5">{{ $price }}<span class="text-[10px] font-bold text-gray-400">万円</span></p>
                             @endif

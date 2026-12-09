@@ -1,6 +1,6 @@
 <x-layout>
-    <x-slot:title>{{ $question->title }}｜{{ $model->name }} の質問・相談 | MotoHub</x-slot:title>
-    <x-slot:metaDescription>{{ $model->manufacturer?->name }} {{ $model->name }}についての質問「{{ \Illuminate\Support\Str::limit($question->title, 80) }}」。オーナー・検討者の回答をチェック。あなたの疑問も投稿できます。</x-slot:metaDescription>
+    <x-slot:title>{{ $question->title }}｜{{ $model->display_label }} の質問・相談 | MotoHub</x-slot:title>
+    <x-slot:metaDescription>{{ $model->manufacturer?->name }} {{ $model->display_label }}についての質問「{{ \Illuminate\Support\Str::limit($question->title, 80) }}」。オーナー・検討者の回答をチェック。あなたの疑問も投稿できます。</x-slot:metaDescription>
     <x-slot:canonical>{{ route('bikes.model_question', ['mfrSlug' => $model->manufacturer->slug ?? $model->manufacturer_id, 'modelSlug' => $model->slug ?? $model->id, 'id' => $question->id]) }}</x-slot:canonical>
 
     <x-slot:navigation><x-navigation :showSearch="true" /></x-slot:navigation>
@@ -10,7 +10,7 @@
             {{-- パンくず --}}
             <nav class="flex flex-wrap text-xs font-bold text-gray-400 mb-6 gap-x-1.5" aria-label="Breadcrumb">
                 <a href="{{ route('bikes.index') }}" class="hover:text-blue-600">ホーム</a><span>/</span>
-                <a href="{{ $model->seo_url }}" class="hover:text-blue-600">{{ $model->name }}</a><span>/</span>
+                <a href="{{ $model->seo_url }}" class="hover:text-blue-600">{{ $model->display_label }}</a><span>/</span>
                 <span class="text-gray-600">質問・相談</span>
             </nav>
 
@@ -25,7 +25,7 @@
             <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-6" x-data="{ report: false }">
                 <div class="flex items-center gap-2 mb-2 text-[11px] font-bold text-gray-400">
                     <span class="inline-flex items-center gap-1 text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full"><i data-lucide="help-circle" class="w-3 h-3"></i>質問</span>
-                    <a href="{{ $model->seo_url }}" class="text-gray-500 hover:text-blue-600">{{ $model->manufacturer?->name }} {{ $model->name }}</a>
+                    <a href="{{ $model->seo_url }}" class="text-gray-500 hover:text-blue-600">{{ $model->manufacturer?->name }} {{ $model->display_label }}</a>
                 </div>
                 <h1 class="text-lg sm:text-xl font-black text-gray-900 leading-snug">{{ $question->title }}</h1>
                 @if($question->body)
@@ -68,14 +68,14 @@
                 @empty
                 <li class="bg-white rounded-2xl border border-gray-100 px-4 py-8 text-center">
                     <p class="text-sm text-gray-400 font-bold">まだ回答がありません。</p>
-                    <p class="text-xs text-gray-400 mt-1">この{{ $model->name }}にお乗りの方、ぜひ答えてあげてください。</p>
+                    <p class="text-xs text-gray-400 mt-1">この{{ $model->display_label }}にお乗りの方、ぜひ答えてあげてください。</p>
                 </li>
                 @endforelse
             </ul>
 
             {{-- 投稿は統合スレッド「クチコミ・相談」へ一本化（この質問詳細は閲覧/SEO用として残置） --}}
             <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 text-center">
-                <p class="text-sm text-gray-600 font-bold mb-3">この{{ $model->name }}への質問・回答は「クチコミ・相談」に移動しました。</p>
+                <p class="text-sm text-gray-600 font-bold mb-3">この{{ $model->display_label }}への質問・回答は「クチコミ・相談」に移動しました。</p>
                 <a href="{{ $model->seo_url }}#threads" class="inline-flex items-center gap-1 text-xs font-bold bg-blue-600 text-white px-5 py-2 rounded-full hover:bg-blue-700 transition-colors">
                     <i data-lucide="messages-square" class="w-3.5 h-3.5"></i>クチコミ・相談を見る／投稿する
                 </a>

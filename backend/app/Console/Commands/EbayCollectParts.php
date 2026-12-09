@@ -76,7 +76,7 @@ final class EbayCollectParts extends Command
 
         foreach (BikeModel::with('manufacturer')->whereIn('slug', $slugs)->get() as $model) {
             $this->newLine();
-            $this->info('■ '.($model->manufacturer->name ?? '').' '.($model->display_name ?: $model->name).'（slug: '.$model->slug.'）');
+            $this->info('■ '.($model->manufacturer->name ?? '').' '.$model->display_label.'（slug: '.$model->slug.'）');
 
             $result = $sync->collectModel($model, $source, false);
 

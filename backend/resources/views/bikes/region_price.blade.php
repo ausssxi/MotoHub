@@ -1,6 +1,6 @@
 <x-layout>
-    <x-slot:title>{{ $model->name }}の中古価格 エリア別相場・地域差 | MotoHub</x-slot:title>
-    <x-slot:metaDescription>{{ $model->name }}の中古相場を全国8エリアの中央値で比較。最安は{{ $region['spread']['low']['block'] }}（約{{ $region['spread']['low']['median_man'] }}万円）、最高は{{ $region['spread']['high']['block'] }}（約{{ $region['spread']['high']['median_man'] }}万円）、約{{ $region['spread']['diff_man'] }}万円（{{ $region['spread']['pct'] }}%）の地域差。安く買えるエリアをチェック。</x-slot:metaDescription>
+    <x-slot:title>{{ $model->display_label }}の中古価格 エリア別相場・地域差 | MotoHub</x-slot:title>
+    <x-slot:metaDescription>{{ $model->display_label }}の中古相場を全国8エリアの中央値で比較。最安は{{ $region['spread']['low']['block'] }}（約{{ $region['spread']['low']['median_man'] }}万円）、最高は{{ $region['spread']['high']['block'] }}（約{{ $region['spread']['high']['median_man'] }}万円）、約{{ $region['spread']['diff_man'] }}万円（{{ $region['spread']['pct'] }}%）の地域差。安く買えるエリアをチェック。</x-slot:metaDescription>
 
     <x-slot:navigation>
         <x-navigation :showSearch="true" />
@@ -21,12 +21,12 @@
                         <li><span class="text-gray-300">＞</span></li>
                         <li><a href="{{ route('bikes.region_price_index') }}" class="hover:text-gray-600 transition-colors">エリア別相場</a></li>
                         <li><span class="text-gray-300">＞</span></li>
-                        <li><span class="text-gray-800">{{ $model->name }}</span></li>
+                        <li><span class="text-gray-800">{{ $model->display_label }}</span></li>
                     </ol>
                 </nav>
 
                 <h1 class="text-2xl sm:text-3xl font-black text-gray-900 mb-3 tracking-tight">
-                    {{ $model->name }}の中古価格<span class="text-lg text-gray-400 ml-2">エリア別相場・地域差</span>
+                    {{ $model->display_label }}の中古価格<span class="text-lg text-gray-400 ml-2">エリア別相場・地域差</span>
                 </h1>
 
                 @if(!empty($region['spread_narrative']))
@@ -57,7 +57,7 @@
             <div class="bg-white rounded-2xl shadow-sm p-6 border border-gray-100">
                 <h2 class="text-lg font-black text-gray-900 mb-5 flex items-center gap-2">
                     <i data-lucide="map" class="w-5 h-5 text-green-500"></i>
-                    {{ $model->name }} エリア別 中古相場（中央値）
+                    {{ $model->display_label }} エリア別 中古相場（中央値）
                 </h2>
                 <div class="overflow-x-auto">
                     <table class="w-full text-sm">
@@ -91,20 +91,20 @@
 
             {{-- 在庫導線 + 通知CTA --}}
             <div class="bg-white rounded-2xl shadow-sm p-6 border border-gray-100">
-                <h2 class="text-base font-black text-gray-900 mb-4">{{ $model->name }} を探す</h2>
+                <h2 class="text-base font-black text-gray-900 mb-4">{{ $model->display_label }} を探す</h2>
                 <div class="flex flex-col sm:flex-row gap-3">
                     <a href="{{ route('bikes.search', ['bike_model_id' => $model->id]) }}" class="inline-flex items-center justify-center gap-2 bg-gray-900 hover:bg-gray-800 text-white font-bold text-sm px-5 py-3 rounded-xl transition-colors">
-                        <i data-lucide="search" class="w-4 h-4"></i> {{ $model->name }} の在庫一覧
+                        <i data-lucide="search" class="w-4 h-4"></i> {{ $model->display_label }} の在庫一覧
                     </a>
                     {{-- 値下げ・入荷通知CTA（push-manager.js が描画・bike_model_id紐付け） --}}
-                    <div class="flex-1" id="push-area-spread-{{ $model->id }}" data-model-id="{{ $model->id }}" data-model-name="{{ $model->name }}"></div>
+                    <div class="flex-1" id="push-area-spread-{{ $model->id }}" data-model-id="{{ $model->id }}" data-model-name="{{ $model->display_label }}"></div>
                 </div>
             </div>
 
             {{-- モデル詳細への相互リンク --}}
             <a href="{{ url($model->seo_url) }}" class="flex items-center justify-between bg-white hover:bg-gray-50 rounded-2xl p-5 border border-gray-100 shadow-sm transition-colors group">
                 <div>
-                    <div class="font-black text-gray-900 group-hover:text-blue-600 transition-colors">{{ $model->name }} の詳細・スペック・相場推移</div>
+                    <div class="font-black text-gray-900 group-hover:text-blue-600 transition-colors">{{ $model->display_label }} の詳細・スペック・相場推移</div>
                     <div class="text-xs font-bold text-gray-400 mt-1">カタログ情報・買取相場・レビュー</div>
                 </div>
                 <i data-lucide="chevron-right" class="w-5 h-5 text-gray-400"></i>
@@ -116,14 +116,14 @@
         {
             "@@context": "https://schema.org",
             "@@type": "WebPage",
-            "name": "{{ $model->name }}の中古価格 エリア別相場・地域差",
-            "description": "{{ $model->name }}の中古相場を全国8エリアの中央値で比較",
+            "name": "{{ $model->display_label }}の中古価格 エリア別相場・地域差",
+            "description": "{{ $model->display_label }}の中古相場を全国8エリアの中央値で比較",
             "breadcrumb": {
                 "@@type": "BreadcrumbList",
                 "itemListElement": [
                     { "@@type": "ListItem", "position": 1, "name": "HOME", "item": "{{ url('/') }}" },
                     { "@@type": "ListItem", "position": 2, "name": "エリア別相場", "item": "{{ route('bikes.region_price_index') }}" },
-                    { "@@type": "ListItem", "position": 3, "name": "{{ $model->name }}" }
+                    { "@@type": "ListItem", "position": 3, "name": "{{ $model->display_label }}" }
                 ]
             }
         }

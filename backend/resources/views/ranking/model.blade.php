@@ -1,8 +1,8 @@
 @php
     $mfName = $bikeModel->manufacturer->name ?? '';
-    $displayName = (mb_strlen($mfName) >= 2 && mb_stripos($bikeModel->name, $mfName) !== false)
-        ? $bikeModel->name
-        : trim($mfName . ' ' . $bikeModel->name);
+    $displayName = (mb_strlen($mfName) >= 2 && mb_stripos($bikeModel->display_label, $mfName) !== false)
+        ? $bikeModel->display_label
+        : trim($mfName . ' ' . $bikeModel->display_label);
 @endphp
 <x-layout>
     <x-slot:title>{{ $displayName }}の販売データ・売れ筋分析【{{ now()->format('Y年n月') }}】| MotoHub</x-slot:title>
@@ -23,7 +23,7 @@
                 <li><span class="text-gray-300">/</span></li>
                 <li><a href="{{ route('ranking.index') }}" class="hover:text-black transition">ランキング</a></li>
                 <li><span class="text-gray-300">/</span></li>
-                <li class="text-gray-600">{{ $bikeModel->name }}</li>
+                <li class="text-gray-600">{{ $bikeModel->display_label }}</li>
             </ol>
         </nav>
 
@@ -31,7 +31,7 @@
         <div class="flex items-center gap-4 mb-2">
             @if($bikeModel->image_url)
             <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden bg-gray-100 flex-shrink-0 border border-gray-200">
-                <img src="{{ $bikeModel->image_url }}" alt="{{ $bikeModel->name }}" class="w-full h-full object-cover" loading="lazy" onerror="this.parentElement.style.display='none'">
+                <img src="{{ $bikeModel->image_url }}" alt="{{ $bikeModel->display_label }}" class="w-full h-full object-cover" loading="lazy" onerror="this.parentElement.style.display='none'">
             </div>
             @endif
             <div>
@@ -111,7 +111,7 @@
         <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-6">
             <h2 class="text-sm font-black text-gray-500 uppercase tracking-widest mb-3 flex items-center gap-2">
                 <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg>
-                データから読み解く {{ $bikeModel->name }} の傾向
+                データから読み解く {{ $bikeModel->display_label }} の傾向
             </h2>
             <div class="space-y-2.5">
                 @if($topPrice)
@@ -239,7 +239,7 @@
             <div class="flex items-center justify-between mb-4">
                 <h2 class="text-base font-black text-gray-900 flex items-center gap-2">
                     <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                    {{ $bikeModel->name }} の在庫
+                    {{ $bikeModel->display_label }} の在庫
                 </h2>
                 <a href="{{ route('bikes.index', ['model' => $bikeModel->name]) }}"
                    class="text-xs font-bold text-blue-600 hover:text-blue-800 transition-colors flex items-center gap-1">
@@ -281,7 +281,7 @@
             <div class="flex items-center justify-between mb-4">
                 <h2 class="text-base font-black text-gray-900 flex items-center gap-2">
                     <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-orange-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-                    {{ $bikeModel->name }} のパーツ
+                    {{ $bikeModel->display_label }} のパーツ
                 </h2>
                 <a href="{{ route('parts.index', ['bike' => $bikeModel->name]) }}"
                    class="text-xs font-bold text-blue-600 hover:text-blue-800 transition-colors flex items-center gap-1">
@@ -336,12 +336,12 @@
                 @if($bikeModel->seo_url)
                 <a href="{{ $bikeModel->seo_url }}" class="flex items-center gap-2 p-3 bg-white rounded-xl hover:shadow-sm transition text-sm font-bold text-gray-700 hover:text-blue-600">
                     <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
-                    {{ $bikeModel->name }}の車種詳細ページ
+                    {{ $bikeModel->display_label }}の車種詳細ページ
                 </a>
                 @endif
                 <a href="{{ route('bikes.index', ['model' => $bikeModel->name]) }}" class="flex items-center gap-2 p-3 bg-white rounded-xl hover:shadow-sm transition text-sm font-bold text-gray-700 hover:text-blue-600">
                     <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                    {{ $bikeModel->name }}の在庫を見る（{{ number_format($activeCount) }}台掲載中）
+                    {{ $bikeModel->display_label }}の在庫を見る（{{ number_format($activeCount) }}台掲載中）
                 </a>
                 <a href="{{ route('ranking.index') }}" class="flex items-center gap-2 p-3 bg-white rounded-xl hover:shadow-sm transition text-sm font-bold text-gray-700 hover:text-blue-600">
                     <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138c.12.464.336.896.627 1.266a3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z"/></svg>

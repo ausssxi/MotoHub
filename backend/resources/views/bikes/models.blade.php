@@ -102,7 +102,7 @@
                                 <div class="bg-white rounded-2xl overflow-hidden shadow-sm group-hover:shadow-xl transition-all duration-300 border border-gray-100 flex flex-col h-full group-hover:-translate-y-1 relative">
                                     <div class="aspect-[4/3] bg-gray-50 relative overflow-hidden">
                                         @if($bike->image_url)
-                                            <img src="{{ Str::startsWith($bike->image_url, ['http://', 'https://']) ? $bike->image_url : asset($bike->image_url) }}" alt="{{ $bike->name }}" 
+                                            <img src="{{ Str::startsWith($bike->image_url, ['http://', 'https://']) ? $bike->image_url : asset($bike->image_url) }}" alt="{{ $bike->display_label }}" 
                                                  class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" decoding="async">
                                         @else
                                             <div class="w-full h-full flex items-center justify-center text-gray-300">
@@ -113,7 +113,7 @@
                                     <div class="p-3 sm:p-4 flex flex-col flex-1 relative">
                                         <div class="text-[9px] sm:text-[10px] font-bold text-gray-400 mb-1 uppercase">{{ $bike->manufacturer?->name }}</div>
                                         <h4 class="text-xs sm:text-sm font-black text-gray-800 leading-tight line-clamp-2 group-hover:text-blue-600 transition-colors h-[2.5em]">
-                                            {{ $bike->name }}
+                                            {{ $bike->display_label }}
                                         </h4>
                                         <div class="mt-auto pt-3 border-t border-gray-50 flex items-center justify-between relative z-20">
                                             <span class="inline-flex items-center text-[9px] sm:text-[10px] font-black bg-blue-50 text-blue-600 px-2 py-1 rounded-md">

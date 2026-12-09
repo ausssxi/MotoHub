@@ -1,9 +1,11 @@
 <x-layout>
     @php
-        $seoName = $model->name;
-        if ($model->display_name && $model->display_name !== $model->name) {
-            $seoName .= '(' . $model->display_name . ')';
-        }
+        // 表示名は display_label（display_name があればそれ、無ければ name）。
+        // ★ 以前は「name（小文字）＋（display_name）」の形で両方出していた（例「ape(APE)」）。
+        //   display_label に揃えた今は同じ名前を2回出すだけなので括弧書きはやめる。
+        //   実データで display_name と name の違いは大文字小文字・空白だけなので、
+        //   検索での拾われ方は変わらない（検索エンジンは大文字小文字を区別しない）。
+        $seoName = $model->display_label;
     @endphp
     <x-slot:title>{{ $model->manufacturer?->name }} {{ $seoName }}の中古バイク{{ $activeCount > 0 ? '【' . $activeCount . '台】' : '' }}{{ !empty($stats) && isset($stats['avg']) && $stats['count'] > 0 ? '相場' . $stats['min'] . '〜' . $stats['max'] . '万円' : '相場・価格' }} | MotoHub</x-slot:title>
     <x-slot:metaDescription>{{ $model->manufacturer?->name }} {{ $seoName }}の中古バイク{{ $activeCount > 0 ? $activeCount . '台掲載中' : '情報' }}。{{ !empty($stats) && isset($stats['avg']) && $stats['count'] > 0 ? '価格' . $stats['min'] . '〜' . $stats['max'] . '万円（平均' . $stats['avg'] . '万円）。' : '' }}スペック・維持費・相場推移・口コミをMotoHubで比較検討。</x-slot:metaDescription>
@@ -36,7 +38,7 @@
             slug: @json($model->slug),
             mfrSlug: @json($model->manufacturer->slug),
             maker: @json($model->manufacturer->name ?? ''),
-            name: @json($model->name),
+            name: @json($model->display_label),
             stockCount: {{ (int) ($activeCount ?? 0) }}
         };</script>
         @endif
@@ -292,7 +294,7 @@
                 <li><i data-lucide="chevron-right" class="w-3 h-3 inline"></i></li>
                 <li><a href="{{ $model->manufacturer->slug ? route('bikes.manufacturer_hub', ['makerSlug' => $model->manufacturer->slug]) : route('bikes.search', ['manufacturer_id' => $model->manufacturer_id]) }}" class="hover:text-blue-600 transition-colors">{{ $model->manufacturer->name }}</a></li>
                 <li><i data-lucide="chevron-right" class="w-3 h-3 inline"></i></li>
-                <li class="text-gray-700">{{ $model->name }}</li>
+                <li class="text-gray-700">{{ $model->display_label }}</li>
             </ol>
         </div>
     </nav>
@@ -318,7 +320,7 @@
                 @endif
             </div>
             <h1 class="text-3xl sm:text-5xl font-black tracking-tight mb-2">
-                {{ $model->name }} <span class="text-2xl sm:text-3xl text-gray-300">の中古車・買取相場</span>
+                {{ $model->display_label }} <span class="text-2xl sm:text-3xl text-gray-300">の中古車・買取相場</span>
             </h1>
             <p class="text-gray-300 font-bold text-sm">
                 {{ $model->manufacturer->name }}｜価格推移・リセールバリュー・オーナーレビュー
@@ -326,7 +328,7 @@
 
             {{-- Xシェアボタン（この車種をPOSTする） --}}
             @php
-                $modelShareText = '「' . $model->name . '」の詳細・レビュー・中古車情報はMotoHubでチェック！ #MotoHub #中古バイク #バイク好きと繋がりたい #バイクのある生活 #ツーリング #バイク乗りと繋がりたい #' . str_replace(' ', '', $model->name) . ' #' . $model->manufacturer->name . ' #バイク #バイクレビュー #中古バイク情報';
+                $modelShareText = '「' . $model->display_label . '」の詳細・レビュー・中古車情報はMotoHubでチェック！ #MotoHub #中古バイク #バイク好きと繋がりたい #バイクのある生活 #ツーリング #バイク乗りと繋がりたい #' . str_replace(' ', '', $model->display_label) . ' #' . $model->manufacturer->name . ' #バイク #バイクレビュー #中古バイク情報';
                 $modelShareUrl = ($model->manufacturer?->slug && $model->slug)
                     ? route('bikes.model_detail', ['mfrSlug' => $model->manufacturer->slug, 'modelSlug' => $model->slug])
                     : route('bikes.model_detail.fallback', $model->id);
@@ -341,7 +343,7 @@
             {{-- 通知購読エリア（ファーストビュー内に前出し / iOS非PWAは自動でガイド表示） --}}
             <div class="mt-5" id="push-area-header"
                  data-model-id="{{ $model->id }}"
-                 data-model-name="{{ $model->name }}"></div>
+                 data-model-name="{{ $model->display_label }}"></div>
 
             {{-- ★追加: ヘッダーに要約スタッツ --}}
             <div class="flex flex-wrap gap-4 mt-6">
@@ -451,7 +453,7 @@
                             @empty
                             {{-- 0件: 呼び水（書くCTAは質問する と同一クラスに揃える） --}}
                             <div class="text-center py-4 bg-gray-50 rounded-2xl border border-dashed border-gray-200">
-                                <p class="text-sm text-gray-600 font-bold mb-1">{{ $model->name }} のレビューはまだありません。</p>
+                                <p class="text-sm text-gray-600 font-bold mb-1">{{ $model->display_label }} のレビューはまだありません。</p>
                                 <p class="text-xs text-gray-500 mb-3">最初のオーナーレビューを書きませんか？</p>
                                 <a href="#review-form" class="inline-flex items-center gap-1 text-xs font-bold bg-blue-600 text-white px-4 py-2 rounded-full hover:bg-blue-700 transition-colors"><i data-lucide="pen-tool" class="w-3 h-3"></i>レビューを書く</a>
                             </div>
@@ -489,7 +491,7 @@
                             @empty
                             {{-- 0件: 呼び水 --}}
                             <div class="text-center py-4 bg-gray-50 rounded-2xl border border-dashed border-gray-200">
-                                <p class="text-sm text-gray-600 font-bold mb-1">この{{ $model->name }}のクチコミ・相談はまだありません。</p>
+                                <p class="text-sm text-gray-600 font-bold mb-1">この{{ $model->display_label }}のクチコミ・相談はまだありません。</p>
                                 <p class="text-xs text-gray-500 mb-3">「通勤に最高」などひとことでもOK。質問にはMotoHubがすぐ回答します。</p>
                                 <a href="#threads" class="inline-flex items-center gap-1 text-xs font-bold bg-blue-600 text-white px-4 py-2 rounded-full hover:bg-blue-700 transition-colors"><i data-lucide="message-circle" class="w-3 h-3"></i>ひとこと・質問する</a>
                             </div>
@@ -523,7 +525,7 @@
                     <div id="overview" class="bg-white rounded-3xl shadow-sm border border-gray-100 p-6 sm:p-8">
                         <h2 class="text-xl font-black text-gray-900 mb-4 flex items-center gap-2">
                             <span class="bg-indigo-100 text-indigo-600 p-2 rounded-lg"><i data-lucide="info" class="w-5 h-5"></i></span>
-                            {{ $model->name }}とは
+                            {{ $model->display_label }}とは
                         </h2>
 
                         @if($model->enriched_content)
@@ -575,7 +577,7 @@
                             {{-- フォールバック: 既存の定型テンプレート --}}
                             <div class="text-sm text-gray-600 leading-relaxed space-y-3">
                                 <p>
-                                    {{ $model->name }}は{{ $model->manufacturer->name }}が
+                                    {{ $model->display_label }}は{{ $model->manufacturer->name }}が
                                     @if($model->displacement){{ $model->displacement }}ccクラスで@endif
                                     展開する
                                     @if($model->categoryData){{ $model->categoryData->name }}タイプの@endif
@@ -618,7 +620,7 @@
                     @if(!empty($rankingStats))
                     <div class="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-6 border border-blue-100">
                         <h2 class="text-lg font-black text-gray-900 mb-4 flex items-center gap-2">
-                            🏆 {{ $model->name }}の売れ筋ランキング
+                            🏆 {{ $model->display_label }}の売れ筋ランキング
                         </h2>
 
                         <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px" class="mb-4">
@@ -689,7 +691,7 @@
                                 📊 売れ筋ランキングを見る →
                             </a>
                             <a href="{{ route('ranking.model_stats', $model->id) }}" class="flex-1 text-center py-2.5 rounded-lg bg-white border border-indigo-200 text-xs font-black text-indigo-700 hover:bg-indigo-50 transition-colors">
-                                📈 {{ $model->name }}の詳しい分析 →
+                                📈 {{ $model->display_label }}の詳しい分析 →
                             </a>
                         </div>
                     </div>
@@ -700,7 +702,7 @@
                     <div class="bg-white rounded-3xl shadow-sm border border-gray-100 p-6 sm:p-8">
                         <h2 class="text-xl font-black text-gray-900 mb-4 flex items-center gap-2">
                             <span class="bg-cyan-100 text-cyan-600 p-2 rounded-lg"><i data-lucide="calendar-range" class="w-5 h-5"></i></span>
-                            {{ $model->name }} の年式分布
+                            {{ $model->display_label }} の年式分布
                         </h2>
                         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
                             <div class="bg-gray-50 rounded-lg p-3 text-center">
@@ -795,7 +797,7 @@
                     <div class="bg-white rounded-3xl shadow-sm border border-gray-100 p-6 sm:p-8">
                         <h2 class="text-xl font-black text-gray-900 mb-4 flex items-center gap-2">
                             <span class="bg-violet-100 text-violet-600 p-2 rounded-lg"><i data-lucide="history" class="w-5 h-5"></i></span>
-                            {{ $model->name }} のモデル履歴
+                            {{ $model->display_label }} のモデル履歴
                         </h2>
 
                         {{-- サマリー --}}
@@ -858,7 +860,7 @@
                                 <i data-lucide="book-open" class="w-5 h-5"></i>
                             </div>
                             <h3 class="text-lg font-black text-gray-900">カタログスペック</h3>
-                            <span class="hidden sm:inline-block text-[10px] font-bold text-gray-400 ml-2 border border-gray-200 px-2 py-0.5 rounded bg-gray-50">{{ $model->name }}</span>
+                            <span class="hidden sm:inline-block text-[10px] font-bold text-gray-400 ml-2 border border-gray-200 px-2 py-0.5 rounded bg-gray-50">{{ $model->display_label }}</span>
                         </div>
                         
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-1">
@@ -911,7 +913,7 @@
                     @if(!empty($relatedCompares) && $relatedCompares->count() > 0)
                     <div class="bg-white rounded-3xl shadow-sm border border-gray-100 p-6 sm:p-8">
                         <h2 class="text-lg font-black text-gray-900 mb-4 flex items-center gap-2">
-                            <i data-lucide="git-compare" class="w-5 h-5 text-blue-600"></i> {{ $model->name }} の比較
+                            <i data-lucide="git-compare" class="w-5 h-5 text-blue-600"></i> {{ $model->display_label }} の比較
                         </h2>
                         <div class="space-y-2">
                             @foreach($relatedCompares as $cmp)
@@ -938,7 +940,7 @@
                     <div id="resale" class="bg-white rounded-3xl shadow-lg p-6 sm:p-8 border border-gray-100">
                         <h2 class="text-xl font-black text-gray-900 mb-6 flex items-center gap-2">
                             <span class="bg-yellow-100 text-yellow-600 p-2 rounded-lg"><i data-lucide="coins" class="w-5 h-5"></i></span>
-                            {{ $model->name }} の買取相場・リセールバリュー
+                            {{ $model->display_label }} の買取相場・リセールバリュー
                         </h2>
 
                         @if(!empty($resale) && isset($resale['resale_min']) && $resale['data_count'] > 0)
@@ -1012,7 +1014,7 @@
                     <div id="price-distribution" class="bg-white rounded-3xl shadow-sm p-6 sm:p-8 border border-gray-100">
                         <h2 class="text-xl font-black text-gray-900 mb-6 flex items-center gap-2">
                             <span class="bg-blue-100 text-blue-600 p-2 rounded-lg"><i data-lucide="bar-chart-2" class="w-5 h-5"></i></span>
-                            {{ $model->name }} 中古車価格の分布
+                            {{ $model->display_label }} 中古車価格の分布
                         </h2>
                         
                         @if(!empty($stats) && isset($stats['avg']) && $stats['count'] > 0)
@@ -1045,7 +1047,7 @@
                         <div class="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-4">
                             <h2 class="text-xl font-black text-gray-900 flex items-center gap-2">
                                 <span class="bg-orange-100 text-orange-600 p-2 rounded-lg"><i data-lucide="trending-up" class="w-5 h-5"></i></span>
-                                {{ $model->name }} 価格推移・買い時予報
+                                {{ $model->display_label }} 価格推移・買い時予報
                             </h2>
                             @if(!empty($history['trend']))
                                 <div class="px-4 py-2 rounded-full text-xs font-bold flex items-center gap-2
@@ -1070,7 +1072,7 @@
                     <div class="bg-white rounded-2xl shadow-sm p-6 border border-gray-100">
                         <h2 class="text-lg font-black text-gray-900 mb-2 flex items-center gap-2">
                             <i data-lucide="map" class="w-5 h-5 text-green-500"></i>
-                            {{ $model->name }} の地域別中古相場（中央値）
+                            {{ $model->display_label }} の地域別中古相場（中央値）
                         </h2>
                         @if(!empty($regionPriceStats['headline']))
                         <p class="text-sm text-gray-500 leading-relaxed mb-5">{{ $regionPriceStats['headline'] }}</p>
@@ -1119,7 +1121,7 @@
                     <div class="bg-green-50 rounded-2xl p-6 border border-green-100">
                         <h3 class="text-base font-black text-gray-900 mb-2 flex items-center gap-2">
                             <i data-lucide="map-pinned" class="w-5 h-5 text-green-600"></i>
-                            地域で見る {{ $model->name }} の買い方
+                            地域で見る {{ $model->display_label }} の買い方
                         </h3>
                         <p class="text-sm text-gray-600 leading-relaxed">{{ $regionPriceStats['spread_narrative'] }}</p>
                         <div class="mt-4 flex flex-col sm:flex-row gap-3">
@@ -1127,12 +1129,12 @@
                                 <i data-lucide="search" class="w-4 h-4"></i> この車種の在庫を見る
                             </a>
                             {{-- 値下げ・入荷通知CTA（push-manager.js が描画・bike_model_id紐付け） --}}
-                            <div class="flex-1" id="push-area-spread-{{ $model->id }}" data-model-id="{{ $model->id }}" data-model-name="{{ $model->name }}"></div>
+                            <div class="flex-1" id="push-area-spread-{{ $model->id }}" data-model-id="{{ $model->id }}" data-model-name="{{ $model->display_label }}"></div>
                         </div>
                         {{-- 地域差ページへのクロスリンク（ゲート該当モデルのみ＝デッドリンク/薄ページ誘導を回避） --}}
                         @if(!empty($regionPriceStats['spread']) && $regionPriceStats['spread']['robust_block_count'] >= 3 && $regionPriceStats['spread']['pct'] >= 20 && $model->slug)
                         <a href="{{ route('bikes.region_price', $model->slug) }}" class="inline-flex items-center gap-1.5 mt-4 text-sm font-bold text-green-700 hover:text-green-900 transition-colors">
-                            {{ $model->name }}のエリア別相場をくわしく見る
+                            {{ $model->display_label }}のエリア別相場をくわしく見る
                             <i data-lucide="arrow-right" class="w-4 h-4"></i>
                         </a>
                         @endif
@@ -1146,7 +1148,7 @@
                         <div class="flex items-center justify-between mb-4">
                             <h2 class="text-xl font-black text-gray-900 flex items-center gap-2">
                                 <span class="bg-gray-100 text-gray-600 p-2 rounded-lg"><i data-lucide="bike" class="w-5 h-5"></i></span>
-                                いま販売中の {{ $model->name }}
+                                いま販売中の {{ $model->display_label }}
                             </h2>
                             <a href="{{ route('bikes.search', ['bike_model_id' => $model->id]) }}" class="text-xs font-bold text-blue-600 hover:underline">すべて見る</a>
                         </div>
@@ -1170,7 +1172,7 @@
                         </div>
                         <div class="mt-6 pt-6 border-t border-gray-100">
                             <a href="{{ route('bikes.search', ['bike_model_id' => $model->id]) }}" class="block w-full bg-gray-900 hover:bg-gray-800 text-white font-bold text-sm text-center py-3 rounded-xl transition-colors">
-                                {{ $model->name }} の在庫をすべて見る（{{ number_format($activeCount) }}台）
+                                {{ $model->display_label }} の在庫をすべて見る（{{ number_format($activeCount) }}台）
                             </a>
                         </div>
                     </div>
@@ -1188,7 +1190,7 @@
                     <div class="bg-white rounded-3xl shadow-sm p-6 sm:p-8 border border-gray-100">
                         <h2 class="text-xl font-black text-gray-900 mb-6 flex items-center gap-2">
                             <span class="bg-orange-100 text-orange-600 p-2 rounded-lg"><i data-lucide="map-pin" class="w-5 h-5"></i></span>
-                            {{ $model->name }}をエリアから探す
+                            {{ $model->display_label }}をエリアから探す
                         </h2>
                         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
                             @foreach($linkablePrefStocks as $ps)
@@ -1207,7 +1209,7 @@
                         <div class="flex items-center justify-between mb-4">
                             <h2 class="text-xl font-black text-gray-900 flex items-center gap-2">
                                 <span class="bg-gray-100 text-gray-600 p-2 rounded-lg"><i data-lucide="bike" class="w-5 h-5"></i></span>
-                                {{ $model->name }} の販売中車両
+                                {{ $model->display_label }} の販売中車両
                             </h2>
                             <a href="{{ route('bikes.search', ['bike_model_id' => $model->id]) }}" class="text-xs font-bold text-blue-600 hover:underline">すべて見る</a>
                         </div>
@@ -1236,7 +1238,7 @@
                         @if(count($listings) > 0)
                         <div class="mt-6 pt-6 border-t border-gray-100">
                             <a href="{{ route('bikes.search', ['bike_model_id' => $model->id]) }}" class="block w-full bg-gray-900 hover:bg-gray-800 text-white font-bold text-sm text-center py-3 rounded-xl transition-colors">
-                                {{ $model->name }} の在庫をすべて見る（{{ number_format($activeCount) }}台）
+                                {{ $model->display_label }} の在庫をすべて見る（{{ number_format($activeCount) }}台）
                             </a>
                         </div>
                         @endif
@@ -1325,7 +1327,7 @@
                     <div class="bg-amber-50 border border-amber-200 rounded-2xl p-5">
                         <h3 class="text-base font-black text-gray-900 mb-1 flex items-center gap-2">
                             <i data-lucide="clipboard-check" class="w-5 h-5 text-amber-600"></i>
-                            {{ $model->name }}の消耗品チェックリスト
+                            {{ $model->display_label }}の消耗品チェックリスト
                         </h3>
                         <p class="text-xs text-gray-500 mb-3">定期交換が必要なパーツの目安</p>
                         <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -1355,7 +1357,7 @@
                     <div class="bg-white rounded-3xl shadow-sm border border-gray-100 p-6">
                         <h2 class="text-lg font-black text-gray-900 mb-4 flex items-center gap-2">
                             <i data-lucide="wrench" class="w-5 h-5 text-blue-500"></i>
-                            {{ $model->name }} のパーツを探す
+                            {{ $model->display_label }} のパーツを探す
                         </h2>
 
                         {{-- カテゴリサブタブ --}}
@@ -1435,7 +1437,7 @@
                         <div class="mt-5 text-center">
                             <a href="{{ route('parts.index', ['bike' => $model->name]) }}"
                                 class="inline-flex items-center gap-1 text-sm font-bold text-blue-600 hover:text-blue-800 transition-colors">
-                                {{ $model->name }} のパーツをもっと見る
+                                {{ $model->display_label }} のパーツをもっと見る
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg>
                             </a>
                         </div>
@@ -1456,7 +1458,7 @@
                             <div class="p-2 bg-indigo-50 rounded-lg text-indigo-600">
                                 <i data-lucide="newspaper" class="w-5 h-5"></i>
                             </div>
-                            <h3 class="text-lg font-black text-gray-900">{{ $model->name }} のニュース</h3>
+                            <h3 class="text-lg font-black text-gray-900">{{ $model->display_label }} のニュース</h3>
                         </div>
                         <div class="space-y-3">
                             @foreach($news as $article)
@@ -1496,7 +1498,7 @@
                             <div class="p-2 bg-red-50 rounded-lg text-red-600">
                                 <i data-lucide="play-circle" class="w-5 h-5"></i>
                             </div>
-                            <h3 class="text-lg font-black text-gray-900">{{ $model->name }} の動画</h3>
+                            <h3 class="text-lg font-black text-gray-900">{{ $model->display_label }} の動画</h3>
                         </div>
 
                         {{-- 1件目: iframe埋め込み --}}
@@ -1550,7 +1552,7 @@
                     <div class="bg-white rounded-3xl shadow-sm p-6 sm:p-8 border border-gray-100">
                         <h2 class="text-xl font-black text-gray-900 mb-6 flex items-center gap-2">
                             <span class="bg-yellow-100 text-yellow-600 p-2 rounded-lg"><i data-lucide="radar" class="w-5 h-5"></i></span>
-                            {{ $model->name }} 項目別評価
+                            {{ $model->display_label }} 項目別評価
                         </h2>
                         <div class="flex flex-col sm:flex-row items-center gap-6">
                             <div class="w-full sm:w-1/2 max-w-[300px]">
@@ -1603,7 +1605,7 @@
                                 labels: ['デザイン', 'エンジン性能', '取り回し', '燃費', 'コスパ'],
                                 datasets: [
                                     {
-                                        label: '{{ $model->name }}',
+                                        label: '{{ $model->display_label }}',
                                         data: [
                                             stats.design.avg || 0,
                                             stats.engine.avg || 0,
@@ -1672,7 +1674,7 @@
                             <h2 class="text-xl font-black text-gray-900 flex items-center gap-2">
                                 <span class="bg-green-100 text-green-600 p-2 rounded-lg shrink-0"><i data-lucide="message-circle" class="w-5 h-5"></i></span>
                                 <span>
-                                    {{ $model->name }} オーナーレビュー
+                                    {{ $model->display_label }} オーナーレビュー
                                     <span class="text-sm text-gray-500 font-bold ml-1 inline-block">({{ $reviewStats->count ?? 0 }}件)</span>
                                 </span>
                             </h2>
@@ -1765,7 +1767,7 @@
                                                 default => $rvMakerSlug ? $rvTags[] = "#{$rvMakerSlug}" : null,
                                             };
 
-                                            $rvTags[] = '#' . str_replace(' ', '', $model->name);
+                                            $rvTags[] = '#' . str_replace(' ', '', $model->display_label);
 
                                             $rvDisplacement = $model->displacement;
                                             if ($rvDisplacement) {
@@ -1783,7 +1785,7 @@
                                             }
 
                                             $rvHashLine = implode(' ', array_unique($rvTags));
-                                            $rvShareText = $model->name . 'のレビュー「' . $review->title . '」by ' . $review->nickname . ' ' . str_repeat('★', $review->rating) . str_repeat('☆', 5 - $review->rating) . "\n" . $rvHashLine;
+                                            $rvShareText = $model->display_label . 'のレビュー「' . $review->title . '」by ' . $review->nickname . ' ' . str_repeat('★', $review->rating) . str_repeat('☆', 5 - $review->rating) . "\n" . $rvHashLine;
 
                                             $rvShareUrl = ($model->manufacturer?->slug && $model->slug)
                                                 ? route('bikes.model_review_single', ['mfrSlug' => $model->manufacturer->slug, 'modelSlug' => $model->slug, 'reviewId' => $review->id])
@@ -1842,7 +1844,7 @@
                                 </div>
                                 {{-- レビュー投稿後の導線: ガレージへ（bike_model_id prefill・押し売りしない1枚） --}}
                                 <div class="mb-4 p-4 bg-blue-50 border border-blue-100 rounded-xl flex items-center justify-between gap-3">
-                                    <p class="text-xs font-bold text-gray-700">この{{ $model->name }}をガレージに登録して、燃費・維持費を記録しませんか？</p>
+                                    <p class="text-xs font-bold text-gray-700">この{{ $model->display_label }}をガレージに登録して、燃費・維持費を記録しませんか？</p>
                                     <a href="{{ route('mybikes.index', ['bike_model_id' => $model->id]) }}" class="shrink-0 inline-flex items-center gap-1.5 text-xs font-black text-white bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-lg transition-colors">
                                         <i data-lucide="bike" class="w-3.5 h-3.5"></i>@auth 記録する @else ログインして記録 @endauth
                                     </a>
@@ -1930,23 +1932,23 @@
                     <div id="faq" class="bg-white rounded-3xl shadow-sm p-6 sm:p-8 border border-gray-100">
                         <h2 class="text-xl font-black text-gray-900 mb-6 flex items-center gap-2">
                             <span class="bg-purple-100 text-purple-600 p-2 rounded-lg"><i data-lucide="help-circle" class="w-5 h-5"></i></span>
-                            {{ $model->name }} よくある質問
+                            {{ $model->display_label }} よくある質問
                         </h2>
 
                         <div class="space-y-4">
                             {{-- Q1: 中古相場 --}}
                             <details class="group border border-gray-100 rounded-xl overflow-hidden">
                                 <summary class="flex items-center justify-between px-5 py-4 cursor-pointer bg-gray-50 hover:bg-gray-100 transition-colors font-bold text-sm text-gray-800">
-                                    <span>{{ $model->name }}の中古車相場はいくらですか？</span>
+                                    <span>{{ $model->display_label }}の中古車相場はいくらですか？</span>
                                     <i data-lucide="chevron-down" class="w-4 h-4 text-gray-400 group-open:rotate-180 transition-transform"></i>
                                 </summary>
                                 <div class="px-5 py-4 text-sm text-gray-600 leading-relaxed">
                                     @if(!empty($stats) && isset($stats['avg']) && $stats['count'] > 0)
-                                        {{ $model->name }}の中古車は現在{{ $stats['count'] }}台が市場に流通しています。
+                                        {{ $model->display_label }}の中古車は現在{{ $stats['count'] }}台が市場に流通しています。
                                         価格帯は{{ $stats['min'] }}万円〜{{ $stats['max'] }}万円で、平均価格は約{{ $stats['avg'] }}万円です。
                                         年式や走行距離、車両の状態によって価格は大きく変動します。
                                     @else
-                                        現在、{{ $model->name }}の中古車価格データが十分にありません。在庫が入荷され次第、相場情報が更新されます。
+                                        現在、{{ $model->display_label }}の中古車価格データが十分にありません。在庫が入荷され次第、相場情報が更新されます。
                                     @endif
                                 </div>
                             </details>
@@ -1954,16 +1956,16 @@
                             {{-- Q2: 買取価格 --}}
                             <details class="group border border-gray-100 rounded-xl overflow-hidden">
                                 <summary class="flex items-center justify-between px-5 py-4 cursor-pointer bg-gray-50 hover:bg-gray-100 transition-colors font-bold text-sm text-gray-800">
-                                    <span>{{ $model->name }}の買取価格（売却価格）はいくらですか？</span>
+                                    <span>{{ $model->display_label }}の買取価格（売却価格）はいくらですか？</span>
                                     <i data-lucide="chevron-down" class="w-4 h-4 text-gray-400 group-open:rotate-180 transition-transform"></i>
                                 </summary>
                                 <div class="px-5 py-4 text-sm text-gray-600 leading-relaxed">
                                     @if(!empty($resale) && isset($resale['resale_min']) && $resale['data_count'] > 0)
-                                        MotoHubの独自算出では、{{ $model->name }}の想定買取価格は{{ $resale['resale_min'] }}〜{{ $resale['resale_max'] }}万円です。
+                                        MotoHubの独自算出では、{{ $model->display_label }}の想定買取価格は{{ $resale['resale_min'] }}〜{{ $resale['resale_max'] }}万円です。
                                         ただし実際の買取額は車両の状態、走行距離、カスタムの有無、買取業者によって大きく異なります。
                                         複数の業者に査定を依頼して比較することをおすすめします。
                                     @else
-                                        現在、{{ $model->name }}の買取相場データが十分にありません。買取業者に直接査定を依頼することをおすすめします。
+                                        現在、{{ $model->display_label }}の買取相場データが十分にありません。買取業者に直接査定を依頼することをおすすめします。
                                     @endif
                                 </div>
                             </details>
@@ -1971,25 +1973,25 @@
                             {{-- Q3: 維持費 --}}
                             <details class="group border border-gray-100 rounded-xl overflow-hidden">
                                 <summary class="flex items-center justify-between px-5 py-4 cursor-pointer bg-gray-50 hover:bg-gray-100 transition-colors font-bold text-sm text-gray-800">
-                                    <span>{{ $model->name }}の維持費はどれくらいですか？</span>
+                                    <span>{{ $model->display_label }}の維持費はどれくらいですか？</span>
                                     <i data-lucide="chevron-down" class="w-4 h-4 text-gray-400 group-open:rotate-180 transition-transform"></i>
                                 </summary>
                                 <div class="px-5 py-4 text-sm text-gray-600 leading-relaxed">
                                     @if($model->displacement)
                                         @if($model->displacement <= 125)
-                                            {{ $model->name }}は{{ $model->displacement }}ccのため、ファミリーバイク特約が使え、車検も不要です。年間の維持費は保険・税金・消耗品を含めて約3〜5万円程度が目安です。
+                                            {{ $model->display_label }}は{{ $model->displacement }}ccのため、ファミリーバイク特約が使え、車検も不要です。年間の維持費は保険・税金・消耗品を含めて約3〜5万円程度が目安です。
                                         @elseif($model->displacement <= 250)
-                                            {{ $model->name }}は{{ $model->displacement }}ccのため車検が不要で、維持費を抑えやすいクラスです。年間の維持費は保険・税金・消耗品を含めて約5〜10万円程度が目安です。
+                                            {{ $model->display_label }}は{{ $model->displacement }}ccのため車検が不要で、維持費を抑えやすいクラスです。年間の維持費は保険・税金・消耗品を含めて約5〜10万円程度が目安です。
                                         @elseif($model->displacement <= 400)
-                                            {{ $model->name }}は{{ $model->displacement }}ccのため、2年ごとに車検が必要です。年間の維持費は車検代・保険・税金・消耗品を含めて約10〜15万円程度が目安です。
+                                            {{ $model->display_label }}は{{ $model->displacement }}ccのため、2年ごとに車検が必要です。年間の維持費は車検代・保険・税金・消耗品を含めて約10〜15万円程度が目安です。
                                         @else
-                                            {{ $model->name }}は{{ $model->displacement }}ccの大型バイクのため、2年ごとに車検が必要です。年間の維持費は車検代・保険・税金・消耗品を含めて約12〜20万円程度が目安です。
+                                            {{ $model->display_label }}は{{ $model->displacement }}ccの大型バイクのため、2年ごとに車検が必要です。年間の維持費は車検代・保険・税金・消耗品を含めて約12〜20万円程度が目安です。
                                         @endif
                                         @if($model->fuel_consumption)
                                             燃費は{{ $model->fuel_consumption }}km/Lです。
                                         @endif
                                     @else
-                                        {{ $model->name }}の維持費は排気量クラスによって異なります。詳しくはスペック情報をご確認ください。
+                                        {{ $model->display_label }}の維持費は排気量クラスによって異なります。詳しくはスペック情報をご確認ください。
                                     @endif
                                 </div>
                             </details>
@@ -1997,15 +1999,15 @@
                             {{-- Q4: オーナー評価 --}}
                             <details class="group border border-gray-100 rounded-xl overflow-hidden">
                                 <summary class="flex items-center justify-between px-5 py-4 cursor-pointer bg-gray-50 hover:bg-gray-100 transition-colors font-bold text-sm text-gray-800">
-                                    <span>{{ $model->name }}のオーナー評価・口コミは？</span>
+                                    <span>{{ $model->display_label }}のオーナー評価・口コミは？</span>
                                     <i data-lucide="chevron-down" class="w-4 h-4 text-gray-400 group-open:rotate-180 transition-transform"></i>
                                 </summary>
                                 <div class="px-5 py-4 text-sm text-gray-600 leading-relaxed">
                                     @if(isset($reviewStats) && $reviewStats->count > 0)
-                                        {{ $model->name }}のオーナーレビューは{{ $reviewStats->count }}件寄せられており、平均評価は★{{ $reviewStats->avg_rating }}です。
+                                        {{ $model->display_label }}のオーナーレビューは{{ $reviewStats->count }}件寄せられており、平均評価は★{{ $reviewStats->avg_rating }}です。
                                         <a href="#reviews" class="text-blue-600 hover:underline font-bold">レビュー一覧はこちら</a>からご覧いただけます。
                                     @else
-                                        まだ{{ $model->name }}のオーナーレビューは投稿されていません。
+                                        まだ{{ $model->display_label }}のオーナーレビューは投稿されていません。
                                         <a href="#review-form" class="text-blue-600 hover:underline font-bold">最初のレビューを投稿</a>してみませんか？
                                     @endif
                                 </div>
@@ -2017,17 +2019,17 @@
                             $faqItems = [
                                 [
                                     '@type' => 'Question',
-                                    'name' => "{$model->name}の中古車相場はいくらですか？",
+                                    'name' => "{$model->display_label}の中古車相場はいくらですか？",
                                     'acceptedAnswer' => [
                                         '@type' => 'Answer',
                                         'text' => !empty($stats) && isset($stats['avg']) && $stats['count'] > 0
-                                            ? "{$model->name}の中古車は現在{$stats['count']}台が流通。価格帯は{$stats['min']}万円〜{$stats['max']}万円で、平均価格は約{$stats['avg']}万円です。"
+                                            ? "{$model->display_label}の中古車は現在{$stats['count']}台が流通。価格帯は{$stats['min']}万円〜{$stats['max']}万円で、平均価格は約{$stats['avg']}万円です。"
                                             : '現在データ収集中です。',
                                     ],
                                 ],
                                 [
                                     '@type' => 'Question',
-                                    'name' => "{$model->name}の買取価格はいくらですか？",
+                                    'name' => "{$model->display_label}の買取価格はいくらですか？",
                                     'acceptedAnswer' => [
                                         '@type' => 'Answer',
                                         'text' => !empty($resale) && isset($resale['resale_min']) && $resale['data_count'] > 0
@@ -2037,28 +2039,28 @@
                                 ],
                                 [
                                     '@type' => 'Question',
-                                    'name' => "{$model->name}の維持費はどれくらいですか？",
+                                    'name' => "{$model->display_label}の維持費はどれくらいですか？",
                                     'acceptedAnswer' => [
                                         '@type' => 'Answer',
                                         'text' => $model->displacement
                                             ? ($model->displacement <= 125
-                                                ? "{$model->name}は{$model->displacement}ccのため車検不要。年間維持費は約3〜5万円が目安です。"
+                                                ? "{$model->display_label}は{$model->displacement}ccのため車検不要。年間維持費は約3〜5万円が目安です。"
                                                 : ($model->displacement <= 250
-                                                    ? "{$model->name}は{$model->displacement}ccのため車検不要。年間維持費は約5〜10万円が目安です。"
+                                                    ? "{$model->display_label}は{$model->displacement}ccのため車検不要。年間維持費は約5〜10万円が目安です。"
                                                     : ($model->displacement <= 400
-                                                        ? "{$model->name}は{$model->displacement}ccのため2年ごとに車検が必要。年間維持費は約10〜15万円が目安です。"
-                                                        : "{$model->name}は{$model->displacement}ccの大型バイク。年間維持費は約12〜20万円が目安です。")))
-                                            : "{$model->name}の維持費は排気量クラスによって異なります。",
+                                                        ? "{$model->display_label}は{$model->displacement}ccのため2年ごとに車検が必要。年間維持費は約10〜15万円が目安です。"
+                                                        : "{$model->display_label}は{$model->displacement}ccの大型バイク。年間維持費は約12〜20万円が目安です。")))
+                                            : "{$model->display_label}の維持費は排気量クラスによって異なります。",
                                     ],
                                 ],
                                 [
                                     '@type' => 'Question',
-                                    'name' => "{$model->name}のオーナー評価・口コミは？",
+                                    'name' => "{$model->display_label}のオーナー評価・口コミは？",
                                     'acceptedAnswer' => [
                                         '@type' => 'Answer',
                                         'text' => isset($reviewStats) && $reviewStats->count > 0
-                                            ? "{$model->name}のオーナーレビューは{$reviewStats->count}件、平均評価は★{$reviewStats->avg_rating}です。"
-                                            : "まだ{$model->name}のオーナーレビューは投稿されていません。",
+                                            ? "{$model->display_label}のオーナーレビューは{$reviewStats->count}件、平均評価は★{$reviewStats->avg_rating}です。"
+                                            : "まだ{$model->display_label}のオーナーレビューは投稿されていません。",
                                     ],
                                 ],
                             ];
@@ -2081,7 +2083,7 @@
                             <span class="bg-pink-100 text-pink-600 p-2 rounded-lg">
                                 <i data-lucide="users" class="w-5 h-5"></i>
                             </span>
-                            {{ $model->name }} のオーナーのガレージ
+                            {{ $model->display_label }} のオーナーのガレージ
                             <span class="text-sm text-gray-400 font-bold">({{ number_format($ownersTotal ?? $owners->count()) }}人)</span>
                         </h2>
                         <p class="text-xs text-gray-500 mb-6">実オーナーの走行距離・維持費・燃費を見て購入の参考に。</p>
@@ -2142,7 +2144,7 @@
                     @if(!isset($owners) || $owners->count() === 0)
                     <div class="bg-gradient-to-r from-pink-50 to-rose-50 rounded-3xl p-6 sm:p-8 border border-pink-100 text-center">
                         <i data-lucide="heart" class="w-8 h-8 text-pink-400 mx-auto mb-2"></i>
-                        <h3 class="text-lg font-black text-gray-900 mb-2">{{ $model->name }} に乗っていますか？</h3>
+                        <h3 class="text-lg font-black text-gray-900 mb-2">{{ $model->display_label }} に乗っていますか？</h3>
                         <p class="text-xs text-gray-500 mb-4">愛車を登録して、燃費記録・整備ログを管理しましょう</p>
                         <a href="{{ route('mybikes.index') }}" class="inline-block bg-pink-600 text-white font-bold text-sm px-6 py-3 rounded-xl hover:bg-pink-700 transition-colors">
                             愛車を登録する
@@ -2154,7 +2156,7 @@
                     <div id="threads" class="bg-white rounded-3xl shadow-sm p-6 sm:p-8 border border-gray-100 scroll-mt-20 mb-8">
                         <div class="flex items-center gap-2 mb-1">
                             <span class="bg-blue-100 text-blue-600 p-2 rounded-lg"><i data-lucide="messages-square" class="w-5 h-5"></i></span>
-                            <h2 class="text-xl font-black text-gray-900">{{ $model->name }} のクチコミ・相談</h2>
+                            <h2 class="text-xl font-black text-gray-900">{{ $model->display_label }} のクチコミ・相談</h2>
                         </div>
                         <p class="text-xs text-gray-500 mb-5">質問・体験談・カスタム・注意喚起をまとめて。質問には<span class="font-bold text-blue-600">MotoHubがすぐに回答</span>します（ログイン不要）。</p>
 
@@ -2188,7 +2190,7 @@
                         @if(config('ugc.thread_create_open', true))
                         <div class="bg-gray-50 rounded-2xl p-5 border border-gray-100" x-data="{ open: {{ ($modelThreads->count() ?? 0) === 0 ? 'true' : 'false' }} }">
                             <button type="button" @click="open = !open" class="w-full flex items-center justify-between text-left">
-                                <span class="text-sm font-black text-gray-900 inline-flex items-center gap-1.5"><i data-lucide="message-circle" class="w-4 h-4 text-blue-600"></i>この{{ $model->name }}にひとこと・質問する</span>
+                                <span class="text-sm font-black text-gray-900 inline-flex items-center gap-1.5"><i data-lucide="message-circle" class="w-4 h-4 text-blue-600"></i>この{{ $model->display_label }}にひとこと・質問する</span>
                                 <i data-lucide="chevron-down" class="w-4 h-4 text-gray-400 transition-transform" :class="open && 'rotate-180'"></i>
                             </button>
                             <p class="text-[11px] text-gray-500 mt-1">タイトル無し・本文だけでOK。「通勤に最高」など気軽にどうぞ。</p>
@@ -2244,14 +2246,14 @@
                             <a href="{{ $related->seo_url }}" class="group block bg-gray-50 rounded-xl p-4 border border-gray-100 hover:border-blue-300 hover:shadow-md transition-all duration-300 hover:-translate-y-0.5">
                                 <div class="aspect-[4/3] rounded-lg bg-gray-100 overflow-hidden mb-3">
                                     @if($related->image_url)
-                                        <img src="{{ $related->image_url }}" alt="{{ $related->name }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy" decoding="async">
+                                        <img src="{{ $related->image_url }}" alt="{{ $related->display_label }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy" decoding="async">
                                     @else
                                         <div class="w-full h-full flex items-center justify-center text-gray-300">
                                             <i data-lucide="bike" class="w-6 h-6"></i>
                                         </div>
                                     @endif
                                 </div>
-                                <h3 class="text-xs font-black text-gray-800 group-hover:text-blue-600 transition-colors line-clamp-2 mb-1">{{ $related->name }}</h3>
+                                <h3 class="text-xs font-black text-gray-800 group-hover:text-blue-600 transition-colors line-clamp-2 mb-1">{{ $related->display_label }}</h3>
                                 @if($related->listings_count > 0)
                                 <span class="text-[10px] font-bold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">{{ $related->listings_count }}台</span>
                                 @endif
@@ -2274,7 +2276,7 @@
                             <a href="{{ $related->seo_url }}" class="group block bg-gray-50 rounded-xl p-4 border border-gray-100 hover:border-blue-300 hover:shadow-md transition-all duration-300 hover:-translate-y-0.5">
                                 <div class="aspect-[4/3] rounded-lg bg-gray-100 overflow-hidden mb-3">
                                     @if($related->image_url)
-                                        <img src="{{ $related->image_url }}" alt="{{ $related->name }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy" decoding="async">
+                                        <img src="{{ $related->image_url }}" alt="{{ $related->display_label }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy" decoding="async">
                                     @else
                                         <div class="w-full h-full flex items-center justify-center text-gray-300">
                                             <i data-lucide="bike" class="w-6 h-6"></i>
@@ -2282,7 +2284,7 @@
                                     @endif
                                 </div>
                                 <p class="text-[9px] font-bold text-gray-400 mb-0.5">{{ $related->manufacturer->name }}</p>
-                                <h3 class="text-xs font-black text-gray-800 group-hover:text-blue-600 transition-colors line-clamp-2 mb-1">{{ $related->name }}</h3>
+                                <h3 class="text-xs font-black text-gray-800 group-hover:text-blue-600 transition-colors line-clamp-2 mb-1">{{ $related->display_label }}</h3>
                                 @if($related->listings_count > 0)
                                 <span class="text-[10px] font-bold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">{{ $related->listings_count }}台</span>
                                 @endif
@@ -2305,7 +2307,7 @@
                             <a href="{{ $related->seo_url }}" class="group block bg-gray-50 rounded-xl p-4 border border-gray-100 hover:border-blue-300 hover:shadow-md transition-all duration-300 hover:-translate-y-0.5">
                                 <div class="aspect-[4/3] rounded-lg bg-gray-100 overflow-hidden mb-3">
                                     @if($related->image_url)
-                                        <img src="{{ $related->image_url }}" alt="{{ $related->name }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy" decoding="async">
+                                        <img src="{{ $related->image_url }}" alt="{{ $related->display_label }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy" decoding="async">
                                     @else
                                         <div class="w-full h-full flex items-center justify-center text-gray-300">
                                             <i data-lucide="bike" class="w-6 h-6"></i>
@@ -2313,7 +2315,7 @@
                                     @endif
                                 </div>
                                 <p class="text-[9px] font-bold text-gray-400 mb-0.5">{{ $related->manufacturer->name }}</p>
-                                <h3 class="text-xs font-black text-gray-800 group-hover:text-blue-600 transition-colors line-clamp-2 mb-1">{{ $related->name }}</h3>
+                                <h3 class="text-xs font-black text-gray-800 group-hover:text-blue-600 transition-colors line-clamp-2 mb-1">{{ $related->display_label }}</h3>
                                 @if($related->listings_count > 0)
                                 <span class="text-[10px] font-bold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">{{ $related->listings_count }}台</span>
                                 @endif
@@ -2376,12 +2378,12 @@
 
                     @if(isset($similarModels) && $similarModels->count() > 0)
                     <div class="bg-white rounded-2xl shadow-sm p-6 border border-gray-100 mt-8">
-                        <h2 class="text-lg font-black text-gray-900 mb-4">{{ $model->name }}を見た人はこの車種も見ています</h2>
+                        <h2 class="text-lg font-black text-gray-900 mb-4">{{ $model->display_label }}を見た人はこの車種も見ています</h2>
                         <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
                             @foreach($similarModels as $similar)
                             <a href="{{ $similar->seo_url ?? route('bikes.modelDetail', $similar->id) }}" class="bg-gray-50 rounded-xl p-3 border border-gray-100 hover:border-blue-300 hover:shadow-md transition-all">
                                 <p class="text-xs text-gray-400 font-bold">{{ $similar->manufacturer->name ?? '' }}</p>
-                                <p class="text-sm font-black text-gray-800 line-clamp-1">{{ $similar->name }}</p>
+                                <p class="text-sm font-black text-gray-800 line-clamp-1">{{ $similar->display_label }}</p>
                                 <p class="text-xs text-blue-600 font-bold mt-1">{{ $similar->listings_count }}台販売中</p>
                             </a>
                             @endforeach
@@ -2389,7 +2391,7 @@
                     </div>
                     @endif
 
-                    {{-- 「よく比較される車種」は overview タブの「{{ $model->name }} の比較」($relatedCompares)と
+                    {{-- 「よく比較される車種」は overview タブの「{{ $model->display_label }} の比較」($relatedCompares)と
                          同一SeoCompareペア・同一URLの重複だったため統合・削除（比較ハブ含む内部リンクは①側に集約済み）。 --}}
 
                     {{-- 駐車場エリアリンク --}}
@@ -2447,7 +2449,7 @@
                         
                         <div class="mt-6 pt-6 border-t border-gray-100 space-y-3">
                             <a href="{{ route('bikes.search', ['bike_model_id' => $model->id]) }}" class="block w-full bg-gray-900 hover:bg-gray-800 text-white font-bold text-xs text-center py-3 rounded-xl transition-colors">
-                                {{ $model->name }} の在庫を検索する
+                                {{ $model->display_label }} の在庫を検索する
                             </a>
                             {{-- サイドバー通知ボタン --}}
                             <div id="push-area-sidebar" data-model-id="{{ $model->id }}"></div>
@@ -2456,7 +2458,7 @@
                             <div class="text-center">
                                 <i data-lucide="code" class="w-6 h-6 text-blue-500 mx-auto mb-2"></i>
                                 <h3 class="text-sm font-black text-gray-900 mb-1">ブログに相場を貼りませんか？</h3>
-                                <p class="text-[10px] text-gray-400 mb-3">{{ $model->name }}の相場ウィジェットを無料で埋め込めます</p>
+                                <p class="text-[10px] text-gray-400 mb-3">{{ $model->display_label }}の相場ウィジェットを無料で埋め込めます</p>
                                 <a href="{{ route('pages.widget', ['model_id' => $model->id]) }}" class="block w-full bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs text-center py-2.5 rounded-xl transition-colors">
                                     埋め込みコードを取得
                                 </a>
