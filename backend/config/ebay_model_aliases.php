@@ -88,7 +88,9 @@ return [
         'frame_years' => ['JA60' => [2022, null]],
     ],
     'cross-cub-50' => ['Cross Cub 50', 'AA06'],
-    'ct125' => ['aliases' => ['CT125', 'JA65', 'Hunter Cub'], 'start_year' => 2020],
+    // ★ 「Trail 125」は北米での車名（JA65 と同じ車体。2021年〜の現行だけが名乗る）。
+    //   eBayの出品はこの名前しか書かないものがあり、別名に無いあいだは取り込めなかった。
+    'ct125' => ['aliases' => ['CT125', 'JA65', 'Hunter Cub', 'Trail 125'], 'start_year' => 2020],
     'cygnus-gryphus' => ['Cygnus Gryphus'],
     'cygnus-x' => ['Cygnus X'],
     'dax-125' => ['Dax 125', 'JB06'],
@@ -183,7 +185,9 @@ return [
     'ninja-zx-4r-se' => ['NINJA ZX-4R SE', 'ZX400P'],
     'ninja-zx-4rr' => ['NINJA ZX-4RR', 'ZX400P'],
     'ninja-zx-6r' => ['NINJA ZX-6R', 'ZX636J'],
-    'nmax' => ['NMAX', 'NMAX125'],
+    // ★ 「N-MAX」はハイフン入りの表記ゆれ。別名の照合は語の切れ目を見るので、
+    //   'NMAX' だけでは「N-MAX」に当たらない（NMAX155 は別の排気量なので足さない）。
+    'nmax' => ['NMAX', 'NMAX125', 'N-MAX'],
     'nmax155' => ['NMAX 155', 'SG92J'],
     // NS-1（ホンダ・id=257・49cc・型式 AC12）。eBayの出品では「NS-1」「NS1」の両方が使われる。
     // ★ 手で足した行。parts:ebay-aliases --write でも消えない。

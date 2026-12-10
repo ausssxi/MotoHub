@@ -49,6 +49,17 @@ final class EbayPartClassifier
     private const UNIT_WORDS = 'rpm|cc|ml|mm|cm|km|kg|kw|w|v|t|psi|mph|hp|nm|oz|in|ft|pcs|pc|pk|amp|ah';
 
     /**
+     * 型式の英字のあとに続く形（車体記号の後半）。2つの形を認める。
+     *
+     *   数字2〜3（＋英字1） … JA59 / MC49 / RG95J / ZR902A / ED131
+     *   数字1＋英字1        … SEL1J / SEJ6J / S1T（ヤマハの新しい型式・カワサキの旧型式）
+     *
+     * ★ 数字1桁のほうは末尾の英字を必須にする。「SET3」「QTY2」のような
+     *   ただの語を型式として拾わないため。
+     */
+    private const FRAME_CODE_TAIL = '(?:\d{2,3}[A-Z]?|\d[A-Z])';
+
+    /**
      * 車種の別名（config/ebay_model_aliases.php）。無ければ空＝その車種は収集しない。
      *
      * @return array<int, string>
@@ -249,7 +260,7 @@ final class EbayPartClassifier
      * タイトルに書かれている型式を拾う（JA59 / RG95J / RH16J / 1JR など）。
      *
      * ★ 2つの形を見る：
-     *     - 英字始まり（JA59 / MC49 / RG95J / ZR902A）… 日本の車体記号
+     *     - 英字始まり（JA59 / MC49 / RG95J / ZR902A / SEL1J）… 日本の車体記号
      *     - 数字始まり（1JR / 2RD / 5YR）… ヤマハの型式。ただし品番の頭
      *       （「1JR-11631-00」）はただの品番なので拾わない
      * ★ 拾えなければ空。画面では「型式の記載なし」と出す。
@@ -260,8 +271,8 @@ final class EbayPartClassifier
     {
         $codes = [];
 
-        // 英字2〜3＋数字2〜3（＋英字1）。前後が英数字でないこと
-        if (preg_match_all('/(?<![A-Za-z0-9-])([A-Z]{2,3}\d{2,3}[A-Z]?)(?![A-Za-z0-9-])/', $title, $m) > 0) {
+        // 英字2〜3＋数字（FRAME_CODE_TAIL）。前後が英数字でないこと
+        if (preg_match_all('/(?<![A-Za-z0-9-])([A-Z]{2,3}'.self::FRAME_CODE_TAIL.')(?![A-Za-z0-9-])/', $title, $m) > 0) {
             foreach ($m[1] as $code) {
                 $codes[strtoupper($code)] = true;
             }
@@ -318,7 +329,7 @@ final class EbayPartClassifier
 
         $codes = array_filter(
             $this->frameCodesInTitle($title, $aliases, $ownFrameCode),
-            fn (string $code) => preg_match('/^[A-Z]{2,3}\d{2,3}[A-Z]?$/', $code) === 1,
+            fn (string $code) => $this->looksLikeFrameCode($code),
         );
 
         if ($codes === []) {
@@ -329,8 +340,19 @@ final class EbayPartClassifier
     }
 
     /**
+     * その語が型式（車体記号）の形か。
+     *
+     * ★ 「別名表に型式がそのまま入っている」行（['CB400SF','NC31',…]）を見分けるのにも使う。
+     *   形の定義をここに一本化する（同じ正規表現を別の場所に持たない）。
+     */
+    public function looksLikeFrameCode(string $code): bool
+    {
+        return preg_match('/^[A-Z]{2,3}'.self::FRAME_CODE_TAIL.'$/', strtoupper(trim($code))) === 1;
+    }
+
+    /**
      * 型式の「形」。英字の数・数字の数・末尾の英字の有無で表す。
-     * JA59 → 2-2-0、RH16J → 2-2-1、ZR902A → 2-3-1、SR400C → 2-3-1。
+     * JA59 → 2-2-0、RH16J → 2-2-1、ZR902A → 2-3-1、SR400C → 2-3-1、SEL1J → 3-1-1。
      */
     private function codeShape(string $code): string
     {
@@ -344,6 +366,11 @@ final class EbayPartClassifier
     /**
      * bike_models.model_code から車体記号を取り出す（ホンダ・8BJ-JA59 → JA59）。
      * 取り出せなければ null。
+     *
+     * ★ ヤマハの新しい型式（8BJ-SEL1J → SEL1J）も取り出す。
+     *   「英字＋数字2〜3」の形しか見ていなかったため、NMAX・ファツィオ・AXIS Z・
+     *   シグナス・トリシティなど41車種が「型式が分からない」扱いになり、
+     *   「別の型式だけが書かれた出品を捨てる」規則が効いていなかった（2026-12-10 実測）。
      */
     public function frameCodeOf(?string $modelCode): ?string
     {
@@ -355,7 +382,7 @@ final class EbayPartClassifier
         $parts = preg_split('/[-\s]+/', $value) ?: [];
         $last = strtoupper(trim((string) end($parts)));
 
-        return preg_match('/^[A-Z]{1,3}\d{2,3}[A-Z]?$/', $last) === 1 ? $last : null;
+        return preg_match('/^[A-Z]{1,3}'.self::FRAME_CODE_TAIL.'$/', $last) === 1 ? $last : null;
     }
 
     /**

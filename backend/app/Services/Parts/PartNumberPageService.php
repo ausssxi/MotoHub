@@ -304,7 +304,7 @@ final class PartNumberPageService
 
         // 別名に型式そのものが入っていることがある（['CB400SF','NC31','NC39','NC42']）
         foreach ($classifier->aliases($model) as $alias) {
-            if (preg_match('/^[A-Z]{2,3}\d{2,3}[A-Z]?$/i', $alias) === 1) {
+            if ($classifier->looksLikeFrameCode($alias)) {
                 $codes[] = $alias;
             }
         }
