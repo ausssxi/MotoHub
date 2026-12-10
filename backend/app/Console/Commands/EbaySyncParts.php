@@ -135,7 +135,8 @@ final class EbaySyncParts extends Command
                 .' / 年式ちがい '.$model['dropped']['other_years'].'件'
                 .' / まとめ売り '.$model['dropped']['bundle'].'件'
                 .' / 車種名が多すぎ '.$model['dropped']['too_many_models'].'件'
-                .' / 別メーカーの品番 '.$model['dropped']['foreign_maker'].'件');
+                .' / 別メーカーの品番 '.$model['dropped']['foreign_maker'].'件'
+                .' / パーツコードが別世代 '.($model['dropped']['other_part_code'] ?? 0).'件');
 
             if ($model['parts'] === []) {
                 $this->warn('  品番は取れませんでした。');

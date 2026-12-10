@@ -84,6 +84,16 @@ final class EbayRecheckParts extends Command
                 continue;
             }
 
+            // 4b. ホンダのパーツコード（中央3桁）が、その車種の型式と明らかに違う品番。
+            //   別名が兄弟車にも当たる取り違い（Monkey ⊂ Monkey 125）で入ったものを落とす。
+            //   表（config/honda_parts_codes.php）に無いパーツコードは落とさない
+            if ($model !== null
+                && $classifier->partCodeIsForOtherGeneration($part->mpn_raw, $frameYears->allFrameCodes($model))) {
+                $remove[] = [$part, 'パーツコードが別世代'];
+
+                continue;
+            }
+
             // 2・3. 根拠になる出品のうち、
             //   「車種名がある」「排気量が食い違わない」「別の型式でない」
             //   「車種名が並びすぎていない」ものを探す

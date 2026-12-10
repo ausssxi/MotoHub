@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Parts;
 
 use App\Models\BikeModel;
+use App\Models\BlogPost;
 use App\Models\EbayPart;
 use App\Models\ModelFitment;
 use App\Models\ModelPart;
@@ -34,6 +35,9 @@ final class PartNumberPageService
 
     /** 同じ枠の候補をどこまで集めるか（出せる10件を作るための打ち切り） */
     private const RELATED_CANDIDATE_LIMIT = 40;
+
+    /** 「この品番を使った記事」に出す件数 */
+    private const ARTICLE_LIMIT = 5;
 
     /**
      * ページ1枚ぶんのデータ。中身が何も無ければ null（コントローラで404）。
@@ -306,12 +310,49 @@ final class PartNumberPageService
             'ebay' => $this->ebayListings($key),
             // 同じ車種のほかの部品（品番ページ同士をつなぐ内部リンク）
             'related' => $this->relatedParts($models, $key),
+            // この品番を使った記事（model_parts.blog_post_id）
+            'articles' => $this->articles($key),
             // 価格を取らない相手（Amazon・モノタロウ・モトカスタム店）は検索ページへのリンクだけ
             'links' => MallSearchLink::forPartNumber($code),
             // A（入手性）・B（MotoHubの在庫）はまだデータが無い。枠だけ用意しておく
             'availability' => null,
             'shop_items' => [],
         ];
+    }
+
+    /**
+     * この品番を使った記事。
+     *
+     * ★ 出どころは model_parts.blog_post_id（取り込み（parts:model-parts-import）が入れている）。
+     *   パーツページの「この部品を使った作業記録」と同じデータなので、新しい表は作らない。
+     * ★ 公開済みの記事だけ（下書き・予約・削除済みは出さない）。
+     *
+     * @return array<int, array{title: string, url: string}>
+     */
+    private function articles(string $key): array
+    {
+        $ids = ModelPart::query()
+            ->where('part_number_normalized', $key)
+            ->whereNotNull('blog_post_id')
+            ->distinct()
+            ->pluck('blog_post_id');
+
+        if ($ids->isEmpty()) {
+            return [];
+        }
+
+        return BlogPost::query()
+            ->published()
+            ->whereIn('id', $ids)
+            ->orderByDesc('published_at')
+            ->limit(self::ARTICLE_LIMIT)
+            ->get(['id', 'title', 'slug'])
+            ->map(fn (BlogPost $post): array => [
+                'title' => (string) $post->title,
+                'url' => route('blog.show', $post->slug),
+            ])
+            ->values()
+            ->all();
     }
 
     /**
@@ -552,28 +593,8 @@ final class PartNumberPageService
      */
     private function frameCodesOf(BikeModel $model): array
     {
-        $classifier = app(EbayPartClassifier::class);
-
-        $codes = [$classifier->frameCodeOf($model->model_code)];
-
-        $entry = config('ebay_model_aliases.'.$model->slug, []);
-        $entry = is_array($entry) ? $entry : [];
-
-        foreach (array_keys((array) ($entry['frame_years'] ?? [])) as $frameCode) {
-            $codes[] = (string) $frameCode;
-        }
-
-        // 別名に型式そのものが入っていることがある（['CB400SF','NC31','NC39','NC42']）
-        foreach ($classifier->aliases($model) as $alias) {
-            if ($classifier->looksLikeFrameCode($alias)) {
-                $codes[] = $alias;
-            }
-        }
-
-        return array_values(array_unique(array_filter(array_map(
-            fn ($code) => $code === null ? '' : mb_strtoupper(trim((string) $code)),
-            $codes
-        ))));
+        // ★ 判定の正は ModelFrameYears::allFrameCodes（取り込み側の「パーツコードが別世代」判定と同じもの）
+        return app(ModelFrameYears::class)->allFrameCodes($model);
     }
 
     /**

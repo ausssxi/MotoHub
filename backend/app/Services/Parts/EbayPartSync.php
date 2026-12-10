@@ -200,6 +200,8 @@ final class EbayPartSync
         $ownFrameCode = $this->classifier->frameCodeOf($model->model_code);
         // その車種ページの世代として登録された型式（旧世代を捨てない・形違いも型式として拾う）
         $generationCodes = $this->frameYears->generationCodes($model);
+        // パーツコード（品番の中央3桁）の照合に使う型式。年式で絞らない全部
+        $allFrameCodes = $this->frameYears->allFrameCodes($model);
         $years = $this->classifier->modelYears($model);
         $dropped = [
             'other_category' => 0,
@@ -210,6 +212,7 @@ final class EbayPartSync
             'bundle' => 0,
             'too_many_models' => 0,
             'foreign_maker' => 0,
+            'other_part_code' => 0,
         ];
         // 見た出品のカテゴリの内訳（名前 => 件数）。検索カテゴリを変えたときに
         // 「何が入ってきているか」を目で見るためのもの。保存はしない
@@ -295,6 +298,15 @@ final class EbayPartSync
                 // ★ 3. 別のメーカーだけが使う形の品番は入れない（取り違い）
                 if ($this->classifier->isForeignMakerNumber($found['part_number'], $makerSlug)) {
                     $dropped['foreign_maker']++;
+
+                    continue;
+                }
+
+                // ★ 3c. ホンダのパーツコードが、その車種の型式と明らかに違う品番は入れない。
+                //   別名が兄弟車にも当たる取り違い（Monkey ⊂ Monkey 125）を、
+                //   タイトルに排気量も型式も書かれていない出品でも落とせる
+                if ($this->classifier->partCodeIsForOtherGeneration($found['part_number'], $allFrameCodes)) {
+                    $dropped['other_part_code']++;
 
                     continue;
                 }
@@ -448,6 +460,7 @@ final class EbayPartSync
                 'bundle' => 0,
                 'too_many_models' => 0,
                 'foreign_maker' => 0,
+                'other_part_code' => 0,
             ],
             'categories' => [],
             'category_id' => null,

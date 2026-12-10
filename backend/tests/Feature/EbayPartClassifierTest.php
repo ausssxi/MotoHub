@@ -142,6 +142,30 @@ it('frame_years に登録された世代は、形が違っても型式として�
         ->and($classifier->codeShape('SED8J'))->toBe('3-1-1');
 });
 
+it('モンキー（49cc）に販売開始年を入れて、年式の規則を効かせる', function () {
+    $classifier = app(EbayPartClassifier::class);
+    $config = config('ebay_model_aliases.monkey');
+
+    // ★ bike_models.release_year が null で年式の規則が丸ごと効いていなかった
+    expect($config['start_year'] ?? null)->toBe(1967)
+        ->and($config['aliases'] ?? null)->toBe(['Monkey', 'AB27']);
+
+    // 終わりは bike_models.production_end_year（2019）を使う
+    $monkey = classifierModel('monkey-year-test');
+    $monkey->forceFill(['displacement' => 49, 'production_end_year' => 2019])->save();
+    config(['ebay_model_aliases.monkey-year-test' => ['aliases' => ['Monkey'], 'start_year' => 1967]]);
+
+    $years = $classifier->modelYears($monkey);
+
+    expect($years)->toBe(['start' => 1967, 'end' => 2019]);
+
+    // 2020年以降だけの出品は、モンキー125のものなので落ちる
+    expect($classifier->titleIsForOtherYears('Honda Monkey 2022-2023 rear fender', $years['start'], $years['end'], ['Monkey']))->toBeTrue()
+        // 1967-2017 の範囲に重なる出品はこれまでどおり残す
+        ->and($classifier->titleIsForOtherYears('Honda Monkey 1978 tail light', $years['start'], $years['end'], ['Monkey']))->toBeFalse()
+        ->and($classifier->titleIsForOtherYears('Honda Monkey 2016 seat', $years['start'], $years['end'], ['Monkey']))->toBeFalse();
+});
+
 it('別の車種名・型式が4つ以上並ぶ出品は取り込まない', function () {
     $classifier = app(EbayPartClassifier::class);
     $aliases = ['CB400', 'NC42'];
