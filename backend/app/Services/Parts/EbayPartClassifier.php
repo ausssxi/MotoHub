@@ -39,6 +39,17 @@ final class EbayPartClassifier
     /** 排気量の表記ゆれの許容（49cc を「50」と書く出品があるため） */
     private const DISPLACEMENT_TOLERANCE = 5;
 
+    /**
+     * 車名の前に付く数字を「排気量」として扱ってよい値。
+     *
+     * ★ 「CB1000 Hornet」の 1000 は排気量だが、「AF58 Zoomer」の 58・「MC31 Hornet」の 31 は型式。
+     *   形では見分けられない（どちらも英字2〜3＋数字2〜3）ので、排気量として実在する区分だけを通す。
+     */
+    private const DISPLACEMENT_CLASSES = [
+        50, 80, 90, 100, 110, 125, 150, 155, 160, 200, 230, 250, 300, 320, 350, 400,
+        500, 600, 650, 700, 750, 800, 900, 1000, 1100, 1200, 1300, 1400, 1800,
+    ];
+
     /** 1つの出品からこの数以上の品番が取れたら、まとめ売りとみなす */
     private const BUNDLE_PART_NUMBERS = 3;
 
@@ -209,11 +220,14 @@ final class EbayPartClassifier
     }
 
     /**
-     * 1b. タイトルの車種名の直後に、排気量の違う数字が付いていないか。
+     * 1b. タイトルの車種名のそばに、排気量の違う数字が付いていないか。
      *
      * ★ 「Vino」で引くと「Yamaha Vino 125」（2004-2009の別モデル）まで当たってしまう。
-     *   車種名のすぐ後ろの数字が、その車種の排気量と違うときは別の車種とみなす。
+     *   車種名のすぐそばの数字が、その車種の排気量と違うときは別の車種とみなす。
      *   例：ビーノ（49cc）の出品に「Vino 125」→ 別物。PCX（124cc）に「PCX150」→ 別物。
+     * ★ 車名の「前」に付く書き方も見る（2026-12-10 追加）。
+     *   ホーネット250（249cc）の別名「HORNET」は「CB1000 Hornet」「CB750 Hornet」にも当たり、
+     *   数字が後ろに無いので排気量では落とせず、現役の兄弟車の部品が混ざっていた（実測）。
      * ★ 49cc と「50」のような表記の差は許す（±5cc）。
      *
      * @param  array<int, string>  $aliases
@@ -230,30 +244,71 @@ final class EbayPartClassifier
                 continue;
             }
 
-            // 別名の直後の数字を見る
-            if (preg_match_all($this->aliasPattern($alias, true), $title, $matches) === 0) {
-                continue;
+            $numbers = [];
+
+            // 別名の直後の数字（「Vino 125」の 125）
+            if (preg_match_all($this->aliasPattern($alias, true), $title, $matches) > 0) {
+                foreach ($matches[1] ?? [] as $number) {
+                    // 年式（1985 / 2023）は排気量ではない
+                    if (preg_match('/^(19|20)\d{2}$/', (string) $number) === 1) {
+                        continue;
+                    }
+
+                    $numbers[] = (int) $number;
+                }
             }
 
-            $numbers = [];
-            foreach ($matches[1] ?? [] as $number) {
-                // 年式（1985 / 2023）は排気量ではない
-                if (preg_match('/^(19|20)\d{2}$/', (string) $number) === 1) {
-                    continue;
-                }
-
-                if (abs((int) $number - $displacement) <= self::DISPLACEMENT_TOLERANCE) {
-                    return false;   // 合っている表記が1つでもあれば、その車種のもの
-                }
-
+            // 別名の直前の数字（「CB1000 Hornet」の 1000）
+            foreach ($this->precedingDisplacements($title, $alias) as $number) {
                 $numbers[] = $number;
             }
 
-            // 別名の後ろに付いていた数字が、どれも排気量と合わない
-            return $numbers !== [];
+            foreach ($numbers as $number) {
+                if (abs($number - $displacement) <= self::DISPLACEMENT_TOLERANCE) {
+                    return false;   // 合っている表記が1つでもあれば、その車種のもの
+                }
+            }
+
+            // 別名のそばに付いていた数字が、どれも排気量と合わない
+            if ($numbers !== []) {
+                return true;
+            }
         }
 
         return false;
+    }
+
+    /**
+     * 車名の「前」に付いた排気量（「CB1000 Hornet」「CB750 Hornet」「Z125 Monkey」の数字）。
+     *
+     * ★ 型式（「AF58 Zoomer」の AF58・「MC31 Hornet」の MC31）を排気量と読み違えないよう、
+     *   排気量として通る数字を DISPLACEMENT_CLASSES に限る。型式の数字（58 / 31 / 59）は入っていない。
+     * ★ 年式（1999 Hornet）も DISPLACEMENT_CLASSES に無いので通らない。
+     *
+     * @return array<int, int>
+     */
+    private function precedingDisplacements(string $title, string $alias): array
+    {
+        $body = $this->aliasBody($alias);
+        if ($body === null) {
+            return [];
+        }
+
+        // 「英字1〜5＋数字2〜4」が車名の直前にある形だけを見る（数量「2x」「10pcs」は英字が後ろなので当たらない）
+        $pattern = '/(?<![A-Za-z0-9])[A-Za-z]{1,5}[\s\-]?(\d{2,4})[\s\-_]+'.$body.'(?![A-Za-z0-9])/i';
+
+        if (preg_match_all($pattern, $title, $matches) === 0) {
+            return [];
+        }
+
+        $out = [];
+        foreach ($matches[1] ?? [] as $number) {
+            if (in_array((int) $number, self::DISPLACEMENT_CLASSES, true)) {
+                $out[] = (int) $number;
+            }
+        }
+
+        return $out;
     }
 
     /**
@@ -629,9 +684,26 @@ final class EbayPartClassifier
      */
     private function aliasPattern(string $alias, bool $captureFollowingNumber = false): string
     {
+        $body = $this->aliasBody($alias);
+        if ($body === null) {
+            return '/(?!)/';
+        }
+
+        // 排気量を見るときは、別名の直後の数字を拾う（「Vino 125」の 125）
+        $tail = $captureFollowingNumber ? '[\s\-]*(\d{2,4})(?![A-Za-z0-9])' : '(?![A-Za-z0-9])';
+
+        return '/(?<![A-Za-z0-9])'.$body.$tail.'/i';
+    }
+
+    /**
+     * 別名の本体（前後の境目を付けない形）。「SR400」→ `SR[\s\-_]*400`。
+     * 取れなければ null（別名が空など）。
+     */
+    private function aliasBody(string $alias): ?string
+    {
         $tokens = preg_split('/[^A-Za-z0-9]+/u', trim($alias), -1, PREG_SPLIT_NO_EMPTY) ?: [];
         if ($tokens === []) {
-            return '/(?!)/';
+            return null;
         }
 
         // 「SR400」→「SR」「400」のように、英字と数字の境目でも分ける
@@ -644,9 +716,6 @@ final class EbayPartClassifier
             }
         }
 
-        // 排気量を見るときは、別名の直後の数字を拾う（「Vino 125」の 125）
-        $tail = $captureFollowingNumber ? '[\s\-]*(\d{2,4})(?![A-Za-z0-9])' : '(?![A-Za-z0-9])';
-
-        return '/(?<![A-Za-z0-9])'.implode('[\s\-_]*', $parts).$tail.'/i';
+        return implode('[\s\-_]*', $parts);
     }
 }

@@ -74,6 +74,41 @@ it('車種名の後ろの排気量が違う出品は取り込まない（別の�
         ->and($classifier->titleHasConflictingDisplacement('Yamaha JOG 2020 seat cover', ['JOG'], 49))->toBeFalse();
 });
 
+it('車種名の前の排気量が違う出品も取り込まない（CB1000 Hornet など）', function () {
+    $classifier = app(EbayPartClassifier::class);
+
+    $hornet = ['HORNET', 'MC31'];   // ホーネット250（249cc）
+
+    // ★ 現役の兄弟車。数字が車名の前に来るので、後ろだけを見ていたときは取り込んでいた（2026-12-10 実測）
+    expect($classifier->titleHasConflictingDisplacement('Honda CB1000 Hornet 2025 brake pad', $hornet, 249))->toBeTrue()
+        ->and($classifier->titleHasConflictingDisplacement('Honda CB750 Hornet seat cover', $hornet, 249))->toBeTrue()
+        ->and($classifier->titleHasConflictingDisplacement('Honda CB900 Hornet radiator', $hornet, 249))->toBeTrue()
+        // 後ろに付く書き方はこれまでどおり
+        ->and($classifier->titleHasConflictingDisplacement('Honda Hornet 600 PC34 radiator', $hornet, 249))->toBeTrue();
+
+    // その車種のものは落とさない
+    expect($classifier->titleHasConflictingDisplacement('Honda Hornet 250 MC31 carburetor', $hornet, 249))->toBeFalse()
+        ->and($classifier->titleHasConflictingDisplacement('Honda Hornet MC31 chain guard', $hornet, 249))->toBeFalse()
+        ->and($classifier->titleHasConflictingDisplacement('Honda Hornet front fender genuine', $hornet, 249))->toBeFalse()
+        // ★ 型式が車名の前に来ても、型式の数字を排気量と読まない（MC31 の 31）
+        ->and($classifier->titleHasConflictingDisplacement('Honda MC31 Hornet fender', $hornet, 249))->toBeFalse()
+        // ★ 年式が車名の前に来ても排気量と読まない
+        ->and($classifier->titleHasConflictingDisplacement('1999 Honda Hornet tail light', $hornet, 249))->toBeFalse()
+        // ★ 数量（2x / 10pcs）も排気量と読まない
+        ->and($classifier->titleHasConflictingDisplacement('2x Hornet turn signal bulb', $hornet, 249))->toBeFalse();
+
+    // 現役車でも誤って落とさないこと（型式が車名の前に来る実例）
+    expect($classifier->titleHasConflictingDisplacement('Honda AF58 Zoomer seat', ['Zoomer'], 49))->toBeFalse()
+        ->and($classifier->titleHasConflictingDisplacement('Honda AF68 Dio front brake shoe', ['DIO'], 49))->toBeFalse()
+        ->and($classifier->titleHasConflictingDisplacement('Yamaha SA37J Vino muffler', ['Vino'], 49))->toBeFalse()
+        ->and($classifier->titleHasConflictingDisplacement('Yamaha 3KJ JOG cylinder', ['JOG'], 49))->toBeFalse()
+        // 排気量が合っている書き方は通す（Z50 Monkey=49cc / MSX125 Grom=124cc）
+        ->and($classifier->titleHasConflictingDisplacement('Honda Z50 Monkey seat', ['Monkey'], 49))->toBeFalse()
+        ->and($classifier->titleHasConflictingDisplacement('Honda MSX125 Grom radiator', ['Grom'], 124))->toBeFalse()
+        // 排気量が違う兄弟車は落とす（Z125 はモンキー125）
+        ->and($classifier->titleHasConflictingDisplacement('Honda Z125 Monkey fender', ['Monkey'], 49))->toBeTrue();
+});
+
 it('別の車種名・型式が4つ以上並ぶ出品は取り込まない', function () {
     $classifier = app(EbayPartClassifier::class);
     $aliases = ['CB400', 'NC42'];
