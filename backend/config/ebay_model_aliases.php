@@ -200,7 +200,16 @@ return [
     'magna-fifty' => ['MAGNA FIFTY', 'AC13'],
     'majesty-s' => ['Majesty S', 'SG52J'],
     'maxam' => ['Maxam', 'SG21J'],
-    'monkey' => ['Monkey', 'AB27'],
+    // モンキー（id=566・49cc・型式 AB27）。
+    // ★ 別名「Monkey」は語の切れ目を見るので「Monkey 125」にも当たる。
+    //   「Monkey 125」「Z125 Monkey」は排気量ちがいで落ちるが、
+    //   「Monkey」とだけ書かれ排気量も型式も無い出品は、ほかの規則では落とせない
+    //   （モンキー125の部品が混ざる。2026-12-10 に 43251-K26-900 で実害）。
+    //   最後の砦はホンダのパーツコードの表（config/honda_parts_codes.php）。
+    // ★ bike_models.release_year が null で年式の規則が丸ごと効いていなかったので、
+    //   販売開始年をここで補う。根拠: MotoHubの掲載年式が1967年から連続している
+    //   （1967年式4台・2026-12-10 実測）。終わりは bike_models.production_end_year（2019）を使う。
+    'monkey' => ['aliases' => ['Monkey', 'AB27'], 'start_year' => 1967],
     // JB05（この車種ページの型式）と JB03 はどちらも 2022年〜 と重なるので、両方を画面に出す。
     //   JB03 … 2021/09〜。根拠: model_fitments の battery 行「8BJ-JB03（2021/09〜）」
     //   JB02 … 2018/07〜2021。根拠: model_fitments の battery 行「2BJ-JB02（2018/07〜）」と、
