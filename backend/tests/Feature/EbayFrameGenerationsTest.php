@@ -43,10 +43,11 @@ it('別名表の cygnus-x に世代（SE12J・SE44J・SEA5J・SED8J）が入っ�
         'SED8J' => [2017, null],
         'SEA5J' => [2015, 2017],
         'SE44J' => [2007, 2014],
-        'SE12J' => [2004, 2007],
+        'SE12J' => [2003, 2007],
     ])
         // 全世代が1ページに載るので、販売開始年はいちばん古い世代に合わせる
-        ->and($entry['start_year'] ?? null)->toBe(2004)
+        // （SE12J より後ろにすると、2003年式だけが書かれた出品を年式ちがいで落としてしまう）
+        ->and($entry['start_year'] ?? null)->toBe(2003)
         // ★ SEJ4J（2021/12〜）はシグナスグリファス＝別の車種ページなので入れない
         ->and(array_keys($entry['frame_years']))->not->toContain('SEJ4J');
 });
