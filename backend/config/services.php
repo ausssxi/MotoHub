@@ -126,6 +126,8 @@ return [
         'marketplace' => env('EBAY_MARKETPLACE', 'EBAY_US'),
         // eBay Partner Network のキャンペーンID。あれば呼び出しに付けて
         // itemAffiliateWebUrl を受け取る（無ければ通常のURLを使う）。ログには出さない。
-        'epn_campaign_id' => env('EBAY_EPN_CAMPAIGN_ID'),
+        // ★ .env の名前は EBAY_CAMPAIGN_ID。EBAY_EPN_CAMPAIGN_ID は旧名で、
+        //   どちらかが入っていれば効く（本番の .env を書き換える前に壊さないため）。
+        'epn_campaign_id' => env('EBAY_CAMPAIGN_ID', env('EBAY_EPN_CAMPAIGN_ID')),
     ],
 ];

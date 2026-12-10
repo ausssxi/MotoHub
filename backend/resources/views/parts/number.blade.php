@@ -240,7 +240,14 @@
             {{-- eBayの出品（6時間以内に確認したものだけ・平均や相場は出さない） --}}
             @if($page['ebay'] !== [])
             <section class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 sm:p-5">
-                <h2 class="text-sm font-black text-gray-800 mb-1">eBayで出品中</h2>
+                <div class="flex items-center justify-between gap-3 mb-1 flex-wrap">
+                    <h2 class="text-sm font-black text-gray-800">eBayで出品中</h2>
+
+                    {{-- キャンペーンIDが入っているあいだはアフィリエイトリンクになるのでPR表記を出す --}}
+                    @if(\App\Support\EbayAffiliate::enabled())
+                    <span class="text-[10px] font-black tracking-widest text-gray-400 uppercase">PR・広告</span>
+                    @endif
+                </div>
                 <p class="text-xs text-gray-500 mb-3">
                     eBay（アメリカ）の出品です。MotoHubは適合を確認していません。購入前に商品ページでご確認ください。
                 </p>
@@ -266,7 +273,7 @@
                             @if($item['price'])
                             <span class="text-sm font-black text-gray-900">{{ $item['price'] }}</span>
                             @endif
-                            <a href="{{ $item['url'] }}" target="_blank" rel="noopener sponsored"
+                            <a href="{{ $item['url'] }}" target="_blank" rel="{{ \App\Support\EbayAffiliate::REL }}"
                                 data-part-click="ebay" data-part-zone="part-number" data-part-key="ebay_part"
                                 class="text-[10px] font-bold text-blue-600 hover:underline whitespace-nowrap">eBayで見る &rarr;</a>
                         </div>
