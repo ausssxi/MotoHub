@@ -179,6 +179,31 @@
                 @endif
             </section>
 
+            {{-- 同じ車種のほかの部品。品番ページ同士をつなぐ内部リンク。
+                 ★ 送り元は「確認済み」「型式が一致」の車種だけ（要確認の車種からは送らない）。
+                 ★ 出るのは品番ページを開ける品番だけ（サービス側で判定済み）。
+                 ★ ?? [] は古い形のキャッシュを読んでしまったときの保険（cache_version は v3 に上げた） --}}
+            @if(($page['related'] ?? []) !== [])
+            <section class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 sm:p-5">
+                <h2 class="text-sm font-black text-gray-800 mb-1">同じ車種のほかの部品</h2>
+                <p class="text-xs text-gray-500 mb-3">この品番が付く車種（確認済み・型式が一致）の、ほかの品番です。</p>
+
+                <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    @foreach($page['related'] as $related)
+                    <li class="border border-gray-200 rounded-lg px-3 py-2.5">
+                        <a href="{{ $related['url'] }}" class="font-mono text-sm font-bold text-gray-800 hover:text-blue-600 underline decoration-dotted">{{ $related['code'] }}</a>
+                        @if($related['label'])
+                        <span class="text-xs text-gray-600 ml-1.5">{{ $related['label'] }}</span>
+                        @endif
+                        @if($related['model'])
+                        <p class="text-[11px] text-gray-400 mt-0.5">{{ $related['model'] }}</p>
+                        @endif
+                    </li>
+                    @endforeach
+                </ul>
+            </section>
+            @endif
+
             {{-- 商品（スナップショットから。ライブAPIは叩かない） --}}
             @if($page['products'] !== [])
             <section class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 sm:p-5">
