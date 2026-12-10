@@ -88,6 +88,30 @@ it('別の車種名・型式が4つ以上並ぶ出品は取り込まない', fun
     expect($classifier->mentionsTooManyModels($few, $aliases))->toBeFalse();
 });
 
+it('品番の断片を車種名として数えない', function () {
+    $classifier = app(EbayPartClassifier::class);
+    $aliases = ['CBR250RR', 'MC51'];
+
+    // ★ 「16211-KAZ-000」の「KAZ-000」が「KAZ000」という車種名に見えていた（2026-12-10 修正）。
+    //   そのぶん「車種名が多すぎ」が押し上がり、1車種しか書いていない出品まで捨てていた。
+    $title = 'Genuine Honda CBR250RR Carburetor Insulator 16211-KAZ-000 New';
+    expect($classifier->otherModelTokens($title, $aliases))->not->toContain('KAZ000')
+        ->and($classifier->mentionsTooManyModels($title, $aliases))->toBeFalse();
+
+    // メーカー別の品番の形はどれも伏せる（ホンダ/ヤマハ/スズキ・カワサキ）
+    expect($classifier->otherModelTokens('Yamaha Tail Lamp 2RD-83540-20-00 for SR400', ['SR400']))->toBe([])
+        ->and($classifier->otherModelTokens('Suzuki Gasket 13370-31010 GT750', ['GT750']))->toBe([])
+        ->and($classifier->otherModelTokens('Kawasaki Gasket 11060-1234 Z900RS', ['Z900RS']))->toBe([]);
+
+    // ★ 車種名はどの品番の形にも当たらないので、これまでどおり数える
+    expect($classifier->otherModelTokens('Brake pad for ZX-10R and CBR600', ['CB400']))
+        ->toContain('ZX10R', 'CBR600');
+
+    // ★ 末尾が2文字の車種名（CBR250RR / Z900RS）は、その車種自身なら数えない
+    expect($classifier->otherModelTokens('Genuine Honda CBR250RR clutch lever', ['CBR250RR']))->toBe([])
+        ->and($classifier->otherModelTokens('Kawasaki Gasket 11060-1234 Z900RS', ['Z900RS']))->toBe([]);
+});
+
 it('タイトルから型式を拾う（品番の頭は型式として拾わない）', function () {
     $classifier = app(EbayPartClassifier::class);
 

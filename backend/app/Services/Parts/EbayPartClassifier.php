@@ -423,7 +423,16 @@ final class EbayPartClassifier
      */
     public function otherModelTokens(string $title, array $aliases): array
     {
-        preg_match_all('/[A-Za-z]{1,5}[-]?\d{2,4}[A-Za-z]?/u', $title, $matches);
+        // ★ 先に純正品番を伏せる。伏せないと「16211-KAZ-000」の「KAZ-000」が
+        //   「KAZ000」という車種名に見えて、別の車種名として数えられてしまう。
+        //   そのぶん mentionsTooManyModels（車種名が多すぎ＝どの車種か決められない）が
+        //   押し上がり、1車種しか書いていない出品まで捨てていた（2026-12-10 実測）。
+        $title = $this->maskOemNumbers($title);
+
+        // ★ 末尾の英字は2文字まで見る。1文字までだと「CBR250RR」が「CBR250R」で切れ、
+        //   その車種自身の名前なのに別名と一致せず「別の車種」として数えられてしまう
+        //   （Z900RS も同じ。2026-12-10 修正）。
+        preg_match_all('/[A-Za-z]{1,5}[-]?\d{2,4}[A-Za-z]{0,2}/u', $title, $matches);
 
         $tokens = [];
         foreach ($matches[0] ?? [] as $token) {
@@ -449,6 +458,23 @@ final class EbayPartClassifier
     public function mentionsTooManyModels(string $title, array $aliases): bool
     {
         return count($this->otherModelTokens($title, $aliases)) >= (int) config('ebay.max_other_model_tokens', 4);
+    }
+
+    /**
+     * 文中の純正品番を空白に置き換える（車種名の数え上げから外すため）。
+     *
+     * ★ 「品番かどうか」の判断は config('ebay.oem_number_formats') に一本化する（looksLikeOemNumber）。
+     *   ここで別の正規表現を持つと、品番の形の定義が二重になる。
+     * ★ 車種名（ZX-10R / CB400SF など）はどの形にも当たらないので伏せられない。
+     */
+    private function maskOemNumbers(string $text): string
+    {
+        // ハイフンでつながった英数字のかたまりだけを候補にする
+        return (string) preg_replace_callback(
+            '/[0-9A-Za-z]{2,6}(?:-[0-9A-Za-z]{1,6}){1,3}/u',
+            fn (array $m): string => $this->looksLikeOemNumber($m[0]) ? ' ' : $m[0],
+            $text
+        ) ?: $text;
     }
 
     /**
