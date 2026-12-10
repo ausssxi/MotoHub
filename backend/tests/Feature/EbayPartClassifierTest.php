@@ -319,3 +319,26 @@ it('別名表は上位車種ぶんが入っている', function () {
         ->and($config['rebel-250']['start_year'] ?? null)->toBe(2017)
         ->and($config['sr400']['start_year'] ?? null)->toBe(2018);
 });
+
+it('モンキー125は海外の型式も別名に持つ（カワサキZ125 PROには当たらない）', function () {
+    $classifier = app(EbayPartClassifier::class);
+
+    $aliases = config('ebay_model_aliases.monkey-125.aliases', []);
+
+    // ★ Z125M / Z125MA は海外向けの型式（MA はABS仕様）。
+    //   別名表に無いあいだは、自車の型式が「別の車種名」として数えられていた（2026-12-10 実測）。
+    expect($aliases)->toContain('Z125M', 'Z125MA');
+
+    $title = 'DC 12V Fast Charger USB Type-C Port Kit For Honda Monkey 125 Z125M Z125MA ABS';
+    expect($classifier->titleMentionsModel($title, $aliases))->toBeTrue()
+        ->and($classifier->otherModelTokens($title, $aliases))->toBe([])
+        // 海外の型式だけが書かれた出品も、その車種のものとして扱う
+        ->and($classifier->titleMentionsModel('Honda Z125MA ABS front brake disc', $aliases))->toBeTrue()
+        ->and($classifier->titleMentionsModel('Honda Z125M fuel tank genuine', $aliases))->toBeTrue();
+
+    // ★ カワサキ Z125 PRO は別のバイク。語の切れ目を見るので当たらない
+    expect($classifier->titleMentionsModel('Kawasaki Z125 PRO 2019 chain and sprocket kit', $aliases))->toBeFalse()
+        ->and($classifier->titleMentionsModel('Kawasaki Z 125 Pro brake pad set', $aliases))->toBeFalse()
+        ->and($classifier->titleMentionsModel('Kawasaki Z125 Pro BR125H clutch cover', $aliases))->toBeFalse()
+        ->and($classifier->titleMentionsModel('Kawasaki Z125 seat', $aliases))->toBeFalse();
+});
