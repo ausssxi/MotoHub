@@ -8,6 +8,7 @@ use App\Models\BikeModel;
 use App\Models\EbayPart;
 use App\Models\EbayPartSource;
 use App\Services\Parts\EbayPartClassifier;
+use App\Services\Parts\ModelFrameYears;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -45,7 +46,7 @@ final class EbayImportResearchParts extends Command
     /** 明細TSVの列 */
     private const COLUMNS = ['判定', '品番', '車種', '車種ID', '出品数', '理由', 'タイトル例'];
 
-    public function handle(EbayPartClassifier $classifier): int
+    public function handle(EbayPartClassifier $classifier, ModelFrameYears $frameYears): int
     {
         $path = (string) $this->argument('tsv');
         if (! is_file($path) || ! is_readable($path)) {
@@ -73,7 +74,7 @@ final class EbayImportResearchParts extends Command
         }
 
         $skip = $this->skipList();
-        $models = $this->collectableModels($classifier, $skip);
+        $models = $this->collectableModels($classifier, $frameYears, $skip);
         $this->line('照合する車種: '.count($models).'件（config/ebay_model_aliases.php にある車種）');
 
         if ($skip !== []) {
@@ -177,7 +178,7 @@ final class EbayImportResearchParts extends Command
      * @param  array<int, string>  $skip  IDかslug
      * @return array<int, array{model: BikeModel, aliases: array<int, string>, frame_code: ?string, years: array{start: ?int, end: ?int}}>
      */
-    private function collectableModels(EbayPartClassifier $classifier, array $skip = []): array
+    private function collectableModels(EbayPartClassifier $classifier, ModelFrameYears $frameYears, array $skip = []): array
     {
         $slugs = array_keys((array) config('ebay_model_aliases', []));
 
@@ -192,6 +193,8 @@ final class EbayImportResearchParts extends Command
                 'model' => $model,
                 'aliases' => $classifier->aliases($model),
                 'frame_code' => $classifier->frameCodeOf($model->model_code),
+                // その車種ページの世代として登録された型式（旧世代を捨てない・形違いも型式として拾う）
+                'generation_codes' => $frameYears->generationCodes($model),
                 'years' => $classifier->modelYears($model),
             ])
             ->filter(fn (array $entry) => $entry['aliases'] !== [])
@@ -256,7 +259,7 @@ final class EbayImportResearchParts extends Command
         if ($classifier->titleHasConflictingDisplacement($title, $entry['aliases'], $model->displacement)) {
             return $base + ['status' => 'skip', 'reason' => '排気量が違う車種のタイトル', 'model' => $model];
         }
-        if ($classifier->titleIsForOtherGeneration($title, $entry['frame_code'], $entry['aliases'])) {
+        if ($classifier->titleIsForOtherGeneration($title, $entry['frame_code'], $entry['aliases'], $entry['generation_codes'])) {
             return $base + ['status' => 'skip', 'reason' => '別世代の型式のタイトル', 'model' => $model];
         }
         if ($classifier->titleIsForOtherYears($title, $entry['years']['start'], $entry['years']['end'], $entry['aliases'])) {
@@ -273,7 +276,7 @@ final class EbayImportResearchParts extends Command
         }
 
         $base['model'] = $model;
-        $base['frame_codes'] = $classifier->frameCodesInTitle($title, $entry['aliases'], $entry['frame_code']);
+        $base['frame_codes'] = $classifier->frameCodesInTitle($title, $entry['aliases'], $entry['frame_code'], $entry['generation_codes']);
         $base['category'] = $classifier->category($mpnRaw, null, $title, $makerSlug);
 
         $exists = EbayPart::query()

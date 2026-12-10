@@ -9,6 +9,7 @@ use App\Models\EbayPart;
 use App\Models\EbayPartSource;
 use App\Services\Parts\EbayPartClassifier;
 use App\Services\Parts\EbayPartExtractor;
+use App\Services\Parts\ModelFrameYears;
 use Illuminate\Console\Command;
 
 /**
@@ -58,7 +59,7 @@ final class EbayFrameCodeDiff extends Command
         'nmax' => ['N-MAX'],
     ];
 
-    public function handle(EbayPartClassifier $classifier, EbayPartExtractor $extractor): int
+    public function handle(EbayPartClassifier $classifier, EbayPartExtractor $extractor, ModelFrameYears $frameYears): int
     {
         $slugs = collect(explode(',', (string) $this->option('models')))
             ->map(fn (string $s) => trim($s))->filter()->values()->all();
@@ -97,8 +98,10 @@ final class EbayFrameCodeDiff extends Command
                 continue;
             }
 
-            $old = $this->evaluate($classifier, $part, $model, $partsPerItem, true);
-            $new = $this->evaluate($classifier, $part, $model, $partsPerItem, false);
+            // 旧の判定には「登録された世代」の考えが無かったので空で渡す
+            $generationCodes = $frameYears->generationCodes($model);
+            $old = $this->evaluate($classifier, $part, $model, $partsPerItem, true, []);
+            $new = $this->evaluate($classifier, $part, $model, $partsPerItem, false, $generationCodes);
 
             foreach (['old' => $old, 'new' => $new] as $key => $pass) {
                 if ($pass['survived']) {
@@ -144,6 +147,7 @@ final class EbayFrameCodeDiff extends Command
         BikeModel $model,
         $partsPerItem,
         bool $old,
+        array $generationCodes = [],
     ): array {
         $aliases = $old ? $this->oldAliases($classifier, $model) : $classifier->aliases($model);
         $own = $old ? $this->oldFrameCodeOf($model->model_code) : $classifier->frameCodeOf($model->model_code);
@@ -165,7 +169,7 @@ final class EbayFrameCodeDiff extends Command
                 $classifier->titleHasConflictingDisplacement($title, $aliases, $model->displacement) => '排気量ちがい',
                 $old
                     ? $this->oldTitleIsForOtherGeneration($classifier, $title, $own, $aliases)
-                    : $classifier->titleIsForOtherGeneration($title, $own, $aliases) => '別の型式',
+                    : $classifier->titleIsForOtherGeneration($title, $own, $aliases, $generationCodes) => '別の型式',
                 $classifier->titleIsForOtherYears($title, $years['start'], $years['end'], $aliases) => '年式ちがい',
                 $old
                     ? $this->oldMentionsTooManyModels($classifier, $title, $aliases)
@@ -176,7 +180,7 @@ final class EbayFrameCodeDiff extends Command
 
             $found = $reason !== null ? [] : ($old
                 ? $this->oldFrameCodesInTitle($classifier, $title, $aliases, $own)
-                : $classifier->frameCodesInTitle($title, $aliases, $own));
+                : $classifier->frameCodesInTitle($title, $aliases, $own, $generationCodes));
 
             if ($reason === null) {
                 $survived = true;

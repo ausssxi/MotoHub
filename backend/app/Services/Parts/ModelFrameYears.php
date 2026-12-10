@@ -124,6 +124,44 @@ final class ModelFrameYears
     }
 
     /**
+     * その車種ページの世代として扱う型式（取り込み時の照合に使う）。
+     *
+     *   - その車種自身の型式（bike_models.model_code から規制記号を落としたもの）
+     *   - config の frame_years のうち、年式がその車種の販売年と重なるもの
+     *
+     * ★ 出品タイトルにこれが書かれていても「別の世代」として捨てない。
+     *   また、形が違っても型式として拾う（EbayPartClassifier::frameCodesInTitle）。
+     *   シグナスXのように1つのページが複数世代を持ち、かつ新旧で型式の形が変わる車種のため。
+     * ★ displayableCodes との違いは2つ。
+     *     1. 照合に使うので、規制記号を落とした形（2BJ-SED8J → SED8J）で返す
+     *     2. 車種自身の型式は必ず含める（販売年が分からなくても、その車種の型式ではある）
+     *   「画面に出してよいか」は displayableCodes、「その車種のものとして取り込むか」はこちら。
+     * ★ 重なりを見るので、販売年の分からない車種では frame_years を足しても広がらない
+     *   （NSR250R は MC21 を登録しているが、ページの販売年と重ならないので旧世代のまま捨てる）。
+     *
+     * @return array<int, string>
+     */
+    public function generationCodes(BikeModel $model): array
+    {
+        $out = [];
+
+        $own = $this->classifier->frameCodeOf($model->model_code);
+        if ($own !== null) {
+            $out[$own] = true;
+        }
+
+        $modelYears = $this->classifier->modelYears($model);
+
+        foreach ($this->configuredYears($model) as $code => $years) {
+            if ($this->overlaps($years, $modelYears)) {
+                $out[$code] = true;
+            }
+        }
+
+        return array_keys($out);
+    }
+
+    /**
      * 2つの年式の範囲が重なるか。
      *
      * 開始が分からないほうは「重なるとは言えない」として false
