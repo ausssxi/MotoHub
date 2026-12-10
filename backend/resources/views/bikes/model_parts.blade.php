@@ -290,7 +290,14 @@
                                             @endif
                                         </td>
                                         <td class="px-4 py-3">
-                                            <span class="font-numeric font-bold text-ink">{{ $part->part_number }}</span>
+                                            {{-- 品番ページ（/parts/number/{品番}）がある品番はリンクにする。
+                                                 無い品番は文字のまま（404へのリンクを作らない）。内部リンクなので rel は付けない --}}
+                                            @if(isset($verifiedPartUrls[$part->part_number]))
+                                                <a href="{{ $verifiedPartUrls[$part->part_number] }}"
+                                                   class="font-numeric font-bold text-ink underline decoration-dotted hover:text-accent-text">{{ $part->part_number }}</a>
+                                            @else
+                                                <span class="font-numeric font-bold text-ink">{{ $part->part_number }}</span>
+                                            @endif
                                             <span class="mt-0.5 block text-xs text-muted">{{ $part->maker }}</span>
                                             @if(!empty($part->spec))
                                                 <span class="mt-0.5 block text-xs text-muted">

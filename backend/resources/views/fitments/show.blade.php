@@ -161,10 +161,26 @@
                         @if(!empty($ospec['jaso']))<span class="text-sm text-gray-500">（{{ $ospec['jaso'] }}）</span>@endif
                     </p>
                     @else
+                    {{-- 品番ページ（/parts/number/{品番}）がある品番はリンクにする。
+                         無い品番は文字のまま（404へのリンクを作らない）。内部リンクなので rel は付けない。
+                         ★ 判定はコントローラの partNumberUrls（PartNumberPageService::pageUrls）。
+                           画面には式を書かず、isset で引くだけにする --}}
                     <p class="text-base font-bold text-gray-800">
                         {{ $modelName }}の{{ $taskLabel }}は
-                        <span class="text-xl font-black text-blue-700">{{ $first->recommended_part_no }}</span>
-                        @if($first->oem_part_no)<span class="text-sm text-gray-500">（新車搭載: {{ $first->oem_part_no }}）</span>@endif
+                        @if(isset($partNumberUrls[$first->recommended_part_no]))
+                            <a href="{{ $partNumberUrls[$first->recommended_part_no] }}"
+                               class="text-xl font-black text-blue-700 underline decoration-dotted hover:text-blue-900">{{ $first->recommended_part_no }}</a>
+                        @else
+                            <span class="text-xl font-black text-blue-700">{{ $first->recommended_part_no }}</span>
+                        @endif
+                        @if($first->oem_part_no)<span class="text-sm text-gray-500">（新車搭載:
+                            @if(isset($partNumberUrls[$first->oem_part_no]))
+                                <a href="{{ $partNumberUrls[$first->oem_part_no] }}"
+                                   class="underline decoration-dotted hover:text-blue-700">{{ $first->oem_part_no }}</a>
+                            @else
+                                {{ $first->oem_part_no }}
+                            @endif
+                        ）</span>@endif
                     </p>
                     @endif
                 @else
@@ -209,8 +225,22 @@
                                 <td class="py-3 pr-3 text-gray-600 whitespace-nowrap">{{ data_get($f->spec, 'jaso', '—') }}</td>
                                 <td class="py-3 pr-3 text-gray-600 whitespace-nowrap">{{ data_get($f->spec, 'capacity_change', '—') }}</td>
                                 @else
-                                <td class="py-3 pr-3 text-gray-600 whitespace-nowrap">{{ $f->oem_part_no ?? '—' }}</td>
-                                <td class="py-3 pr-3 font-black text-blue-700 whitespace-nowrap">{{ $f->recommended_part_no }}</td>
+                                <td class="py-3 pr-3 text-gray-600 whitespace-nowrap">
+                                    @if(isset($partNumberUrls[$f->oem_part_no]))
+                                        <a href="{{ $partNumberUrls[$f->oem_part_no] }}"
+                                           class="underline decoration-dotted hover:text-blue-700">{{ $f->oem_part_no }}</a>
+                                    @else
+                                        {{ $f->oem_part_no ?? '—' }}
+                                    @endif
+                                </td>
+                                <td class="py-3 pr-3 font-black text-blue-700 whitespace-nowrap">
+                                    @if(isset($partNumberUrls[$f->recommended_part_no]))
+                                        <a href="{{ $partNumberUrls[$f->recommended_part_no] }}"
+                                           class="underline decoration-dotted hover:text-blue-900">{{ $f->recommended_part_no }}</a>
+                                    @else
+                                        {{ $f->recommended_part_no }}
+                                    @endif
+                                </td>
                                 @endif
                                 <td class="py-3 pr-3 text-gray-600">
                                     @if(!empty($f->compatible_part_nos))
