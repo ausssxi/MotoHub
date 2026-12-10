@@ -71,8 +71,14 @@ function yahooHit(array $overrides = []): array
     ], $overrides);
 }
 
-/** 楽天・Yahoo! の両方を偽装する。楽天には「最安だが除外されるべきウェビック楽天店」を混ぜてある。 */
-function fakeMalls(): void
+/**
+ * 楽天・Yahoo! の両方を偽装する。楽天には「最安だが除外されるべきウェビック楽天店」を混ぜてある。
+ *
+ * ★ Pestのテストファイルの関数は同じ名前空間に並ぶので、名前はファイルごとに分ける。
+ *   以前は MallFitmentsTest と同じ `fakeMalls` で、Featureを1プロセスで流すと
+ *   「Cannot redeclare fakeMalls()」で収集時に止まっていた。
+ */
+function fakeCompareMalls(): void
 {
     Http::swap(new Illuminate\Http\Client\Factory);
     Http::preventStrayRequests();
@@ -121,7 +127,7 @@ it('全角の品番を半角・大文字に正規化する', function () {
 // ─────────────────────────────── 品番検索（/parts/search）
 
 it('品番で検索すると楽天とYahoo!を横断し、ジャンル絞りと「バイク」前置を付けない', function () {
-    fakeMalls();
+    fakeCompareMalls();
 
     $res = $this->getJson('/parts/search?keyword=16211-KAZ-000')->assertOk();
 
@@ -145,7 +151,7 @@ it('品番で検索すると楽天とYahoo!を横断し、ジャンル絞りと�
 });
 
 it('初期の並びは価格の安い順', function () {
-    fakeMalls();
+    fakeCompareMalls();
 
     $items = $this->getJson('/parts/search?keyword=16211-KAZ-000')->assertOk()->json('items');
 
@@ -160,7 +166,7 @@ it('初期の並びは価格の安い順', function () {
 });
 
 it('並び替えに「送料無料を優先」を用意してある', function () {
-    fakeMalls();
+    fakeCompareMalls();
 
     $html = $this->get('/parts')->assertOk()->getContent();
 
@@ -169,7 +175,7 @@ it('並び替えに「送料無料を優先」を用意してある', function (
 });
 
 it('ウェビック楽天店の商品は最安でも出さない', function () {
-    fakeMalls();
+    fakeCompareMalls();
 
     $body = $this->getJson('/parts/search?keyword=16211-KAZ-000')->assertOk()->getContent();
 
@@ -180,7 +186,7 @@ it('ウェビック楽天店の商品は最安でも出さない', function () {
 });
 
 it('価格を取らない相手はリンクだけ返す', function () {
-    fakeMalls();
+    fakeCompareMalls();
 
     $links = collect($this->getJson('/parts/search?keyword=16211-KAZ-000')->assertOk()->json('links'));
 
@@ -192,7 +198,7 @@ it('価格を取らない相手はリンクだけ返す', function () {
 });
 
 it('通常のキーワード検索は従来どおり（バイク前置＋ジャンル絞り）', function () {
-    fakeMalls();
+    fakeCompareMalls();
 
     $this->getJson('/parts/search?keyword='.urlencode('マフラー'))->assertOk();
 
@@ -209,7 +215,7 @@ it('通常のキーワード検索は従来どおり（バイク前置＋ジャ�
 });
 
 it('車種名を品番と間違えない', function () {
-    fakeMalls();
+    fakeCompareMalls();
 
     $this->getJson('/parts/search?keyword=YZF-R25')->assertOk();
 
@@ -225,7 +231,7 @@ it('車種名を品番と間違えない', function () {
 // ─────────────────────────────── 日次スナップショット
 
 it('同じ品番の2回目はモールAPIを叩かない', function () {
-    fakeMalls();
+    fakeCompareMalls();
 
     $this->getJson('/parts/search?keyword=16211-KAZ-000')->assertOk();
     $firstCount = count(Http::recorded());
@@ -242,7 +248,7 @@ it('同じ品番の2回目はモールAPIを叩かない', function () {
 });
 
 it('スナップショットは品番ごと・1日1行で保存される', function () {
-    fakeMalls();
+    fakeCompareMalls();
 
     $this->getJson('/parts/search?keyword=16211-kaz-000')->assertOk();
     Cache::flush();
@@ -277,7 +283,7 @@ it('両モールとも取れなかった日はスナップショットを作ら�
 // ─────────────────────────────── 価格比較ページ
 
 it('価格比較ページは最安値（価格の最小）と送料の表示を出す', function () {
-    fakeMalls();
+    fakeCompareMalls();
 
     $html = $this->get('/parts/compare?partnum=16211-KAZ-000')->assertOk()->getContent();
 
@@ -295,7 +301,7 @@ it('価格比較ページは最安値（価格の最小）と送料の表示を�
 });
 
 it('価格比較ページも各モール30件を取りに行く', function () {
-    fakeMalls();
+    fakeCompareMalls();
 
     $this->get('/parts/compare?partnum=16211-KAZ-000')->assertOk();
 
@@ -306,7 +312,7 @@ it('価格比較ページも各モール30件を取りに行く', function () {
 // ─────────────────────────────── 他店の商品説明を載せない
 
 it('他店の商品説明は出さず、自分で作った1行を出す', function () {
-    fakeMalls();
+    fakeCompareMalls();
 
     $html = $this->get('/parts/compare?partnum=16211-KAZ-000')->assertOk()->getContent();
 
@@ -441,7 +447,7 @@ it('品番の形でなければ、いつものキーワード検索へ送る', f
 });
 
 it('品番で探すの入力欄が /parts とメーカー別ページの上にある', function () {
-    fakeMalls();
+    fakeCompareMalls();
 
     expect($this->get('/parts')->assertOk()->getContent())
         ->toContain('品番で探す')
@@ -458,7 +464,7 @@ it('品番で探すの入力欄が /parts とメーカー別ページの上に�
 // ─────────────────────────────── 車種カードの表記
 
 it('車種カードは display_label で出す（小文字のnameを出さない）', function () {
-    fakeMalls();
+    fakeCompareMalls();
 
     $mfr = pcMaker();
     App\Models\BikeModel::forceCreate([
