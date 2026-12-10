@@ -84,6 +84,10 @@ final class ModelPartsController extends Controller
 
         return view('bikes.model_parts', [
             'model' => $model,
+            // ページ下の「確認済みパーツ」表の品番。開けるものだけリンクにする
+            'verifiedPartUrls' => $this->partNumberPage->pageUrls(
+                $parts->pluck('part_number')->filter()->unique()->values()->all()
+            ),
             'groups' => $groups,
             'partsCount' => $parts->count(),
             'lastVerifiedAt' => $parts->max('verified_at'),

@@ -6,6 +6,7 @@ use App\Models\BikeModel;
 use App\Models\EbayPart;
 use App\Models\Manufacturer;
 use App\Models\ModelFitment;
+use App\Models\ModelPart;
 use App\Services\Parts\PartNumberPageService;
 
 /*
@@ -161,6 +162,65 @@ it('行を開いた中（ほかN件）の品番もリンクになる', function 
 
     expect($html)->toContain('href="'.route('parts.number', ['code' => '43251-K26-900']).'"')
         ->toContain('>43251-K26-900</a>');
+});
+
+it('適合表ページの推奨品番・新車搭載の純正品番がリンクになる', function () {
+    $model = linkModel();
+
+    ModelFitment::create([
+        'bike_model_id' => $model->id,
+        'task' => 'plug',
+        'frame_code' => 'RH16J',
+        'year_range' => '2018〜',
+        'recommended_part_no' => 'BPR6ES',
+        'oem_part_no' => 'CR7E',
+        'verified_at' => '2026-12-01',
+    ]);
+
+    $html = $this->get(route('fitments.show', [$model->slug, 'plug']))->assertOk()->getContent();
+
+    // 即答ボックスと適合表の両方でリンクになる（相対で2回以上出る）
+    expect(substr_count($html, 'href="'.route('parts.number', ['code' => 'BPR6ES']).'"'))->toBeGreaterThanOrEqual(2)
+        ->and(substr_count($html, 'href="'.route('parts.number', ['code' => 'CR7E']).'"'))->toBeGreaterThanOrEqual(2);
+});
+
+it('オイルの適合表は粘度なのでリンクにしない', function () {
+    $model = linkModel();
+
+    ModelFitment::create([
+        'bike_model_id' => $model->id,
+        'task' => 'oil',
+        'frame_code' => '',
+        'year_range' => '',
+        'recommended_part_no' => '10W-40',
+        'verified_at' => '2026-12-01',
+    ]);
+
+    $html = $this->get(route('fitments.show', [$model->slug, 'oil']))->assertOk()->getContent();
+
+    expect($html)->toContain('10W-40')
+        ->not->toContain('/parts/number/');
+});
+
+it('確認済みパーツ表の品番がリンクになる', function () {
+    $model = linkModel();
+
+    ModelPart::create([
+        'bike_model_id' => $model->id,
+        'system' => 'carburetor',
+        'name_ja' => 'フロートバルブ',
+        'maker' => 'ヤマハ',
+        'kind' => 'oem',
+        'part_number' => '13370-31010',
+        'part_number_normalized' => ModelPart::normalizePartNumber('13370-31010'),
+        'quantity' => 1,
+        'verified_at' => '2026-12-01',
+    ]);
+
+    $html = $this->get(linkUrl($model))->assertOk()->getContent();
+
+    expect($html)->toContain('href="'.route('parts.number', ['code' => '13370-31010']).'"')
+        ->toContain('>13370-31010</a>');
 });
 
 it('判定（pageUrls）とページ（page）が食い違わない', function () {
