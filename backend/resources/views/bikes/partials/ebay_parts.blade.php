@@ -7,11 +7,19 @@
     ★ 価格はその出品の価格をそのまま出すだけ。平均・最安・相場は出さない（8.1(d)）。
     ★ 出品者名は持っていない。
     ★ 枠は「純正部品」→「社外パーツ」→「純正品番（ブランド不明）」の順。
-    ★ 外部リンクは target="_blank" rel="noopener sponsored"。
-      data-part-click でクリックを記録する（モールは ebay）。
+    ★ 外部リンクは target="_blank" rel（App\Support\EbayAffiliate::REL
+      ＝ noopener nofollow sponsored）。data-part-click でクリックを記録する（モールは ebay）。
+    ★ eBay Partner Network のキャンペーンIDが入っているあいだはアフィリエイトリンクになるので、
+      ほかのアフィリエイトと同じ「PR・広告」を出す。空のときは素のリンクなので出さない。
 --}}
 <section class="mt-10">
-    <h2 class="text-lg font-bold text-ink">eBayで出品中の品番</h2>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-lg font-bold text-ink">eBayで出品中の品番</h2>
+
+        @if(\App\Support\EbayAffiliate::enabled())
+            <span class="text-[10px] font-black tracking-widest text-gray-500 uppercase">PR・広告</span>
+        @endif
+    </div>
 
     <p class="mt-1 text-xs leading-relaxed text-muted">
         eBay（アメリカ）の出品から自動で集めた品番です。MotoHubは適合を確認していません。
@@ -70,7 +78,7 @@
                             @endif
 
                             @if($source && $source['url'])
-                                <a href="{{ $source['url'] }}" target="_blank" rel="noopener sponsored"
+                                <a href="{{ $source['url'] }}" target="_blank" rel="{{ \App\Support\EbayAffiliate::REL }}"
                                    data-part-click="ebay"
                                    data-part-zone="ebay"
                                    data-part-key="ebay_part"

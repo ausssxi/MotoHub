@@ -52,7 +52,7 @@ it('品番があればセクションが出る（適合とは別の枠・別の�
         // 「適合（MotoHub確認済み）」と混ぜていない
         ->not->toContain('適合（MotoHub確認済み）')
         // 外部リンクの作法とクリック記録
-        ->toContain('rel="noopener sponsored"')
+        ->toContain('rel="noopener nofollow sponsored"')
         ->toContain('data-part-click="ebay"');
 });
 
@@ -283,7 +283,7 @@ it('対応表にあるカテゴリの純正品番は、部品の行に出て下�
     expect($html)->toContain('純正品番（eBay出品）')
         ->toContain('59100-31010')
         ->toContain('MotoHubは適合を確認していません')
-        ->toContain('rel="noopener sponsored"')
+        ->toContain('rel="noopener nofollow sponsored"')
         ->toContain('data-part-click="ebay"')
         // 別のカテゴリの品番は、この部品の行には出さない
         ->not->toContain('54401-31000')

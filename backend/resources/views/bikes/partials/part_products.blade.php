@@ -76,7 +76,14 @@
          ★ 価格はその出品の価格をそのまま出す（平均・相場は出さない＝8.1(d)）。 --}}
     @if(!empty($ebayParts))
         <div class="mt-3 rounded-xl border border-line bg-white p-3">
-            <p class="text-xs font-bold text-ink">純正品番（eBay出品）</p>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="text-xs font-bold text-ink">純正品番（eBay出品）</p>
+
+                {{-- キャンペーンIDが入っているあいだはアフィリエイトリンクになるのでPR表記を出す --}}
+                @if(\App\Support\EbayAffiliate::enabled())
+                    <span class="text-[10px] font-black tracking-widest text-gray-500 uppercase">PR・広告</span>
+                @endif
+            </div>
             <p class="mt-0.5 text-[11px] leading-relaxed text-muted">
                 eBay（アメリカ）の出品から自動で集めた品番です。MotoHubは適合を確認していません。
                 購入前に商品ページで適合をご確認ください。
@@ -103,7 +110,7 @@
                         @endif
 
                         @if($ebaySource && $ebaySource['url'])
-                            <a href="{{ $ebaySource['url'] }}" target="_blank" rel="noopener sponsored"
+                            <a href="{{ $ebaySource['url'] }}" target="_blank" rel="{{ \App\Support\EbayAffiliate::REL }}"
                                data-part-click="ebay"
                                data-part-zone="{{ $item['zone'] }}"
                                data-part-key="{{ $item['key'] }}"
