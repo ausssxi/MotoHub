@@ -99,7 +99,34 @@ return [
     //   eBayの出品はこの名前しか書かないものがあり、別名に無いあいだは取り込めなかった。
     'ct125' => ['aliases' => ['CT125', 'JA65', 'Hunter Cub', 'Trail 125'], 'start_year' => 2020],
     'cygnus-gryphus' => ['Cygnus Gryphus'],
-    'cygnus-x' => ['Cygnus X'],
+    // シグナスX（id=1456・型式 2BJ-SED8J）。1つのページに全世代が載っている
+    // （MotoHubの掲載は2004年式〜2026年式・2026-12-10 実測）。
+    // ★ ヤマハは新旧で型式の形が変わる。SE12J・SE44J は「英字2＋数字2＋英字1」、
+    //   いまの SED8J は「英字3＋数字1＋英字1」。形の違う型式は frameCodesInTitle の
+    //   「車種の型式と同じ形だけ残す」で捨てられ、SE12J / SE44J の品番が
+    //   「型式の分からない品番」になっていた（6品番・2026-12-10 実測）。
+    //   frame_years に登録した型式は、形が違っても型式として扱う
+    //   （App\Services\Parts\ModelFrameYears::generationCodes）。
+    //   SED8J … 2017年〜。根拠: model_fitments の battery 行「2BJ-SED8J（2017/08〜）」。
+    //           規制記号が EBJ → 2BJ（平成28年規制）で変わるのが世代の切れ目
+    //   SEA5J … 2015-2017。根拠: battery 行「EBJ-SEA5J/SE44J（2015/02〜）」と
+    //           後継 2BJ-SED8J の 2017/08
+    //   SE44J … 2007-2014。根拠: battery 行「EBJ-SE44J（2007/10〜）」と
+    //           後継 EBJ-SEA5J の 2015/02
+    //   SE12J … 2004-2007。終わりの根拠は後継 EBJ-SE44J の 2007/10。
+    //           ★開始年 2004 は curated な根拠が取れておらず、MotoHubの掲載年式
+    //             （2004年式から連続して載っている）からの推定。要確認
+    // ★ SEJ4J（2021/12〜）はシグナスグリファス（別の車種ページ）なので入れない。
+    'cygnus-x' => [
+        'aliases' => ['Cygnus X', 'SED8J'],
+        'start_year' => 2004,
+        'frame_years' => [
+            'SED8J' => [2017, null],
+            'SEA5J' => [2015, 2017],
+            'SE44J' => [2007, 2014],
+            'SE12J' => [2004, 2007],
+        ],
+    ],
     'dax-125' => ['Dax 125', 'JB06'],
     'dax125' => ['DAX125', 'MD21'],
     'dio' => ['DIO', 'AF68'],

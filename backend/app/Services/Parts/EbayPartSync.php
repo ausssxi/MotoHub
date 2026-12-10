@@ -35,6 +35,7 @@ final class EbayPartSync
     public function __construct(
         private readonly EbayPartExtractor $extractor,
         private readonly EbayPartClassifier $classifier,
+        private readonly ModelFrameYears $frameYears,
     ) {}
 
     public function applyEnabled(): bool
@@ -197,6 +198,8 @@ final class EbayPartSync
         $inspected = 0;
         $skipped = 0;
         $ownFrameCode = $this->classifier->frameCodeOf($model->model_code);
+        // その車種ページの世代として登録された型式（旧世代を捨てない・形違いも型式として拾う）
+        $generationCodes = $this->frameYears->generationCodes($model);
         $years = $this->classifier->modelYears($model);
         $dropped = [
             'other_category' => 0,
@@ -248,7 +251,7 @@ final class EbayPartSync
             }
 
             // ★ 1c. この車種ページの型式と違う型式「だけ」が書かれた出品は、別の世代のもの
-            if ($this->classifier->titleIsForOtherGeneration($title, $ownFrameCode, $aliases)) {
+            if ($this->classifier->titleIsForOtherGeneration($title, $ownFrameCode, $aliases, $generationCodes)) {
                 $dropped['other_generation']++;
 
                 continue;
@@ -269,7 +272,7 @@ final class EbayPartSync
             }
 
             // 出品タイトルに書かれていた型式（画面に「JA59向け」と出す）
-            $frameCodes = $this->classifier->frameCodesInTitle($title, $aliases, $ownFrameCode);
+            $frameCodes = $this->classifier->frameCodesInTitle($title, $aliases, $ownFrameCode, $generationCodes);
 
             // 1つの出品に品番が複数あることがある（mpn欄に「A, B」と並ぶ実例あり）
             $foundList = $this->extractor->extractAll($item);

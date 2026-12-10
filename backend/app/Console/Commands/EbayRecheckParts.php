@@ -9,6 +9,7 @@ use App\Models\EbayPart;
 use App\Models\EbayPartSource;
 use App\Services\Parts\EbayPartClassifier;
 use App\Services\Parts\EbayPartExtractor;
+use App\Services\Parts\ModelFrameYears;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 
@@ -37,7 +38,7 @@ final class EbayRecheckParts extends Command
 
     protected $description = '既存のeBay品番を、いまの取り込み規則で見直す（既定 dry-run）';
 
-    public function handle(EbayPartClassifier $classifier, EbayPartExtractor $extractor): int
+    public function handle(EbayPartClassifier $classifier, EbayPartExtractor $extractor, ModelFrameYears $frameYears): int
     {
         $apply = (bool) $this->option('apply');
 
@@ -87,6 +88,8 @@ final class EbayRecheckParts extends Command
             //   「車種名がある」「排気量が食い違わない」「別の型式でない」
             //   「車種名が並びすぎていない」ものを探す
             $ownFrameCode = $classifier->frameCodeOf($model?->model_code);
+            // その車種ページの世代として登録された型式（旧世代を捨てない・形違いも型式として拾う）
+            $generationCodes = $model ? $frameYears->generationCodes($model) : [];
             $years = $model ? $classifier->modelYears($model) : ['start' => null, 'end' => null];
             $goodTitle = null;
             $frameCodes = [];
@@ -112,7 +115,7 @@ final class EbayRecheckParts extends Command
                     ! $isOemNumber && $classifier->isOtherCategoryListing($source->category_path) => 'バイク以外のカテゴリ',
                     ! $classifier->titleMentionsModel($title, $aliases) => '車種名が無い',
                     $classifier->titleHasConflictingDisplacement($title, $aliases, $model?->displacement) => '排気量ちがい',
-                    $classifier->titleIsForOtherGeneration($title, $ownFrameCode, $aliases) => '別の型式',
+                    $classifier->titleIsForOtherGeneration($title, $ownFrameCode, $aliases, $generationCodes) => '別の型式',
                     $classifier->titleIsForOtherYears($title, $years['start'], $years['end'], $aliases) => '年式ちがい',
                     $classifier->mentionsTooManyModels($title, $aliases) => '車種名が多すぎる',
                     $classifier->isBundleListing($title, (int) ($partsPerItem[$source->item_id] ?? 0)) => 'まとめ売り',
@@ -126,7 +129,7 @@ final class EbayRecheckParts extends Command
                 }
 
                 $goodTitle ??= $title;
-                $frameCodes = array_merge($frameCodes, $classifier->frameCodesInTitle($title, $aliases, $ownFrameCode));
+                $frameCodes = array_merge($frameCodes, $classifier->frameCodesInTitle($title, $aliases, $ownFrameCode, $generationCodes));
             }
 
             if ($goodTitle === null) {

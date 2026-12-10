@@ -320,36 +320,31 @@ final class EbayPartClassifier
      *       （「1JR-11631-00」）はただの品番なので拾わない
      * ★ 拾えなければ空。画面では「型式の記載なし」と出す。
      *
+     * @param  array<int, string>  $aliases
+     * @param  array<int, string>  $generationCodes  その車種ページの世代として登録された型式
+     *                                               （App\Services\Parts\ModelFrameYears::generationCodes）
      * @return array<int, string>
      */
-    public function frameCodesInTitle(string $title, array $aliases = [], ?string $ownFrameCode = null): array
+    public function frameCodesInTitle(string $title, array $aliases = [], ?string $ownFrameCode = null, array $generationCodes = []): array
     {
-        $codes = [];
-
-        // 英字2〜3＋数字（FRAME_CODE_TAIL）。前後が英数字でないこと
-        if (preg_match_all('/(?<![A-Za-z0-9-])([A-Z]{2,3}'.self::FRAME_CODE_TAIL.')(?![A-Za-z0-9-])/', $title, $m) > 0) {
-            foreach ($m[1] as $code) {
-                $codes[strtoupper($code)] = true;
-            }
-        }
-
-        // ヤマハの型式（1JR / 2RD）。
-        // ★ 「1WD-WE63A-00」のような品番の頭は型式ではないので、後ろにハイフンが続くものは除く
-        if (preg_match_all('/(?<![A-Za-z0-9-])(\d[A-Z]{2})(?![-A-Za-z0-9])/', $title, $m) > 0) {
-            foreach ($m[1] as $code) {
-                $codes[strtoupper($code)] = true;
-            }
-        }
-
         // ★ 車名（SR400 / GB350 など）は型式ではない。別名に当たるものは落とす。
         //   ただしその車種自身の型式（別名にも入っている RH16J など）は残す。
         $own = $ownFrameCode === null ? null : strtoupper(trim($ownFrameCode));
         $ownShape = $own === null ? null : $this->codeShape($own);
+        $generations = $this->upperAll($generationCodes);
 
         return array_values(array_filter(
-            array_keys($codes),
-            function (string $code) use ($aliases, $own, $ownShape) {
+            $this->frameCodeCandidatesInTitle($title),
+            function (string $code) use ($aliases, $own, $ownShape, $generations) {
                 if ($code === $own) {
+                    return true;
+                }
+
+                // ★ frame_years に登録された世代は、形が違っても型式として扱う。
+                //   ヤマハは新旧で型式の形が変わる（シグナスX：SE12J・SE44J は 2-2-1、
+                //   いまの SED8J は 3-1-1）。下の「同じ形だけ」で旧世代の型式が捨てられ、
+                //   品番の世代が分からなくなっていた（2026-12-10 実測・6品番）。
+                if (in_array($code, $generations, true)) {
                     return true;
                 }
 
@@ -371,19 +366,56 @@ final class EbayPartClassifier
     }
 
     /**
+     * タイトルから「型式の形をした語」を拾う（絞り込みをしない生の候補）。
+     *
+     * frameCodesInTitle は、ここから車名・形違いを落としたものを返す。
+     * ★ 「どの候補が絞り込みで落ちているか」を見る調査コマンド
+     *   （parts:ebay-framecode-shapes）も同じ候補を見るため public。
+     *
+     * @return array<int, string>
+     */
+    public function frameCodeCandidatesInTitle(string $title): array
+    {
+        $codes = [];
+
+        // 英字2〜3＋数字（FRAME_CODE_TAIL）。前後が英数字でないこと
+        if (preg_match_all('/(?<![A-Za-z0-9-])([A-Z]{2,3}'.self::FRAME_CODE_TAIL.')(?![A-Za-z0-9-])/', $title, $m) > 0) {
+            foreach ($m[1] as $code) {
+                $codes[strtoupper($code)] = true;
+            }
+        }
+
+        // ヤマハの型式（1JR / 2RD）。
+        // ★ 「1WD-WE63A-00」のような品番の頭は型式ではないので、後ろにハイフンが続くものは除く
+        if (preg_match_all('/(?<![A-Za-z0-9-])(\d[A-Z]{2})(?![-A-Za-z0-9])/', $title, $m) > 0) {
+            foreach ($m[1] as $code) {
+                $codes[strtoupper($code)] = true;
+            }
+        }
+
+        return array_keys($codes);
+    }
+
+    /**
      * その車種ページの型式と違う型式「だけ」が書かれた出品か。
      *
      * ★ 型式が書かれていない出品は捨てない（多くの出品は書いていない）。
      * ★ 数字始まり（1JR 等）は品番の頭と紛らわしいので、この判定には使わない。
+     * ★ frame_years に登録された世代（$generationCodes）は「その車種ページのもの」として扱う。
+     *   シグナスXのように1つのページが複数世代を持つ車種で、旧世代の型式が書かれた出品を
+     *   捨てないため。登録していない型式（NSR250R の MC21 など）はこれまでどおり捨てる。
+     *
+     * @param  array<int, string>  $aliases
+     * @param  array<int, string>  $generationCodes
      */
-    public function titleIsForOtherGeneration(string $title, ?string $ownFrameCode, array $aliases = []): bool
+    public function titleIsForOtherGeneration(string $title, ?string $ownFrameCode, array $aliases = [], array $generationCodes = []): bool
     {
         if ($ownFrameCode === null || trim($ownFrameCode) === '') {
             return false;
         }
 
         $codes = array_filter(
-            $this->frameCodesInTitle($title, $aliases, $ownFrameCode),
+            $this->frameCodesInTitle($title, $aliases, $ownFrameCode, $generationCodes),
             fn (string $code) => $this->looksLikeFrameCode($code),
         );
 
@@ -391,7 +423,21 @@ final class EbayPartClassifier
             return false;
         }
 
-        return ! in_array(strtoupper(trim($ownFrameCode)), $codes, true);
+        // その車種の型式（自分＋登録された世代）が1つでも書かれていれば、その車種のもの
+        $mine = $this->upperAll(array_merge([$ownFrameCode], $generationCodes));
+
+        return array_intersect($codes, $mine) === [];
+    }
+
+    /**
+     * 型式の表記を揃える（前後の空白を落として大文字に）。
+     *
+     * @param  array<int, string>  $codes
+     * @return array<int, string>
+     */
+    private function upperAll(array $codes): array
+    {
+        return array_values(array_map(fn (string $code) => strtoupper(trim($code)), $codes));
     }
 
     /**
@@ -408,8 +454,11 @@ final class EbayPartClassifier
     /**
      * 型式の「形」。英字の数・数字の数・末尾の英字の有無で表す。
      * JA59 → 2-2-0、RH16J → 2-2-1、ZR902A → 2-3-1、SR400C → 2-3-1、SEL1J → 3-1-1。
+     *
+     * ★ 「形が違うせいで型式を捨てていないか」を見る調査コマンド
+     *   （parts:ebay-framecode-shapes）も同じ形を見るため public。
      */
-    private function codeShape(string $code): string
+    public function codeShape(string $code): string
     {
         if (preg_match('/^([A-Z]+)(\d+)([A-Z]?)$/', strtoupper(trim($code)), $m) !== 1) {
             return 'other';

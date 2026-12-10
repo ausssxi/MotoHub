@@ -109,6 +109,39 @@ it('車種名の前の排気量が違う出品も取り込まない（CB1000 Hor
         ->and($classifier->titleHasConflictingDisplacement('Honda Z125 Monkey fender', ['Monkey'], 49))->toBeTrue();
 });
 
+it('frame_years に登録された世代は、形が違っても型式として扱う（シグナスX）', function () {
+    $classifier = app(EbayPartClassifier::class);
+
+    $aliases = ['Cygnus X', 'SED8J'];
+    // ★ ModelFrameYears::generationCodes が渡してくるもの（config の frame_years から）
+    $generations = ['SED8J', 'SEA5J', 'SE44J', 'SE12J'];
+
+    $old = 'Yamaha Cygnus X SE44J drive belt genuine';
+
+    // ★ SE44J・SE12J は「英字2＋数字2＋英字1」、いまの SED8J は「英字3＋数字1＋英字1」。
+    //   形が違うため、登録するまでは型式として拾えず、品番の世代が分からなかった（6品番・2026-12-10 実測）
+    expect($classifier->frameCodesInTitle($old, $aliases, 'SED8J', $generations))->toBe(['SE44J'])
+        ->and($classifier->frameCodesInTitle('Yamaha Cygnus X SE12J brake pad', $aliases, 'SED8J', $generations))->toBe(['SE12J'])
+        // 登録された世代なので「別の型式」では落とさない
+        ->and($classifier->titleIsForOtherGeneration($old, 'SED8J', $aliases, $generations))->toBeFalse()
+        // いまの世代はこれまでどおり
+        ->and($classifier->frameCodesInTitle('YAMAHA CYGNUS-X SED8J air filter', $aliases, 'SED8J', $generations))->toBe(['SED8J']);
+
+    // ★ 登録していない型式は、これまでどおり別の世代として捨てる
+    //   （SEJ4J はシグナスグリファス＝別の車種ページ）
+    expect($classifier->titleIsForOtherGeneration('Yamaha Cygnus X SEJ4J cover', 'SED8J', $aliases, $generations))->toBeTrue()
+        // NSR250R の MC21 はページの販売年と重ならないので generationCodes に入らない＝捨てたまま
+        ->and($classifier->titleIsForOtherGeneration('Honda NSR250R MC21 cylinder', 'MC28', ['NSR250R', 'MC28'], ['MC28']))->toBeTrue();
+
+    // 世代を渡さなければ、これまでの動き（形が違う型式は拾わない）
+    expect($classifier->frameCodesInTitle($old, $aliases, 'SED8J'))->toBe([]);
+
+    // 絞り込み前の候補は、形にかかわらず拾えている（捨てているのは絞り込みの側）
+    expect($classifier->frameCodeCandidatesInTitle($old))->toContain('SE44J')
+        ->and($classifier->codeShape('SE44J'))->toBe('2-2-1')
+        ->and($classifier->codeShape('SED8J'))->toBe('3-1-1');
+});
+
 it('別の車種名・型式が4つ以上並ぶ出品は取り込まない', function () {
     $classifier = app(EbayPartClassifier::class);
     $aliases = ['CB400', 'NC42'];
