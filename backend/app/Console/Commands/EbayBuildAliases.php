@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Models\BikeModel;
+use App\Services\Parts\EbayPartClassifier;
 use Illuminate\Console\Command;
 
 /**
@@ -41,6 +42,11 @@ final class EbayBuildAliases extends Command
         'super-cub-110' => ['C110'],
         'super-cub-50' => ['C50'],
     ];
+
+    public function __construct(private readonly EbayPartClassifier $classifier)
+    {
+        parent::__construct();
+    }
 
     public function handle(): int
     {
@@ -197,7 +203,7 @@ final class EbayBuildAliases extends Command
                     continue;
                 }
 
-                $isFrameCode = preg_match('/^[A-Z]{2,3}\d{2,3}[A-Z]?$/', strtoupper(trim($alias))) === 1;
+                $isFrameCode = $this->classifier->looksLikeFrameCode($alias);
 
                 if ($isFrameCode && ! str_contains($names, $norm) && $norm !== $this->squash($own)) {
                     $removed[] = $slug.' → '.$alias.'（この車種の型式は '.$own.'）';
@@ -225,24 +231,15 @@ final class EbayBuildAliases extends Command
         return strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $value));
     }
 
-    /** 型式から車体記号だけを取り出す（8BJ-JA59 → JA59、2BL-RH16J → RH16J）。 */
+    /**
+     * 型式から車体記号だけを取り出す（8BJ-JA59 → JA59、2BL-RH16J → RH16J、8BJ-SEL1J → SEL1J）。
+     *
+     * ★ 形の判断は EbayPartClassifier に一本化する。ここに同じ正規表現を持っていたため、
+     *   ヤマハの新しい型式（SEL1J など）を別名表の生成でも取りこぼしていた。
+     */
     private function frameCode(string $modelCode): ?string
     {
-        // 「ホンダ・8BJ-JA59」→「8BJ-JA59」
-        $value = trim((string) preg_replace('/^.*・/u', '', $modelCode));
-        if ($value === '' || $value === '-') {
-            return null;
-        }
-
-        $parts = preg_split('/[-\s]+/', $value) ?: [];
-        $last = strtoupper(trim((string) end($parts)));
-
-        // 英字と数字が混ざった3文字以上（JA59 / RH16J / ZR902A）だけを型式として扱う
-        if (preg_match('/^[A-Z]{1,3}\d{2,3}[A-Z]?$/', $last) !== 1) {
-            return null;
-        }
-
-        return $last;
+        return $this->classifier->frameCodeOf($modelCode);
     }
 
     /** 英数字と記号だけで書けていれば、その文字列（全角は半角へ寄せる）。 */

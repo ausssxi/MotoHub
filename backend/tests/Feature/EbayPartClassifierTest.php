@@ -153,6 +153,55 @@ it('その車種ページの型式と違う型式だけが書かれた出品は�
         ->and($classifier->frameCodeOf(null))->toBeNull();
 });
 
+it('ヤマハの新しい型式（SEL1J など）も型式として扱う', function () {
+    $classifier = app(EbayPartClassifier::class);
+
+    // ★ 「英字＋数字2〜3」の形しか見ていなかったため、NMAX（8BJ-SEL1J）・ファツィオ（SEL6J）・
+    //   AXIS Z（SEJ6J）など41車種が「型式が分からない」扱いだった（2026-12-10 実測）。
+    expect($classifier->frameCodeOf('8BJ-SEL1J'))->toBe('SEL1J')
+        ->and($classifier->frameCodeOf('8BJ-SEL6J'))->toBe('SEL6J')
+        ->and($classifier->frameCodeOf('8BJ-SEJ6J'))->toBe('SEJ6J')
+        // これまでの形も変わらず取り出せる
+        ->and($classifier->frameCodeOf('8BK-RG95J'))->toBe('RG95J')
+        ->and($classifier->frameCodeOf('8BL-ZR902A'))->toBe('ZR902A');
+
+    $nmax = ['NMAX', 'NMAX125', 'N-MAX'];
+
+    // タイトルからも拾う
+    expect($classifier->frameCodesInTitle('Yamaha NMAX SEL1J drive belt genuine', $nmax, 'SEL1J'))->toBe(['SEL1J'])
+        // ★ 「SET3」「QTY2」のようなただの語は型式として拾わない（末尾の英字を必須にしている）
+        ->and($classifier->frameCodesInTitle('Yamaha NMAX SET3 QTY2 bolts', $nmax, 'SEL1J'))->toBe([]);
+
+    // 別の型式だけが書かれた出品は捨てる（NMAXのページに AXIS Z の SEJ6J だけ）
+    expect($classifier->titleIsForOtherGeneration('Yamaha NMAX SEJ6J cover', 'SEL1J', $nmax))->toBeTrue()
+        ->and($classifier->titleIsForOtherGeneration('Yamaha NMAX SEL1J SEJ6J cover', 'SEL1J', $nmax))->toBeFalse()
+        // 型式が書かれていない出品は捨てない
+        ->and($classifier->titleIsForOtherGeneration('Yamaha NMAX 125 air filter', 'SEL1J', $nmax))->toBeFalse()
+        // ★ 形が違う型式（RG95J は 2-2-1、SEL1J は 3-1-1）は比べない＝これで捨てない
+        ->and($classifier->titleIsForOtherGeneration('Yamaha NMAX RG95J part', 'SEL1J', $nmax))->toBeFalse();
+});
+
+it('ハンターカブとNMAXの表記ゆれを別名で拾う', function () {
+    $classifier = app(EbayPartClassifier::class);
+
+    $ct125 = config('ebay_model_aliases.ct125.aliases', []);
+    $nmax = config('ebay_model_aliases.nmax', []);
+
+    // ★ 「Trail 125」は北米での車名（JA65 と同じ車体）
+    expect($ct125)->toContain('Trail 125')
+        ->and($classifier->titleMentionsModel('Honda Trail 125 Rear Rack Genuine', $ct125))->toBeTrue()
+        ->and($classifier->titleMentionsModel('Honda TRAIL125 2023 side cover', $ct125))->toBeTrue()
+        // 別のバイク（Trail 90 / CT90）には当たらない
+        ->and($classifier->titleMentionsModel('Honda Trail 90 CT90 rear rack', $ct125))->toBeFalse();
+
+    // ★ ハイフン入りの「N-MAX」。'NMAX' だけでは語の切れ目で当たらない
+    expect($nmax)->toContain('N-MAX')
+        ->and($classifier->titleMentionsModel('Yamaha N-MAX 125 Air Filter Genuine', $nmax))->toBeTrue()
+        ->and($classifier->titleMentionsModel('Yamaha NMAX air filter', $nmax))->toBeTrue()
+        // NMAX155 は別の排気量なので当たらない
+        ->and($classifier->titleMentionsModel('Yamaha NMAX155 seat cover', $nmax))->toBeFalse();
+});
+
 it('年式がその車種の販売年と重ならない出品は取り込まない', function () {
     $classifier = app(EbayPartClassifier::class);
 
