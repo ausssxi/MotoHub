@@ -429,3 +429,102 @@ it('品番ページを開けない品番は、ほかの部品に出さない', f
         // 実際にそのページは404（＝リンクを作らなかったのは正しい）
         ->and($service->page('19999-KAZ-999'))->toBeNull();
 });
+
+// ------------------------------------------------------------------
+// この品番を使った記事（model_parts.blog_post_id）
+// ------------------------------------------------------------------
+
+it('この品番を使った記事を出す（公開済みだけ）', function () {
+    $model = pnModel('CB400SF', 'cb400sf');
+    $author = \App\Models\User::factory()->create(['role' => 'admin']);
+
+    $published = \App\Models\BlogPost::create([
+        'author_id' => $author->id,
+        'title' => 'CB400SFのインシュレーター交換',
+        'slug' => 'cb400sf-insulator',
+        'body' => '本文',
+        'status' => 'published',
+        'published_at' => now()->subDay(),
+    ]);
+
+    $draft = \App\Models\BlogPost::create([
+        'author_id' => $author->id,
+        'title' => '下書きの記事',
+        'slug' => 'cb400sf-draft',
+        'body' => '本文',
+        'status' => 'draft',
+    ]);
+
+    pnVerifiedPart($model, '16211-KAZ-000')->update(['blog_post_id' => $published->id]);
+    pnVerifiedPart($model, '17210-KAZ-900', 'エアクリーナー')->update(['blog_post_id' => $draft->id]);
+
+    $html = $this->get('/parts/number/16211-KAZ-000')->assertOk()->getContent();
+
+    expect($html)->toContain('この品番を使った記事')
+        ->toContain('CB400SFのインシュレーター交換')
+        ->toContain(route('blog.show', 'cb400sf-insulator'))
+        // 下書きは出さない（別の品番に紐づけたもの）
+        ->not->toContain('下書きの記事');
+});
+
+// ------------------------------------------------------------------
+// ホンダのパーツコードが別世代の品番は取り込まない（0-B）
+// ------------------------------------------------------------------
+
+it('パーツコードがその車種の型式と違う品番は、見直しで消える', function () {
+    // 表に無いあいだは消さない（分からないものは消さない）
+    $monkey = pnModel('モンキー', 'monkey-test');
+    $monkey->forceFill(['displacement' => 49, 'model_code' => 'ホンダ・JBH-AB27'])->save();
+    config(['ebay_model_aliases' => ['monkey-test' => ['Monkey', 'AB27']]]);
+
+    pnEbayPart($monkey, '43251-K26-900');
+
+    $this->artisan('parts:ebay-recheck')
+        ->doesntExpectOutputToContain('パーツコードが別世代')
+        ->assertSuccessful();
+
+    // 表に入れると「別世代」として消える側に回る（dry-run なので消さない）
+    config(['honda_parts_codes' => ['K26' => ['JB02', 'JB03', 'JB05']]]);
+
+    $this->artisan('parts:ebay-recheck')
+        ->expectsOutputToContain('パーツコードが別世代')
+        ->assertSuccessful();
+
+    expect(EbayPart::count())->toBe(1);   // dry-run は消さない
+});
+
+it('パーツコードが一致する車種の品番は消さない', function () {
+    $m125 = pnModel('モンキー125', 'monkey-125-test');
+    $m125->forceFill(['displacement' => 124, 'model_code' => 'ホンダ・2BJ-JB02'])->save();
+    config([
+        'ebay_model_aliases' => ['monkey-125-test' => ['Monkey 125', 'JB02']],
+        'honda_parts_codes' => ['K26' => ['JB02', 'JB03', 'JB05']],
+    ]);
+
+    pnEbayPart($m125, '43251-K26-900');
+
+    $this->artisan('parts:ebay-recheck')
+        ->doesntExpectOutputToContain('パーツコードが別世代')
+        ->assertSuccessful();
+});
+
+it('年式で絞らない型式（別世代も含む全部）で照合する', function () {
+    // CB400SF は販売年が分からないので generationCodes は NC42 だけになる。
+    // 年式で絞った型式で照合すると、NC31/NC39 向けの品番（KAZ）まで消えてしまう
+    $model = pnModel('CB400SF', 'cb400super-four-test');
+    $model->forceFill(['model_code' => 'ホンダ・2BL-NC42'])->save();
+    config([
+        'ebay_model_aliases' => ['cb400super-four-test' => [
+            'aliases' => ['CB400SF', 'NC31', 'NC39', 'NC42'],
+            'frame_years' => ['NC31' => [1992, 1998], 'NC39' => [1999, 2007], 'NC42' => [2008, null]],
+        ]],
+        'honda_parts_codes' => ['KAZ' => ['MC22', 'NC31', 'NC39']],
+    ]);
+
+    $frameYears = app(\App\Services\Parts\ModelFrameYears::class);
+
+    expect($frameYears->allFrameCodes($model))->toContain('NC42', 'NC31', 'NC39')
+        ->and($frameYears->generationCodes($model))->toBe(['NC42'])
+        ->and(app(\App\Services\Parts\EbayPartClassifier::class)
+            ->partCodeIsForOtherGeneration('16211-KAZ-000', $frameYears->allFrameCodes($model)))->toBeFalse();
+});

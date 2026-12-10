@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Parts;
 
 use App\Models\BikeModel;
+use App\Support\HondaPartsCode;
 
 /**
  * eBayの出品を「その車種のものか」で絞り込み、純正／社外に分ける。
@@ -606,6 +607,31 @@ final class EbayPartClassifier
             fn (array $m): string => $this->looksLikeOemNumber($m[0]) ? ' ' : $m[0],
             $text
         ) ?: $text;
+    }
+
+    /**
+     * 3c. ホンダのパーツコード（品番の中央3桁）が、その車種の型式と**明らかに違う**か。
+     *
+     *   43251-K26-900 → K26 → 表に「JB02 / JB03」だけが載っている
+     *   → モンキー(49cc・AB27)の品番ではないので取り込まない
+     *
+     * ★ 表（config/honda_parts_codes.php）に無いパーツコードは false（＝捨てない）。
+     *   「分からないもの」は今までどおり取り込んで、画面では「要確認」として出す。
+     * ★ 渡す型式は ModelFrameYears::allFrameCodes（年式で絞らない全部）。
+     *   年式で絞ったものを渡すと、販売年が分からない車種（CB400SF）で
+     *   自分の世代の品番まで落ちてしまう。
+     * ★ これは「別名が兄弟車にも当たる」取り違い（Monkey ⊂ Monkey 125）への対策。
+     *   タイトルに排気量も型式も書かれていない出品は、ほかの規則では落とせない。
+     *
+     * @param  array<int, string>  $frameCodes  その車種が持つ型式の全部
+     */
+    public function partCodeIsForOtherGeneration(string $partNumber, array $frameCodes): bool
+    {
+        if ($frameCodes === []) {
+            return false;   // 車種の型式が分からないなら「違う」とは言えない
+        }
+
+        return HondaPartsCode::matches($partNumber, $frameCodes) === false;
     }
 
     /**

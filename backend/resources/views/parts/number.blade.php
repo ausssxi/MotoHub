@@ -179,6 +179,22 @@
                 @endif
             </section>
 
+            {{-- この品番を使った記事（model_parts.blog_post_id）。公開済みの記事だけ --}}
+            @if(($page['articles'] ?? []) !== [])
+            <section class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 sm:p-5">
+                <h2 class="text-sm font-black text-gray-800 mb-1">この品番を使った記事</h2>
+                <p class="text-xs text-gray-500 mb-3">MotoHubの作業記録です。</p>
+
+                <ul class="divide-y divide-gray-100">
+                    @foreach($page['articles'] as $article)
+                    <li class="py-2.5">
+                        <a href="{{ $article['url'] }}" class="text-sm font-bold text-gray-800 hover:text-blue-600">{{ $article['title'] }}</a>
+                    </li>
+                    @endforeach
+                </ul>
+            </section>
+            @endif
+
             {{-- 同じ車種のほかの部品。品番ページ同士をつなぐ内部リンク。
                  ★ 送り元は「確認済み」「型式が一致」の車種だけ（要確認の車種からは送らない）。
                  ★ 出るのは品番ページを開ける品番だけ（サービス側で判定済み）。

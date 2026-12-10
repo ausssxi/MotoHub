@@ -162,6 +162,43 @@ final class ModelFrameYears
     }
 
     /**
+     * その車種が持つ型式の全部（年式は見ない）。
+     *
+     *   - bike_models.model_code の車体記号（規制記号を落としたもの）
+     *   - config の frame_years のキー（世代として書いたもの。年式が重なるかは見ない）
+     *   - 別名表に型式そのものが入っている行（['CB400SF','NC31','NC39','NC42']）
+     *
+     * ★ generationCodes との違い：**年式の重なりを見ない**。
+     *   「この車種が持ちうる型式」の全部なので、
+     *     ・品番ページの「型式が一致」の判定（HondaPartsCode::matches）
+     *     ・ホンダのパーツコードが別世代の品番を捨てる判定
+     *   のように「**違うと言い切ってよいか**」を見るときに使う。
+     *   年式で絞った generationCodes を使うと、販売年が分からない車種
+     *   （CB400SF は start_year が無い）で自分の型式まで落ちてしまう。
+     *
+     * @return array<int, string>
+     */
+    public function allFrameCodes(BikeModel $model): array
+    {
+        $codes = [$this->classifier->frameCodeOf($model->model_code)];
+
+        foreach (array_keys($this->configuredYears($model)) as $frameCode) {
+            $codes[] = (string) $frameCode;
+        }
+
+        foreach ($this->classifier->aliases($model) as $alias) {
+            if ($this->classifier->looksLikeFrameCode($alias)) {
+                $codes[] = $alias;
+            }
+        }
+
+        return array_values(array_unique(array_filter(array_map(
+            fn ($code) => $code === null ? '' : mb_strtoupper(trim((string) $code)),
+            $codes
+        ))));
+    }
+
+    /**
      * 2つの年式の範囲が重なるか。
      *
      * 開始が分からないほうは「重なるとは言えない」として false
