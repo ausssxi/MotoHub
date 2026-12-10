@@ -10,6 +10,7 @@ use App\Models\ModelPart;
 use App\Services\Bike\PartZoneService;
 use App\Services\Parts\AftermarketFitmentService;
 use App\Services\Parts\EbayPartDisplayService;
+use App\Services\Parts\PartNumberPageService;
 use Illuminate\Contracts\View\View;
 
 /**
@@ -29,6 +30,7 @@ final class ModelPartsController extends Controller
         private readonly PartZoneService $partZones,
         private readonly EbayPartDisplayService $ebayParts,
         private readonly AftermarketFitmentService $aftermarketFitments,
+        private readonly PartNumberPageService $partNumberPage,
     ) {}
 
     public function show(string $mfrSlug, string $modelSlug): View
@@ -75,6 +77,11 @@ final class ModelPartsController extends Controller
             $this->aftermarketFitments->countsByPartKey($model, $partKeys),
         );
 
+        // ★ 行に出す品番のうち、品番ページ（/parts/number/{品番}）を開けるものだけリンクにする。
+        //   開けない品番は文字のまま（404へのリンクを作らない）。
+        //   判定はクエリ3本＋キャッシュなので、品番の数が増えても重くならない
+        $zones = $this->withPartNumberLinks($zones);
+
         return view('bikes.model_parts', [
             'model' => $model,
             'groups' => $groups,
@@ -95,6 +102,44 @@ final class ModelPartsController extends Controller
             // 「適合」が1件も無いページは noindex（側面図と検索リンクだけの薄いページを量産しない）
             'hasVerified' => ($map['verified_count'] + $parts->count()) > 0,
         ]);
+    }
+
+    /**
+     * 部品の行に、品番ページ（/parts/number/{品番}）へのリンクを足す。
+     *
+     * 足すもの:
+     *   value_url     … 確認済みの型番（value）のリンク。
+     *                   ★ value は品番でないことがある（オイルの粘度・タイヤサイズ）。
+     *                     品番として扱えるものだけ PartZoneService が value_code に入れている
+     *   ebay_top_url  … 代表の純正品番（ebay_top_mpn）のリンク
+     *
+     * ★ 開けないページへのリンクは作らない（pageUrls が返した品番だけ）。
+     * ★ URLはここで組み、画面側は if だけにする（Blade に式を書かない）。
+     *
+     * @param  array<int, array<string, mixed>>  $zones
+     * @return array<int, array<string, mixed>>
+     */
+    private function withPartNumberLinks(array $zones): array
+    {
+        $codes = [];
+
+        foreach ($zones as $zone) {
+            foreach ($zone['items'] as $item) {
+                $codes[] = $item['value_code'] ?? null;
+                $codes[] = $item['ebay_top_mpn'] ?? null;
+            }
+        }
+
+        $urls = $this->partNumberPage->pageUrls(array_values(array_unique(array_filter($codes))));
+
+        foreach ($zones as $zoneIndex => $zone) {
+            foreach ($zone['items'] as $itemIndex => $item) {
+                $zones[$zoneIndex]['items'][$itemIndex]['value_url'] = $urls[$item['value_code'] ?? ''] ?? null;
+                $zones[$zoneIndex]['items'][$itemIndex]['ebay_top_url'] = $urls[$item['ebay_top_mpn'] ?? ''] ?? null;
+            }
+        }
+
+        return $zones;
     }
 
     /**

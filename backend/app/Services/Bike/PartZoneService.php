@@ -165,6 +165,10 @@ final class PartZoneService
         $base = [
             'label' => $label,
             'value' => $spec['value'],
+            // ★ value のうち「品番として扱えるもの」だけ。品番ページ（/parts/number/{品番}）への
+            //   リンクに使う。オイルの粘度（10W-30）やタイヤサイズ（100/90-10）は品番ではないので
+            //   ここには入らない（入れると品番ページが404になる）。
+            'value_code' => $spec['code'] ?? null,
             'query' => $query,
             // 推奨品の製品名があれば、その名前での検索を先頭に出す
             'name_query' => $spec['name_query'],
@@ -242,9 +246,11 @@ final class PartZoneService
             if ($value !== '') {
                 return match ($queryKind) {
                     // 型番そのもので探す。型番は必須語にもする
+                    // ★ この行の値だけが「品番」。code に入れて品番ページへのリンクに使う
                     'number' => [
                         'source' => 'fitment', 'value' => $value, 'query' => $value,
                         'name_query' => null, 'note' => $note, 'require' => [$value],
+                        'code' => $value,
                     ],
                     // オイルは粘度・JASO で探し、推奨品の製品名での検索を先頭に出す
                     'oil' => [
