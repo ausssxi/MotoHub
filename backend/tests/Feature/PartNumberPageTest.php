@@ -343,3 +343,89 @@ it('6時間より古いeBayの出品は出さない（規約8.1(c)）', function
         ->toContain('CBR250RR')
         ->toContain('noindex, follow');
 });
+
+// ------------------------------------------------------------------
+// 同じ車種のほかの部品（品番ページ同士をつなぐ内部リンク）
+// ------------------------------------------------------------------
+
+/** 確認済みの部品を1件足す（確認済み＝confidence verified になる） */
+function pnVerifiedPart(BikeModel $model, string $number, string $name = 'インシュレーター'): ModelPart
+{
+    return ModelPart::create([
+        'bike_model_id' => $model->id,
+        'system' => 'engine',
+        'name_ja' => $name,
+        'maker' => 'ホンダ',
+        'kind' => 'genuine',
+        'part_number' => $number,
+        'part_number_normalized' => ModelPart::normalizePartNumber($number),
+        'verified_at' => '2026-12-01',
+    ]);
+}
+
+it('確認済みの車種の、ほかの品番をリンクで出す（自分自身は出さない）', function () {
+    $model = pnModel('CB400SF', 'cb400sf');
+    pnVerifiedPart($model, '16211-KAZ-000');
+    pnVerifiedPart($model, '17210-KAZ-900', 'エアクリーナー');
+
+    $html = $this->get('/parts/number/16211-KAZ-000')->assertOk()->getContent();
+
+    expect($html)->toContain('同じ車種のほかの部品')
+        ->toContain('href="'.route('parts.number', ['code' => '17210-KAZ-900']).'"')
+        ->toContain('エアクリーナー');
+
+    // 自分自身は出さない（canonical では自分のURLが出るので、枠の中身で見る）
+    $related = app(\App\Services\Parts\PartNumberPageService::class)->page('16211-KAZ-000')['related'];
+
+    expect(collect($related)->pluck('code')->all())->toBe(['17210-KAZ-900']);
+});
+
+it('要確認の車種からは、ほかの部品を出さない', function () {
+    // eBayの出品だけが根拠＝confidence は要確認（この品番が付くかを確かめていない）
+    $model = pnModel('CBR250RR', 'cbr250rr-unconfirmed');
+    pnEbayPart($model, '16211-KAZ-000');
+    pnEbayPart($model, '17210-KAZ-900');
+
+    $html = $this->get('/parts/number/16211-KAZ-000')->assertOk()->getContent();
+
+    expect($html)->toContain('要確認')
+        ->not->toContain('同じ車種のほかの部品');
+});
+
+it('ほかの部品は最大10件まで', function () {
+    $model = pnModel('CB400SF', 'cb400sf');
+    pnVerifiedPart($model, '16211-KAZ-000');
+
+    for ($i = 1; $i <= 14; $i++) {
+        pnVerifiedPart($model, '17210-KAZ-'.str_pad((string) $i, 3, '0', STR_PAD_LEFT), '部品'.$i);
+    }
+
+    $page = app(\App\Services\Parts\PartNumberPageService::class)->page('16211-KAZ-000');
+
+    expect($page['related'])->toHaveCount(10)
+        ->and(collect($page['related'])->pluck('code'))->not->toContain('16211-KAZ-000');
+});
+
+it('品番ページを開けない品番は、ほかの部品に出さない', function () {
+    $model = pnModel('CB400SF', 'cb400sf');
+    pnVerifiedPart($model, '16211-KAZ-000');
+
+    // verified_at が無い行は適合車種を作れない＝その品番のページは開けない
+    ModelPart::create([
+        'bike_model_id' => $model->id,
+        'system' => 'engine',
+        'name_ja' => 'ガスケット',
+        'maker' => 'ホンダ',
+        'kind' => 'genuine',
+        'part_number' => '19999-KAZ-999',
+        'part_number_normalized' => ModelPart::normalizePartNumber('19999-KAZ-999'),
+        'verified_at' => null,
+    ]);
+
+    $service = app(\App\Services\Parts\PartNumberPageService::class);
+    $page = $service->page('16211-KAZ-000');
+
+    expect($page['related'])->toBe([])
+        // 実際にそのページは404（＝リンクを作らなかったのは正しい）
+        ->and($service->page('19999-KAZ-999'))->toBeNull();
+});

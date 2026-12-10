@@ -29,6 +29,12 @@ use Illuminate\Support\Facades\Cache;
  */
 final class PartNumberPageService
 {
+    /** 「同じ車種のほかの部品」に出す件数 */
+    private const RELATED_LIMIT = 10;
+
+    /** 同じ枠の候補をどこまで集めるか（出せる10件を作るための打ち切り） */
+    private const RELATED_CANDIDATE_LIMIT = 40;
+
     /**
      * ページ1枚ぶんのデータ。中身が何も無ければ null（コントローラで404）。
      *
@@ -298,12 +304,137 @@ final class PartNumberPageService
             'products_genuine' => array_values(array_filter($products, fn (array $i) => $i['is_genuine'] ?? false)),
             'products_aftermarket' => array_values(array_filter($products, fn (array $i) => ! ($i['is_genuine'] ?? false))),
             'ebay' => $this->ebayListings($key),
+            // 同じ車種のほかの部品（品番ページ同士をつなぐ内部リンク）
+            'related' => $this->relatedParts($models, $key),
             // 価格を取らない相手（Amazon・モノタロウ・モトカスタム店）は検索ページへのリンクだけ
             'links' => MallSearchLink::forPartNumber($code),
             // A（入手性）・B（MotoHubの在庫）はまだデータが無い。枠だけ用意しておく
             'availability' => null,
             'shop_items' => [],
         ];
+    }
+
+    /**
+     * 同じ車種のほかの部品（品番ページへの内部リンク）。
+     *
+     * ■ どの車種から集めるか
+     *   「この品番が付く車種」のうち **確認済み（verified）と型式一致（frame_match）だけ**。
+     *   要確認（unconfirmed）の車種は、そもそもこの品番が付くかどうか確かめていないので、
+     *   そこから別の部品へ送ると誤りが広がる。
+     *
+     * ■ 何を出すか（この順で詰める）
+     *   1. 確認済みの部品（model_parts）… 部品名が分かる
+     *   2. 確認済みの適合（model_fitments）… バッテリー・プラグなどの消耗品
+     *   3. eBayの純正品番（出品数の多い順）
+     *   ★ 自分自身は除く。品番ページを開けないもの（pageUrls が返さないもの）も出さない。
+     *
+     * ■ 重さ
+     *   クエリは3本＋pageUrls の3本。結果はページのキャッシュに一緒に乗る
+     *   （part_number_page.cache_ttl）。候補は CANDIDATE_LIMIT で打ち切る。
+     *
+     * @param  array<int, array<string, mixed>>  $models  models() の戻り
+     * @return array<int, array{code: string, url: string, label: ?string, model: string}>
+     */
+    private function relatedParts(array $models, string $key): array
+    {
+        // 送り先にしてよい車種（確認済み・型式一致）。id => 車種名
+        $names = [];
+        foreach ($models as $model) {
+            if (in_array($model['confidence'] ?? 'unconfirmed', ['verified', 'frame_match'], true)) {
+                $names[(int) $model['id']] = (string) $model['name'];
+            }
+        }
+
+        if ($names === []) {
+            return [];
+        }
+
+        $ids = array_keys($names);
+        $taskLabels = collect((array) config('fitments.tasks', []))
+            ->map(fn ($task) => (string) ($task['label'] ?? ''))->all();
+
+        // 正規化キー => 行（同じ品番は先に入れたものを残す＝確認済みが優先される）
+        $candidates = [];
+
+        $add = function (?string $code, ?string $label, int $modelId) use (&$candidates, $names, $key): void {
+            $code = trim((string) $code);
+            if ($code === '' || count($candidates) >= self::RELATED_CANDIDATE_LIMIT) {
+                return;
+            }
+
+            $codeKey = ModelPart::normalizePartNumber($code);
+            // 自分自身・既に入れた品番は飛ばす
+            if ($codeKey === '' || $codeKey === $key || isset($candidates[$codeKey])) {
+                return;
+            }
+
+            $candidates[$codeKey] = [
+                'code' => PartNumber::normalize($code),
+                'label' => ($label !== null && trim($label) !== '') ? trim($label) : null,
+                'model' => $names[$modelId] ?? '',
+            ];
+        };
+
+        // 1. 確認済みの部品
+        $parts = ModelPart::query()->verified()
+            ->whereIn('bike_model_id', $ids)
+            ->orderBy('display_order')->orderBy('id')
+            ->limit(self::RELATED_CANDIDATE_LIMIT)
+            ->get(['bike_model_id', 'part_number', 'name_ja']);
+
+        foreach ($parts as $part) {
+            $add($part->part_number, $part->name_ja, (int) $part->bike_model_id);
+        }
+
+        // 2. 確認済みの適合（推奨品番・新車搭載）
+        $fitments = ModelFitment::query()->verified()
+            ->whereIn('bike_model_id', $ids)
+            ->limit(self::RELATED_CANDIDATE_LIMIT)
+            ->get(['bike_model_id', 'task', 'recommended_part_no', 'oem_part_no']);
+
+        foreach ($fitments as $fitment) {
+            $label = $taskLabels[(string) $fitment->task] ?? null;
+            // ★ オイルは recommended_part_no が粘度（10W-30）で品番ではないので入れない
+            if ((string) $fitment->task !== 'oil') {
+                $add($fitment->recommended_part_no, $label, (int) $fitment->bike_model_id);
+            }
+            $add($fitment->oem_part_no, $label, (int) $fitment->bike_model_id);
+        }
+
+        // 3. eBayの純正品番（出品数の多い順）
+        $ebay = EbayPart::query()
+            ->whereIn('bike_model_id', $ids)
+            ->where('is_hidden', false)
+            ->orderByDesc('live_count')
+            ->orderBy('mpn_raw')
+            ->limit(self::RELATED_CANDIDATE_LIMIT)
+            ->get(['bike_model_id', 'mpn_raw']);
+
+        foreach ($ebay as $part) {
+            $add($part->mpn_raw, null, (int) $part->bike_model_id);
+        }
+
+        if ($candidates === []) {
+            return [];
+        }
+
+        // 品番ページを開けるものだけ（404へのリンクを作らない）
+        $urls = $this->pageUrls(array_column($candidates, 'code'));
+
+        $out = [];
+        foreach ($candidates as $row) {
+            if (! isset($urls[$row['code']])) {
+                continue;
+            }
+
+            $out[] = $row + ['url' => $urls[$row['code']]];
+
+            if (count($out) >= self::RELATED_LIMIT) {
+                break;
+            }
+        }
+
+        return $out;
     }
 
     /**
