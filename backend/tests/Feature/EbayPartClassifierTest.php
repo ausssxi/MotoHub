@@ -319,3 +319,49 @@ it('別名表は上位車種ぶんが入っている', function () {
         ->and($config['rebel-250']['start_year'] ?? null)->toBe(2017)
         ->and($config['sr400']['start_year'] ?? null)->toBe(2018);
 });
+
+it('絶版車（物販の対象）も別名表に入っている', function () {
+    $classifier = app(EbayPartClassifier::class);
+    $config = config('ebay_model_aliases');
+    $aliases = fn (string $slug) => $config[$slug]['aliases'] ?? $config[$slug] ?? [];
+
+    // 車名＋その車種ページの型式（bike_models.model_code）が入っている
+    expect($aliases('cbr400rr'))->toContain('CBR400RR', 'NC29')
+        ->and($aliases('vfr400r'))->toContain('VFR400R', 'NC30')
+        ->and($aliases('nsr250r'))->toContain('NSR250R', 'MC28')
+        ->and($aliases('nsr250r-se'))->toContain('NSR250R SE', 'MC28')
+        ->and($aliases('nsr250r-sp'))->toContain('NSR250R SP', 'MC28')
+        ->and($aliases('zxr400'))->toContain('ZXR400', 'ZX400L')
+        ->and($aliases('zxr250'))->toContain('ZXR250', 'ZX250C')
+        ->and($aliases('gsx-r400'))->toContain('GSX-R400', 'GK76A')
+        ->and($aliases('gsx-r400r'))->toContain('GSX-R400R', 'GK76A')
+        ->and($aliases('balius'))->toContain('BALIUS', 'ZR250A')
+        ->and($aliases('balius-2'))->toContain('BALIUS-2', 'ZR250A')
+        ->and($aliases('xjr400'))->toContain('XJR400', 'RH02J')
+        ->and($aliases('xjr400r'))->toContain('XJR400R', 'RH02J')
+        ->and($aliases('jade'))->toContain('JADE', 'MC23');
+
+    // ★ 別世代の型式は別名に入れない（画面に出す世代は frame_years で決める）
+    expect($aliases('nsr250r'))->not->toContain('MC18', 'MC21')
+        ->and($aliases('cbr400rr'))->not->toContain('NC23')
+        ->and($aliases('gsx-r400'))->not->toContain('GK73A')
+        ->and($aliases('balius'))->not->toContain('ZR250B');
+
+    // NSR250R の世代（MC18:1988-89 / MC21:1990-92 / MC28:1993-）
+    expect($config['nsr250r']['frame_years'] ?? null)
+        ->toBe(['MC28' => [1993, null], 'MC21' => [1990, 1992], 'MC18' => [1988, 1989]]);
+
+    // 旧世代の型式だけが書かれた出品は、MC28 のページには入れない
+    expect($classifier->titleIsForOtherGeneration('Honda NSR250R MC21 cylinder', 'MC28', $aliases('nsr250r')))->toBeTrue()
+        ->and($classifier->titleIsForOtherGeneration('Honda NSR250R MC28 cylinder', 'MC28', $aliases('nsr250r')))->toBeFalse()
+        // バリオスII（ZR250B）の出品は初代（ZR250A）のページに入れない
+        ->and($classifier->titleIsForOtherGeneration('Kawasaki Balius II ZR250B tank', 'ZR250A', $aliases('balius')))->toBeTrue();
+
+    // 語の切れ目を見るので、派生の車名には当たらない
+    expect($classifier->titleMentionsModel('Yamaha XJR400R oil cooler', $aliases('xjr400')))->toBeFalse()
+        ->and($classifier->titleMentionsModel('Kawasaki ZXR250R front fork', $aliases('zxr250')))->toBeFalse()
+        ->and($classifier->titleMentionsModel('Suzuki GSX-R400R seat', $aliases('gsx-r400')))->toBeFalse()
+        // 車名そのものには当たる（表記ゆれも吸収する）
+        ->and($classifier->titleMentionsModel('Yamaha XJR 400 carburetor', $aliases('xjr400')))->toBeTrue()
+        ->and($classifier->titleMentionsModel('Honda NSR 250R rear shock', $aliases('nsr250r')))->toBeTrue();
+});

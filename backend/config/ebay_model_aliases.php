@@ -38,6 +38,11 @@ return [
     'adv-160' => ['ADV160', 'KF54'],
     'avenis-125' => ['Avenis 125', 'EA12J'],
     'axis-z' => ['AXIS Z'],
+    // バリオス（初代・ZR250A）と バリオスII（ZR250B）は別の行。どちらも249ccなので
+    // 排気量では分けられない。「BALIUS」は「BALIUS-II」のタイトルにも当たるため、
+    // 世代が決まるのは型式が書かれた出品だけ（titleIsForOtherGeneration が ZR250B を外す）。
+    'balius' => ['BALIUS', 'ZR250A'],
+    'balius-2' => ['BALIUS-2', 'ZR250A'],
     'balius-ii' => ['BALIUS-II', 'ZR250B'],
     'burgman-200' => ['Burgman 200', 'CH41A'],
     'burgman-400' => ['Burgman 400', 'DU11N'],
@@ -75,6 +80,8 @@ return [
     'cbr250r' => ['CBR250R', 'MC41'],
     'cbr250rr' => ['CBR250RR', 'MC51'],
     'cbr400r' => ['CBR400R', 'NC56'],
+    // CBR400RR（id=116・型式 NC29）。NC23（1988-89）は別の世代で、この行には入れない
+    'cbr400rr' => ['CBR400RR', 'NC29'],
     'cbr600rr' => ['CBR600RR', 'PC40'],
     'cbr650r' => ['CBR650R', 'RH17'],
     'cl250' => ['CL250', 'MC57'],
@@ -130,6 +137,10 @@ return [
     'gsx-8t' => ['GSX-8T'],
     'gsx-8tt' => ['GSX-8TT'],
     'gsx-r125' => ['GSX-R125', 'DL32D'],
+    // GSX-R400（GK76A）。GK73A（1984-87）は別の世代で、この行には入れない。
+    // 「GSX-R400」は語の切れ目を見るので「GSX-R400R」には当たらない（R は別の行）
+    'gsx-r400' => ['GSX-R400', 'GK76A'],
+    'gsx-r400r' => ['GSX-R400R', 'GK76A'],
     'gsx-s1000' => ['GSX-S1000'],
     'gsx-s1000gt' => ['GSX-S1000GT'],
     'gsx-s1000gx' => ['GSX-S1000GX'],
@@ -140,6 +151,9 @@ return [
     'hayabusa-1300' => ['Hayabusa 1300', 'EJ11A'],
     'hornet' => ['HORNET', 'MC31'],
     'icon-e' => ['Icon E', 'EF23'],
+    // ジェイド（id=227・型式 MC23）。「JADE」は英語の単語でもあるので、
+    // 色や素材の表記（jade green など）に当たることがある。品番の形・メーカーの判定で絞る
+    'jade' => ['JADE', 'MC23'],
     'jog' => ['aliases' => ['JOG', 'AY01'], 'start_year' => 2018],
     'jog-125' => ['Jog 125'],
     'jog-one' => ['JOG ONE', 'AY01'],
@@ -188,6 +202,17 @@ return [
     // NS-1（ホンダ・id=257・49cc・型式 AC12）。eBayの出品では「NS-1」「NS1」の両方が使われる。
     // ★ 手で足した行。parts:ebay-aliases --write でも消えない。
     'ns-1' => ['NS-1', 'NS1', 'AC12'],
+    // NSR250R。DBの3行（無印・SE・SP）はどれも型式が MC28 で、MC18・MC21 の行は無い。
+    //   MC18 … 1988-1989
+    //   MC21 … 1990-1992
+    //   MC28 … 1993-（この車種ページの型式）
+    // ★ 型式が書かれた出品だけが世代まで決まる。画面には frame_years に書いた型式だけを出す。
+    'nsr250r' => [
+        'aliases' => ['NSR250R', 'MC28'],
+        'frame_years' => ['MC28' => [1993, null], 'MC21' => [1990, 1992], 'MC18' => [1988, 1989]],
+    ],
+    'nsr250r-se' => ['NSR250R SE', 'MC28'],
+    'nsr250r-sp' => ['NSR250R SP', 'MC28'],
     'pcx' => ['aliases' => ['PCX', 'JK05'], 'start_year' => 2021],
     'pcx-125' => ['PCX125', 'JK05'],
     'pcx-160' => ['PCX160', 'KF47'],
@@ -243,6 +268,7 @@ return [
     'v250sx' => ['V250sx', 'EL11L'],
     'v50' => ['V50'],
     'vanvan-200' => ['Vanvan 200', 'NH42A'],
+    'vfr400r' => ['VFR400R', 'NC30'],
     'vino' => ['aliases' => ['Vino', 'AY02'], 'start_year' => 2018],
     'vox' => ['VOX', 'SA31J'],
     'vtr250' => ['VTR250', 'MC33'],
@@ -253,6 +279,10 @@ return [
     'x-max250' => ['X-MAX250'],
     'x-sr' => ['X Sr'],
     'xjr1300' => ['XJR1300', 'RP17J'],
+    // XJR400（無印）と XJR400R はどちらも型式 RH02J。
+    // 「XJR400」は語の切れ目を見るので「XJR400R」には当たらない
+    'xjr400' => ['XJR400', 'RH02J'],
+    'xjr400r' => ['XJR400R', 'RH02J'],
     'xl1200x' => ['Xl1200x'],
     'xl883n' => ['Xl883n'],
     'xsr125' => ['XSR125', 'RE46J'],
@@ -280,5 +310,9 @@ return [
     'zrx1200-daeg' => ['ZRX1200 DAEG'],
     'zrx1200r' => ['ZRX1200R', 'ZRT20A'],
     'zrx400' => ['ZRX400', 'ZR400E'],
+    // ZXR250（ZX250C）/ ZXR400（ZX400L）。
+    // 「ZXR250」は語の切れ目を見るので「ZXR250R」には当たらない（ZXR250R は掲載1台で別名表に入れない）
+    'zxr250' => ['ZXR250', 'ZX250C'],
+    'zxr400' => ['ZXR400', 'ZX400L'],
 
 ];
