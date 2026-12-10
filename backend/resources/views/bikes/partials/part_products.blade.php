@@ -93,7 +93,15 @@
                 @foreach($ebayParts as $ebayPart)
                     @php($ebaySource = $ebayPart['sources'][0] ?? null)
                     <li class="flex flex-wrap items-center gap-2 border-t border-line pt-2 first:border-t-0 first:pt-0">
-                        <span class="font-numeric text-sm font-bold text-ink">{{ $ebayPart['mpn'] }}</span>
+                        {{-- 品番ページ（/parts/number/{品番}）がある品番はリンクにする。
+                             無い品番は文字のまま（404へのリンクを作らない）。内部リンクなので rel は付けない。
+                             URLはコントローラが入れる（page_url） --}}
+                        @if($ebayPart['page_url'] ?? null)
+                            <a href="{{ $ebayPart['page_url'] }}"
+                               class="font-numeric text-sm font-bold text-ink underline decoration-dotted hover:text-accent-text">{{ $ebayPart['mpn'] }}</a>
+                        @else
+                            <span class="font-numeric text-sm font-bold text-ink">{{ $ebayPart['mpn'] }}</span>
+                        @endif
 
                         @if($ebayPart['brand'])
                             <span class="text-[11px] text-muted">{{ $ebayPart['brand'] }}</span>

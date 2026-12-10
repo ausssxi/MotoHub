@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Bike;
 use App\Http\Controllers\Controller;
 use App\Models\BikeModel;
 use App\Services\Bike\PartProductListService;
+use App\Services\Parts\PartNumberPageService;
 use Illuminate\Contracts\View\View;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -24,7 +25,10 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class ModelPartProductsController extends Controller
 {
-    public function __construct(private readonly PartProductListService $products) {}
+    public function __construct(
+        private readonly PartProductListService $products,
+        private readonly PartNumberPageService $partNumberPage,
+    ) {}
 
     public function show(string $mfrSlug, string $modelSlug, string $zone, int $index): View|Response
     {
@@ -38,6 +42,35 @@ final class ModelPartProductsController extends Controller
             abort(404);
         }
 
-        return view('bikes.partials.part_products', $result);
+        // 開いた行に出る品番（「ほか1件」の中身）も、品番ページを開けるものはリンクにする
+        return view('bikes.partials.part_products', $this->withPartNumberLinks($result));
+    }
+
+    /**
+     * 開いた行に出る品番に、品番ページ（/parts/number/{品番}）へのリンクを足す。
+     *
+     * ★ 開けないページへのリンクは作らない（pageUrls が返した品番だけ）。
+     * ★ URLはここで組み、画面側は if だけにする（Blade に式を書かない）。
+     *
+     * @param  array<string, mixed>  $result
+     * @return array<string, mixed>
+     */
+    private function withPartNumberLinks(array $result): array
+    {
+        $codes = [$result['item']['value_code'] ?? null];
+
+        foreach ((array) ($result['ebayParts'] ?? []) as $part) {
+            $codes[] = $part['mpn'] ?? null;
+        }
+
+        $urls = $this->partNumberPage->pageUrls(array_values(array_unique(array_filter($codes))));
+
+        $result['item']['value_url'] = $urls[$result['item']['value_code'] ?? ''] ?? null;
+
+        foreach ((array) ($result['ebayParts'] ?? []) as $index => $part) {
+            $result['ebayParts'][$index]['page_url'] = $urls[$part['mpn'] ?? ''] ?? null;
+        }
+
+        return $result;
     }
 }

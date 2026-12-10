@@ -64,6 +64,136 @@ final class PartNumberPageService
     }
 
     /**
+     * 品番ページを開ける品番だけ、そのURLを返す（開けないものは入らない）。
+     *
+     *   $service->pageUrls(['43251-K26-900', '10W-30'])
+     *     → ['43251-K26-900' => 'https://…/parts/number/43251-K26-900']
+     *
+     * ■ 判定（404にならないこと）
+     *   page() は「適合車種・商品・eBayの出品」のどれかがあればページを出す。
+     *   ここで見るのは **適合車種（models）だけ**。models があれば page() は必ず中身を返すので、
+     *   true のものは404にならない。
+     *   ★ 商品・eBayだけで成り立つページは false になる（＝リンクにしない）。安全側に倒している。
+     *     一覧の画面から呼ぶので、1品番ずつ page() を作る（スナップショットのJSONを開く）のは重い。
+     *   ★ models() と条件が離れないよう、見るテーブル・列はあちらと同じにし、
+     *     テストで「pageUrls が返した品番は page() が null にならない」ことを固定している。
+     *
+     * ■ 重さ
+     *   品番の数にかかわらずクエリは3本（whereIn）。結果は品番の組ごとにキャッシュする。
+     *
+     * @param  array<int, string|null>  $codes  画面に出す形（ハイフンつきの原文）
+     * @return array<string, string> 渡した表記 => 品番ページのURL
+     */
+    public function pageUrls(array $codes): array
+    {
+        // 表記 => 照合用のキー（記号を落とした形）
+        $keyed = [];
+        foreach ($codes as $code) {
+            $code = trim((string) $code);
+            if ($code === '' || PartNumber::normalize($code) === '') {
+                continue;
+            }
+
+            $key = ModelPart::normalizePartNumber($code);
+            if ($key !== '') {
+                $keyed[$code] = $key;
+            }
+        }
+
+        if ($keyed === []) {
+            return [];
+        }
+
+        $keys = array_values(array_unique($keyed));
+        sort($keys);
+
+        $version = (string) config('part_number_page.cache_version', 'v1');
+        $cacheKey = 'part_number_links:v1:'.$version.':'.md5(implode(',', $keys));
+
+        /** @var array<string, true> $linkable */
+        $linkable = Cache::remember(
+            $cacheKey,
+            (int) config('part_number_page.cache_ttl', 1800),
+            fn () => $this->keysWithModels($keys)
+        );
+
+        $out = [];
+        foreach ($keyed as $code => $key) {
+            if (isset($linkable[$key])) {
+                $out[$code] = route('parts.number', ['code' => PartNumber::normalize($code)]);
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * 「適合車種が1件以上ある」品番のキー（models() と同じ3つの出どころを見る）。
+     *
+     * @param  array<int, string>  $keys
+     * @return array<string, true>
+     */
+    private function keysWithModels(array $keys): array
+    {
+        $out = [];
+
+        // 1. eBayの自動収集（models() と同じ条件：隠していない行・統合されていない車種）
+        $found = EbayPart::query()
+            ->whereIn('mpn', $keys)
+            ->where('is_hidden', false)
+            ->whereHas('bikeModel', fn ($q) => $q->whereNull('merged_into_id')->whereNotNull('slug'))
+            ->distinct()
+            ->pluck('mpn');
+
+        foreach ($found as $key) {
+            $out[(string) $key] = true;
+        }
+
+        // 2. 確認済みの model_parts
+        $found = ModelPart::query()
+            ->whereNotNull('verified_at')
+            ->whereIn('part_number_normalized', $keys)
+            ->whereHas('bikeModel', fn ($q) => $q->whereNull('merged_into_id')->whereNotNull('slug'))
+            ->distinct()
+            ->pluck('part_number_normalized');
+
+        foreach ($found as $key) {
+            $out[(string) $key] = true;
+        }
+
+        // 3. 確認済みの model_fitments（品番の列が3つあるので models() と同じくPHPで照合する）
+        $remaining = array_values(array_diff($keys, array_keys($out)));
+        if ($remaining === []) {
+            return $out;
+        }
+
+        $rows = ModelFitment::query()
+            ->whereNotNull('verified_at')
+            ->whereHas('bikeModel', fn ($q) => $q->whereNull('merged_into_id')->whereNotNull('slug'))
+            ->get(['recommended_part_no', 'oem_part_no', 'compatible_part_nos']);
+
+        foreach ($rows as $fitment) {
+            $values = [$fitment->recommended_part_no, $fitment->oem_part_no];
+            foreach ((array) $fitment->compatible_part_nos as $compatible) {
+                $values[] = is_array($compatible) ? ($compatible['part_no'] ?? null) : $compatible;
+            }
+
+            foreach ($values as $value) {
+                if ($value === null || $value === '') {
+                    continue;
+                }
+
+                $key = ModelPart::normalizePartNumber((string) $value);
+                if (in_array($key, $remaining, true)) {
+                    $out[$key] = true;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * index にしてよいページか（満たさなければ noindex, follow）。
      *
      * @param  array<string, mixed>  $page

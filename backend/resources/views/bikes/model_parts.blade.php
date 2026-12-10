@@ -165,12 +165,28 @@
                                                 </div>
 
                                                 @if($item['value'] !== '')
-                                                    {{-- MotoHubが確認した品番がある行は、そちらを出す（自動収集はバッジだけ） --}}
-                                                    <p class="mt-1 font-numeric text-sm font-bold text-ink">{{ $item['value'] }}</p>
+                                                    {{-- MotoHubが確認した品番がある行は、そちらを出す（自動収集はバッジだけ）。
+                                                         品番ページがある品番はリンクにする（粘度・タイヤサイズは value_code が無いので文字のまま）。
+                                                         ★ summary の中の <a> は、押したときに行が開かないよう click.stop を付ける --}}
+                                                    <p class="mt-1 font-numeric text-sm font-bold text-ink">
+                                                        @if($item['value_url'] ?? null)
+                                                            <a href="{{ $item['value_url'] }}" x-on:click.stop
+                                                               class="underline decoration-dotted hover:text-accent-text">{{ $item['value'] }}</a>
+                                                        @else
+                                                            {{ $item['value'] }}
+                                                        @endif
+                                                    </p>
                                                 @elseif(!empty($item['ebay_top_mpn']))
-                                                    {{-- 確認済みが無い行は、いちばん出品数の多い純正品番を1つ出す --}}
-                                                    <p x-on:click="requestScroll()" class="mt-1 font-numeric text-sm font-bold text-ink">
-                                                        {{ $item['ebay_top_mpn'] }}@if($item['ebay_top_more'] > 0) <span class="text-xs font-bold text-muted">ほか{{ $item['ebay_top_more'] }}件</span>@endif
+                                                    {{-- 確認済みが無い行は、いちばん出品数の多い純正品番を1つ出す。
+                                                         品番ページがあればリンク、無ければ押すと行が開く（これまでどおり） --}}
+                                                    <p class="mt-1 font-numeric text-sm font-bold text-ink">
+                                                        @if($item['ebay_top_url'] ?? null)
+                                                            <a href="{{ $item['ebay_top_url'] }}" x-on:click.stop
+                                                               class="underline decoration-dotted hover:text-accent-text">{{ $item['ebay_top_mpn'] }}</a>
+                                                        @else
+                                                            <span x-on:click="requestScroll()">{{ $item['ebay_top_mpn'] }}</span>
+                                                        @endif
+                                                        @if($item['ebay_top_more'] > 0)<span x-on:click="requestScroll()" class="text-xs font-bold text-muted">ほか{{ $item['ebay_top_more'] }}件</span>@endif
                                                     </p>
                                                 @endif
                                                 @if($item['note'])
