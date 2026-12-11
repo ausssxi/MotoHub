@@ -6,6 +6,7 @@ namespace App\Services\Parts;
 
 use App\Models\BikeModel;
 use App\Models\EbayPart;
+use App\Support\PartNumber;
 
 /**
  * eBayの出品から「品番」と「表示に使う出品情報」を取り出す。
@@ -111,14 +112,20 @@ final class EbayPartExtractor
         $title = (string) ($item['title'] ?? '');
 
         foreach (self::OEM_TITLE_PATTERNS as $pattern) {
-            if (preg_match($pattern, $title, $m) === 1 && $this->usable($m[1])) {
-                return [$this->found($m[1], $brand, 'title')];
+            if (preg_match($pattern, $title, $m) !== 1) {
+                continue;
+            }
+
+            $candidate = PartNumber::sanitize($m[1]);
+            if ($candidate !== '' && $this->usable($candidate)) {
+                return [$this->found($candidate, $brand, 'title')];
             }
         }
 
         // 既存の抽出器はいろいろな形を拾うので、ブランドが分からない出品では
         // 純正品番の形のものだけ通す（出品者の管理番号を品番にしない）
         $fromTitle = PartsCodeExtractor::extractPartNumber($title);
+        $fromTitle = $fromTitle === null ? null : (PartNumber::sanitize($fromTitle) ?: null);
         if ($fromTitle !== null && $this->usable($fromTitle)
             && ($this->brandKnown($brand) || $this->looksLikeOemNumber($fromTitle))) {
             return [$this->found($fromTitle, $brand, 'title')];
@@ -432,7 +439,9 @@ final class EbayPartExtractor
         $brandKnown = $this->brandKnown($brand);
 
         foreach (preg_split('/[,，、;；\/／|｜\r\n]+/u', $value) ?: [] as $piece) {
-            $piece = trim($piece);
+            // ★ 余計な文字（長いハイフン・目に見えない文字・後ろの括弧書き・前後の記号）を
+            //   落としてから見る。本物の品番に余計な文字が付いただけのものを捨てないため
+            $piece = PartNumber::sanitize($piece);
             if ($piece === '' || ! $this->usable($piece)) {
                 continue;
             }

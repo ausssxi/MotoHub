@@ -10,6 +10,7 @@ use App\Models\EbayPartSource;
 use App\Services\Parts\EbayPartClassifier;
 use App\Services\Parts\EbayPartExtractor;
 use App\Services\Parts\ModelFrameYears;
+use App\Support\PartNumber;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 
@@ -47,6 +48,8 @@ final class EbayRecheckParts extends Command
         $this->info('見直し前: 品番 '.$parts->count().'件 / 車種 '.$parts->pluck('bike_model_id')->unique()->count().'件');
 
         $remove = [];
+        // 整形して残した品番（品番 => 直した形）。消す前に直せるものは直す
+        $fixed = [];
         $withFrameCode = 0;
         $recategorized = 0;
         $byCategory = [];
@@ -76,8 +79,23 @@ final class EbayRecheckParts extends Command
                 continue;
             }
 
-            // 0. そもそも品番の形をしていないもの（取り込み規則が厳しくなる前に入った行）
+            // 0. そもそも品番の形をしていないもの（取り込み規則が厳しくなる前に入った行）。
+            //   ★ 捨てる前に整形してみる。本物の品番に余計な文字が付いただけのもの
+            //     （長いハイフン・目に見えない文字・後ろの括弧書き・前後の記号）は直して残す。
+            //     「$」「+」が混ざるもの（価格・セット）は整形しても通らないので消える。
             if (! $extractor->isSinglePartNumber($part->mpn_raw)) {
+                $clean = PartNumber::sanitize((string) $part->mpn_raw);
+
+                if ($clean !== '' && $clean !== (string) $part->mpn_raw && $extractor->isSinglePartNumber($clean)) {
+                    $fixed[] = [$part, $clean];
+
+                    if ($apply) {
+                        $this->fixPartNumber($part, $clean);
+                    }
+
+                    continue;
+                }
+
                 $remove[] = [$part, '品番の形をしていない'];
 
                 continue;
@@ -178,6 +196,22 @@ final class EbayRecheckParts extends Command
         }
 
         $this->newLine();
+        // ★ 整形して残す品番（消す前に直せたもの）
+        if ($fixed !== []) {
+            $this->info('整形して残す品番: '.count($fixed).'件'.($apply ? '（直しました）' : '（dry-run）'));
+
+            foreach (array_slice($fixed, 0, max(0, (int) $this->option('show'))) as [$part, $clean]) {
+                $this->line('    '.str_pad((string) $part->mpn_raw, 28).' → '.str_pad($clean, 22)
+                    .($part->bikeModel?->display_name ?: $part->bikeModel?->name ?? '?'));
+            }
+
+            if (count($fixed) > (int) $this->option('show')) {
+                $this->line('    …ほか '.(count($fixed) - (int) $this->option('show')).'件');
+            }
+
+            $this->newLine();
+        }
+
         $this->warn('消える品番: '.count($remove).'件');
 
         // ★ 理由ごとの件数
@@ -244,6 +278,51 @@ final class EbayRecheckParts extends Command
         $this->line('消した品番の一覧: '.$logPath);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * 品番の表記を直す（整形後の形に差し替える）。
+     *
+     * ★ 同じ車種に整形後の品番が既にあるときは、そちらへ根拠の出品を移して、
+     *   崩れていた行を消す（ebay_parts は (bike_model_id, mpn) で一意なので、
+     *   そのまま更新すると衝突する）。
+     * ★ 出品が重なっている分は捨てる（(ebay_part_id, item_id) も一意）。
+     */
+    private function fixPartNumber(EbayPart $part, string $clean): void
+    {
+        $normalized = EbayPart::normalize($clean);
+
+        $existing = EbayPart::query()
+            ->where('bike_model_id', $part->bike_model_id)
+            ->where('mpn', $normalized)
+            ->where('id', '<>', $part->id)
+            ->first();
+
+        if ($existing === null) {
+            $part->update(['mpn_raw' => $clean, 'mpn' => $normalized]);
+
+            return;
+        }
+
+        // 既にある品番へ根拠の出品を移す
+        $itemIds = $existing->sources()->pluck('item_id')->all();
+
+        foreach ($part->sources as $source) {
+            if (in_array($source->item_id, $itemIds, true)) {
+                $source->delete();
+
+                continue;
+            }
+
+            $source->update(['ebay_part_id' => $existing->id]);
+        }
+
+        $existing->update([
+            'live_count' => $existing->sources()->where('is_live', true)->count(),
+            'last_seen_at' => now(),
+        ]);
+
+        $part->delete();
     }
 
     /**
