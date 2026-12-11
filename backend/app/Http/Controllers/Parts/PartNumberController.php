@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Parts;
 use App\Http\Controllers\Controller;
 use App\Services\Parts\PartNumberPageService;
 use App\Support\PartNumber;
+use App\Support\PartStructuredData;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 
@@ -37,10 +38,14 @@ final class PartNumberController extends Controller
             return redirect($canonical, 301);
         }
 
+        $indexable = $this->service->indexable($page);
+
         return view('parts.number', [
             'page' => $page,
-            'indexable' => $this->service->indexable($page),
+            'indexable' => $indexable,
             'canonical' => $canonical,
+            // 構造化データ（JSON-LD）。組むのはここ（Blade の @php(...) は壊れやすい）
+            'jsonLd' => PartStructuredData::forPage($page, $canonical, $indexable),
             'compareUrl' => route('parts.compare', PartNumber::compareParams($page['code'], ['ref' => 'part-number'])),
         ]);
     }
