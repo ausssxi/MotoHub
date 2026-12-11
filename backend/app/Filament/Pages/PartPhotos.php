@@ -6,6 +6,7 @@ namespace App\Filament\Pages;
 
 use App\Models\Manufacturer;
 use App\Models\ModelPart;
+use App\Models\PartCompanion;
 use App\Models\PartManualInfo;
 use App\Models\PartPhoto;
 use App\Services\Parts\PartNumberPageService;
@@ -76,6 +77,14 @@ final class PartPhotos extends Page
 
     /** 品番を直接入れて編集する（写真が無い品番にも情報を入れられる） */
     public string $editTarget = '';
+
+    /** 一緒に交換する部品の紐付け（入力欄と、いまの紐付け） */
+    public string $companionTarget = '';
+
+    public string $companionNote = '';
+
+    /** @var array<int, array<string, mixed>> */
+    public array $companions = [];
 
     /** 直前のアップロード結果（ファイル名 => 結果） */
     /** @var array<int, array<string, mixed>> */
@@ -173,6 +182,8 @@ final class PartPhotos extends Page
         $this->editPartName = (string) ($info?->part_name ?? '');
         $this->editNote = (string) ($info?->note ?? '');
         $this->editCategory = (string) ($info?->category ?? '');
+
+        $this->loadCompanions();
     }
 
     /** 品番を直接入れて編集する（写真が無い品番にも情報を入れられる）。 */
@@ -190,6 +201,9 @@ final class PartPhotos extends Page
         $this->editPartName = '';
         $this->editNote = '';
         $this->editCategory = '';
+        $this->companionTarget = '';
+        $this->companionNote = '';
+        $this->companions = [];
     }
 
     /** 品番の情報を保存する（part_manual_info に1行）。 */
@@ -217,6 +231,62 @@ final class PartPhotos extends Page
             ->body('品番ページの見出し・分類は最長30分で入れ替わります（キャッシュ）。')
             ->success()
             ->send();
+    }
+
+    /**
+     * 一緒に交換する部品を紐付ける（手入力だけ・双方向）。
+     *
+     * ★ 組は1行で持ち、両方のページに出る（PartCompanion）。
+     * ★ 自動推定はしない。ここで入れたものだけが画面に出る。
+     */
+    public function addCompanion(): void
+    {
+        if ($this->editCode === '') {
+            return;
+        }
+
+        $target = trim($this->companionTarget);
+        if ($target === '') {
+            Notification::make()->title('紐付ける品番を入れてください')->warning()->send();
+
+            return;
+        }
+
+        [$pair, $error] = PartCompanion::pair(
+            $this->editDisplayCode !== '' ? $this->editDisplayCode : $this->editCode,
+            $target,
+            $this->companionNote,
+        );
+
+        if ($pair === null) {
+            Notification::make()->title($error ?? '紐付けられません')->warning()->send();
+
+            return;
+        }
+
+        $other = $pair->otherCode($this->editCode);
+        $openable = app(PartNumberPageService::class)->pageUrls([$other]) !== [];
+
+        $this->companionTarget = '';
+        $this->companionNote = '';
+        $this->loadCompanions();
+
+        Notification::make()
+            ->title($other.' と紐付けました')
+            ->body($openable
+                ? '両方の品番ページに出ます（キャッシュのため最長30分）。'
+                : '★ '.$other.' の品番ページはまだ中身がありません。開けるようになるまで画面には出ません。')
+            ->success()
+            ->send();
+    }
+
+    /** 紐付けを外す。 */
+    public function removeCompanion(int $id): void
+    {
+        PartCompanion::where('id', $id)->delete();
+        $this->loadCompanions();
+
+        Notification::make()->title('紐付けを外しました')->success()->send();
     }
 
     /** 1枚消す（ファイルも消す）。 */
@@ -256,6 +326,32 @@ final class PartPhotos extends Page
         }
 
         return $out;
+    }
+
+    /** 編集中の品番の紐付けを読む（品番ページが開けるかも併せて出す）。 */
+    private function loadCompanions(): void
+    {
+        if ($this->editCode === '') {
+            $this->companions = [];
+
+            return;
+        }
+
+        $pairs = PartCompanion::query()->forCode($this->editCode)->orderBy('id')->get();
+        $codes = $pairs->map(fn (PartCompanion $pair) => $pair->otherCode($this->editCode))->filter()->unique();
+        $urls = app(PartNumberPageService::class)->pageUrls($codes->all());
+
+        $this->companions = $pairs->map(function (PartCompanion $pair) use ($urls): array {
+            $code = $pair->otherCode($this->editCode);
+
+            return [
+                'id' => $pair->id,
+                'code' => $code,
+                'note' => $pair->note,
+                // 品番ページが開けないものは、画面には出ない（データが増えたら出る）
+                'page_url' => $urls[$code] ?? null,
+            ];
+        })->all();
     }
 
     private function load(): void

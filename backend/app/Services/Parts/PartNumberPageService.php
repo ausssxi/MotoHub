@@ -9,6 +9,7 @@ use App\Models\BlogPost;
 use App\Models\EbayPart;
 use App\Models\ModelFitment;
 use App\Models\ModelPart;
+use App\Models\PartCompanion;
 use App\Models\PartManualInfo;
 use App\Models\PartPhoto;
 use App\Models\PartPriceSnapshot;
@@ -330,6 +331,8 @@ final class PartNumberPageService
             'related' => $this->relatedParts($models, $key),
             // この品番を使った記事（model_parts.blog_post_id）
             'articles' => $this->articles($key),
+            // 一緒に交換することが多い部品（手で紐付けたものだけ・双方向）
+            'companions' => $this->companions($key),
             // 店ごとの価格（安い順・最安との差額）。楽天・Yahoo!のスナップショットだけ
             'shops' => $this->shops($items),
             // 純正の最安の日ごとの推移（グラフ用）。3日分たまるまでは画面に出さない
@@ -544,6 +547,41 @@ final class PartNumberPageService
             'note' => $info?->note,
             'category' => $info?->category,
         ];
+    }
+
+    /**
+     * 一緒に交換することが多い部品（手で紐付けたものだけ）。
+     *
+     * ★ 自動推定はしない。入るのは管理画面で人が紐付けた組だけ（part_companions）。
+     * ★ 双方向。組は1行で持ち、「どちらかが自分」で引いてもう片方を出す。
+     * ★ 品番ページを開けるものだけ出す（404へのリンクを作らない）。
+     *   まだページが無い品番は、データが増えたら自然に出るようになる。
+     *
+     * @return array<int, array{code: string, url: string, note: ?string}>
+     */
+    private function companions(string $key): array
+    {
+        $pairs = PartCompanion::query()->forCode($key)->orderBy('id')->get();
+
+        if ($pairs->isEmpty()) {
+            return [];
+        }
+
+        $codes = $pairs->map(fn (PartCompanion $pair) => $pair->otherCode($key))->filter()->unique();
+        $urls = $this->pageUrls($codes->all());
+
+        $out = [];
+        foreach ($pairs as $pair) {
+            $code = $pair->otherCode($key);
+
+            if (! isset($urls[$code])) {
+                continue;
+            }
+
+            $out[] = ['code' => $code, 'url' => $urls[$code], 'note' => $pair->note];
+        }
+
+        return $out;
     }
 
     /**

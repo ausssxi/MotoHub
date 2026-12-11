@@ -166,6 +166,60 @@
                     <x-filament::button wire:click="saveInfo">この品番に保存する</x-filament::button>
                     <button type="button" wire:click="cancelEdit" class="text-xs text-gray-500 hover:underline">やめる</button>
                 </div>
+
+                {{-- 一緒に交換する部品（手入力だけ・双方向）。
+                     ★ 自動推定はしない。入れた組は両方の品番ページに出る --}}
+                <div class="mt-5 border-t border-gray-200 pt-4 dark:border-gray-700">
+                    <h3 class="text-sm font-bold text-gray-950 dark:text-white">一緒に交換する部品</h3>
+                    <p class="mt-1 text-xs text-gray-500">
+                        品番どうしを紐付けます（例：キャブOHなら ダイヤフラム＋フロートバルブ＋ガスケット）。
+                        紐付けは<strong>双方向</strong>で、両方の品番ページに出ます。
+                        品番ページを開けない品番は、開けるようになるまで画面には出ません。
+                    </p>
+
+                    @if(count($this->companions) > 0)
+                        <ul class="mt-3 space-y-1.5">
+                            @foreach($this->companions as $companion)
+                                <li class="flex flex-wrap items-center gap-2 text-sm">
+                                    @if($companion['page_url'])
+                                        <a href="{{ $companion['page_url'] }}" target="_blank"
+                                           class="font-mono font-bold text-primary-600 hover:underline">{{ $companion['code'] }}</a>
+                                    @else
+                                        <span class="font-mono font-bold text-gray-950 dark:text-white">{{ $companion['code'] }}</span>
+                                        <span class="text-[11px] text-gray-400">（品番ページはまだ中身がありません）</span>
+                                    @endif
+
+                                    @if($companion['note'])
+                                        <span class="text-xs text-gray-600 dark:text-gray-300">{{ $companion['note'] }}</span>
+                                    @endif
+
+                                    <button type="button" wire:click="removeCompanion({{ $companion['id'] }})"
+                                            wire:confirm="この紐付けを外します。よろしいですか？"
+                                            class="text-[11px] text-danger-600 hover:underline">外す</button>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @else
+                        <p class="mt-2 text-xs text-gray-400">まだ紐付けていません。</p>
+                    @endif
+
+                    <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        <label class="text-xs text-gray-500">
+                            紐付ける品番
+                            <input type="text" wire:model="companionTarget" placeholder="16010-KEN-B11"
+                                   class="mt-1 w-full rounded-lg border-gray-300 font-mono text-sm dark:border-gray-700 dark:bg-gray-900">
+                        </label>
+                        <label class="text-xs text-gray-500 sm:col-span-2">
+                            理由・一言（任意）
+                            <input type="text" wire:model="companionNote" placeholder="OH時に同時交換推奨"
+                                   class="mt-1 w-full rounded-lg border-gray-300 text-sm dark:border-gray-700 dark:bg-gray-900">
+                        </label>
+                    </div>
+
+                    <div class="mt-3">
+                        <x-filament::button wire:click="addCompanion" color="gray">この品番と紐付ける</x-filament::button>
+                    </div>
+                </div>
             </div>
         @endif
 
