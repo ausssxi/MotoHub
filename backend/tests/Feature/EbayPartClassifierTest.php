@@ -142,6 +142,36 @@ it('frame_years に登録された世代は、形が違っても型式として�
         ->and($classifier->codeShape('SED8J'))->toBe('3-1-1');
 });
 
+it('K26 の品番はモンキー（49cc）には付かず、125ccの3車種には付く', function () {
+    $classifier = app(EbayPartClassifier::class);
+
+    // ★ 表の型式は「車種ページが持っている型式」を全部入れる。1つでも漏れると、
+    //   その車種の正しい品番が「別世代」として消える
+    expect(config('honda_parts_codes.K26'))
+        ->toContain('JC61', 'JC75', 'JC92')   // グロム
+        ->toContain('JB02', 'JB03', 'JB05')   // モンキー125
+        ->toContain('JB04', 'JB06');          // ダックス125（世代が2つある）
+
+    // モンキー（49cc・AB27）には付かない＝取り込まない
+    expect($classifier->partCodeIsForOtherGeneration('43251-K26-900', ['AB27']))->toBeTrue()
+        ->and($classifier->partCodeIsForOtherGeneration('45251-K26-C12', ['AB27']))->toBeTrue()
+        ->and($classifier->partCodeIsForOtherGeneration('17110-K26-910', ['AB27']))->toBeTrue()
+        ->and($classifier->partCodeIsForOtherGeneration('13000-K26-B00', ['AB27']))->toBeTrue();
+
+    // 125ccの3車種には付く＝取り込む（各ページの model_code で確認）
+    expect($classifier->partCodeIsForOtherGeneration('43251-K26-900', ['JC92']))->toBeFalse()          // グロム
+        ->and($classifier->partCodeIsForOtherGeneration('43251-K26-900', ['JB05', 'JB03', 'JB02']))->toBeFalse()   // モンキー125
+        ->and($classifier->partCodeIsForOtherGeneration('43251-K26-900', ['JB06']))->toBeFalse()       // ダックス125（2025-）
+        ->and($classifier->partCodeIsForOtherGeneration('43251-K26-900', ['JB04']))->toBeFalse();      // ダックス125（-2024）
+
+    // 表に無いパーツコードは捨てない（分からないものは「要確認」で出す）
+    expect($classifier->partCodeIsForOtherGeneration('43251-ZZZ-900', ['AB27']))->toBeFalse()
+        // ホンダの形でない品番も見ない
+        ->and($classifier->partCodeIsForOtherGeneration('2RD-83540-20-00', ['RH16J']))->toBeFalse()
+        // 車種の型式が分からないときは「違う」と言わない
+        ->and($classifier->partCodeIsForOtherGeneration('43251-K26-900', []))->toBeFalse();
+});
+
 it('モンキー（49cc）に販売開始年を入れて、年式の規則を効かせる', function () {
     $classifier = app(EbayPartClassifier::class);
     $config = config('ebay_model_aliases.monkey');
