@@ -44,5 +44,6 @@ return [
     //   v3: 「同じ車種のほかの部品」（related）を追加
     //   v4: 「この品番を使った記事」（articles）を追加
     //   v5: 自分で撮った写真（photos）を追加
-    'cache_version' => 'v5',
+    //   v6: 手で入れた品番の情報（manual）を追加・写真だけでもページを出す
+    'cache_version' => 'v6',
 ];

@@ -69,8 +69,12 @@ final class PartNumberPageService
             fn () => $this->build($code, $key)
         );
 
-        // 中身が何も無いページは作らない（薄いページを量産しない）
-        if ($page['models'] === [] && $page['products'] === [] && $page['ebay'] === []) {
+        // 中身が何も無いページは作らない（薄いページを量産しない）。
+        // ★ 自分で撮った写真が1枚でもあれば「中身がある」とみなす。
+        //   仕入れて実物を撮った品番は、適合車種や価格のデータが揃う前でもページを出したい。
+        //   index にはしない（indexable() は適合車種1件以上を要求するので、自動で noindex のまま）。
+        if ($page['models'] === [] && $page['products'] === [] && $page['ebay'] === []
+            && ($page['photos'] ?? []) === []) {
             return null;
         }
 
@@ -318,6 +322,8 @@ final class PartNumberPageService
             'articles' => $this->articles($key),
             // 自分で撮った写真（part_photos）。モールの画像とは別枠
             'photos' => $this->photos($key),
+            // 手で入れた品番の情報（メーカー・部品名・説明）。写真と一緒に入れる
+            'manual' => $this->manualInfo($key),
             // 価格を取らない相手（Amazon・モノタロウ・モトカスタム店）は検索ページへのリンクだけ
             'links' => MallSearchLink::forPartNumber($code),
             // A（入手性）・B（MotoHubの在庫）はまだデータが無い。枠だけ用意しておく
@@ -347,6 +353,27 @@ final class PartNumberPageService
                 'height' => $photo->height,
             ])
             ->all();
+    }
+
+    /**
+     * 手で入れた品番の情報（メーカー・部品名・説明）。
+     *
+     * ★ 品番からメーカーは決められない（5桁-5桁はスズキ・ヤマハ・カワサキが同じ形を使う。
+     *   config('ebay.oem_number_formats') の該当する形は unique=false）。だから手入力。
+     * ★ 品番ごとの情報だが、入れ場所は part_photos（写真と同じ流れで入れられるため）。
+     *   値が入っている最初の写真のものを使う。
+     *
+     * @return array{maker: ?string, part_name: ?string, note: ?string}
+     */
+    private function manualInfo(string $key): array
+    {
+        $photos = PartPhoto::query()->forCode($key)->get(['maker', 'part_name', 'note']);
+
+        return [
+            'maker' => $photos->pluck('maker')->filter()->first(),
+            'part_name' => $photos->pluck('part_name')->filter()->first(),
+            'note' => $photos->pluck('note')->filter()->first(),
+        ];
     }
 
     /**

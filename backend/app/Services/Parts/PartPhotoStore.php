@@ -91,9 +91,10 @@ final class PartPhotoStore
      *
      * @param  string  $sourcePath  アップロードされたファイルの実パス
      * @param  string  $originalName  元のファイル名（ここから品番を読む）
+     * @param  array{maker?: ?string, part_name?: ?string, note?: ?string}  $meta  手で入れる品番の情報
      * @return array{ok: bool, code: ?string, photo: ?PartPhoto, reason: ?string}
      */
-    public function store(string $sourcePath, string $originalName): array
+    public function store(string $sourcePath, string $originalName, array $meta = []): array
     {
         $code = $this->codeFromFilename($originalName);
         if ($code === null) {
@@ -118,12 +119,11 @@ final class PartPhotoStore
         $disk = Storage::disk((string) config('filesystems.part_photo_disk', 'public'));
         $dir = 'parts/'.substr($key, 0, 2).'/'.$key;
 
-        // 同じ品番の中での連番。既にある枚数の次から始める
-        $next = PartPhoto::where('code_normalized', $key)->max('sort');
-        $next = $next === null ? 1 : ((int) $next + 1);
-
-        $path = $dir.'/'.$next.'.webp';
-        $thumbPath = $dir.'/'.$next.'-thumb.webp';
+        // ★ ファイル名に sort を使わない。消して入れ直すと番号が空くので、
+        //   ファイル名は重複しない札（uniqid）にして、並びは sort で持つ
+        $token = bin2hex(random_bytes(4));
+        $path = $dir.'/'.$token.'.webp';
+        $thumbPath = $dir.'/'.$token.'-thumb.webp';
 
         $disk->put($path, $mainBody);
         $disk->put($thumbPath, $thumbBody);
@@ -131,22 +131,29 @@ final class PartPhotoStore
         $photo = PartPhoto::create([
             'code' => $code,
             'code_normalized' => $key,
+            'maker' => $this->trimmed($meta['maker'] ?? null, 40),
+            'part_name' => $this->trimmed($meta['part_name'] ?? null, 80),
+            'note' => $this->trimmed($meta['note'] ?? null, 255),
             'path' => $path,
             'thumb_path' => $thumbPath,
             'width' => $main->width(),
             'height' => $main->height(),
             'bytes' => strlen($mainBody),
-            'sort' => $next,
+            // いまある枚数の次（＝末尾）に置く。並びは下の renumber で 1 から詰め直す
+            'sort' => PartPhoto::where('code_normalized', $key)->count() + 1,
             'original_name' => mb_substr($originalName, 0, 255),
         ]);
 
-        return ['ok' => true, 'code' => $code, 'photo' => $photo, 'reason' => null];
+        $this->renumber($key);
+
+        return ['ok' => true, 'code' => $code, 'photo' => $photo->refresh(), 'reason' => null];
     }
 
-    /** 1枚消す（ファイルも消す）。 */
+    /** 1枚消す（ファイルも消す）。残りの並びは詰め直す。 */
     public function delete(PartPhoto $photo): void
     {
         $disk = Storage::disk((string) config('filesystems.part_photo_disk', 'public'));
+        $key = (string) $photo->code_normalized;
 
         foreach ([$photo->path, $photo->thumb_path] as $path) {
             if (is_string($path) && $path !== '' && $disk->exists($path)) {
@@ -155,5 +162,36 @@ final class PartPhotoStore
         }
 
         $photo->delete();
+        $this->renumber($key);
+    }
+
+    /**
+     * その品番の写真の並びを 1 から詰め直す。
+     *
+     * ★ 「1枚目」が無くならないようにするため。max(sort)+1 で付けていたときは、
+     *   途中を消すと番号が空き、画面の「N枚目」が実態と合わなくなっていた
+     *   （2026-12-11 本番で「2枚目・3枚目」と出た）。
+     */
+    private function renumber(string $normalizedCode): void
+    {
+        $photos = PartPhoto::query()
+            ->where('code_normalized', $normalizedCode)
+            ->orderBy('sort')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($photos->values() as $index => $photo) {
+            $sort = $index + 1;
+            if ((int) $photo->sort !== $sort) {
+                $photo->update(['sort' => $sort]);
+            }
+        }
+    }
+
+    private function trimmed(?string $value, int $max): ?string
+    {
+        $value = trim((string) $value);
+
+        return $value === '' ? null : mb_substr($value, 0, $max);
     }
 }

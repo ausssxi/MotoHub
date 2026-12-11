@@ -8,6 +8,7 @@ use App\Models\ModelPart;
 use App\Models\PartPhoto;
 use App\Services\Parts\PartPhotoStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Intervention\Image\Drivers\Gd\Driver;
 use Intervention\Image\ImageManager;
@@ -214,4 +215,52 @@ it('管理画面のアップロードページは管理者だけが開ける', f
         ->assertSee('品番の写真')
         // 紐付けの説明（ファイル名が品番）
         ->assertSee('59100-35820.jpg');
+});
+
+it('写真しか無い品番でもページを出す（ただし noindex のまま）', function () {
+    // 適合車種も商品もeBayの出品も無い品番
+    $store = app(PartPhotoStore::class);
+    $store->store(photoFile(), '59100-35820.jpg', [
+        'maker' => 'スズキ',
+        'part_name' => 'キャリパーシールセット',
+        'note' => '実物を確認して撮影',
+    ]);
+
+    $html = $this->get('/parts/number/59100-35820')->assertOk()->getContent();
+
+    expect($html)->toContain('この品番の写真')
+        // 手で入れた情報（品番からメーカーは決められないため）
+        ->toContain('スズキ キャリパーシールセット')
+        ->toContain('実物を確認して撮影')
+        // ★ 写真があるだけでは index にしない
+        ->toContain('noindex, follow');
+
+    // 写真を消すと、またページは出なくなる（薄いページを残さない）
+    app(PartPhotoStore::class)->delete(PartPhoto::first());
+    Cache::flush();
+
+    $this->get('/parts/number/59100-35820')->assertNotFound();
+});
+
+it('写真の並びは1から詰める（消しても「1枚目」が無くならない）', function () {
+    $store = app(PartPhotoStore::class);
+
+    $first = $store->store(photoFile(), '59100-35820.jpg')['photo'];
+    $second = $store->store(photoFile(), '59100-35820_2.jpg')['photo'];
+    $third = $store->store(photoFile(), '59100-35820_3.jpg')['photo'];
+
+    expect([$first->sort, $second->sort, $third->sort])->toBe([1, 2, 3]);
+
+    // 1枚目を消すと、残りが 1・2 に詰まる
+    $store->delete($first);
+
+    expect($second->fresh()->sort)->toBe(1)
+        ->and($third->fresh()->sort)->toBe(2);
+
+    // そのあとに足したものは末尾（3枚目）
+    $fourth = $store->store(photoFile(), '59100-35820_9.jpg')['photo'];
+
+    expect($fourth->sort)->toBe(3)
+        // ファイル名は連番に依らないので、消して入れ直しても衝突しない
+        ->and($fourth->path)->not->toBe($first->path);
 });
