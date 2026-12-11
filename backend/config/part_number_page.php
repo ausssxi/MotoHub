@@ -36,6 +36,19 @@ return [
     // 価格の推移を何日ぶん見せるか
     'history_days' => 30,
 
+    // 純正の最安のグラフを出すのに必要な日数。少ないうちは出さない
+    // （2点では「推移」と言えないので3日から）
+    'history_min_days' => 3,
+
+    // 毎日のスナップショット取り（parts:price-snapshots）
+    'snapshot' => [
+        // 1日に取り直す品番の数。1品番あたり楽天＋Yahoo!で2回APIを呼ぶので、
+        // 60件なら1日120回。モール側の上限に余裕を持たせた値にする
+        'daily_limit' => 60,
+        // 1品番ごとに空ける秒数（モールへの礼儀。レート制御は RakutenRateGate / YahooRateGate）
+        'sleep_seconds' => 1,
+    ],
+
     // ページのキャッシュ（秒）。★世代はキーに入れる（cache:clear は打てない）
     'cache_ttl' => 1800,
     // ★ ページに出す項目（配列のキー）を増やしたら必ず上げる。
@@ -48,5 +61,6 @@ return [
     //   v7: 見出し（summary）が手入力の部品名を優先するようになった
     //   v8: 部品の分類（category）を追加・手入力の置き場を part_manual_info に移した
     //   v9: 店ごとの価格（shops）を追加
-    'cache_version' => 'v9',
+    //   v10: 純正の最安の推移（history_genuine）を追加
+    'cache_version' => 'v10',
 ];

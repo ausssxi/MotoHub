@@ -257,6 +257,15 @@ Schedule::command('parts:mall-fitments --model-count=20 --apply')
     ->dailyAt('05:20')->withoutOverlapping()
     ->appendOutputTo(storage_path('logs/parts.log'));
 
+// 品番ページがある品番の価格を1日1回ぶん貯める（純正の最安の推移グラフの元）。
+//   05:00: 同じモールのAPIを使う parts:mall-fitments（05:20）とぶつけない。
+//   ★ 1日の件数は config('part_number_page.snapshot.daily_limit')（既定60件）。
+//     1品番あたり楽天＋Yahoo!の2回なので、60件で1日120回。1品番ごとに1秒空ける。
+//   ★ 取るのは「品番ページがある品番」だけ。今日ぶんが既にある品番は飛ばす。
+Schedule::command('parts:price-snapshots --apply')
+    ->dailyAt('05:00')->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/parts.log'));
+
 // 出品の生死を見直す（6時間ごと）。規約対応の要。
 //   eBay API License Agreement 8.1(c)：出品情報を6時間以上古くしない
 //   8.1(b)(1)：公開されなくなったものは削除する

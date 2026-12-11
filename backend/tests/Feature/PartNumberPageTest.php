@@ -720,3 +720,106 @@ it('価格が無い商品は店ごとの価格に入れない', function () {
 
     expect(array_column($rows, 'shop'))->toBe(['バイク館', '（店名なし）']);
 });
+
+// ------------------------------------------------------------------
+// 純正の最安の推移（グラフ）
+//   ★ 3日分たまってから出す。楽天・Yahoo!だけ（eBayの価格は使わない）
+// ------------------------------------------------------------------
+
+it('純正の最安の推移を日ごとに出す（社外の価格は混ぜない）', function () {
+    $model = pnModel();
+    pnEbayPart($model);
+
+    // 3日分。各日に純正と社外（もっと安い）を入れる
+    foreach ([['2026-12-09', 3600, 1200], ['2026-12-10', 3400, 1100], ['2026-12-11', 3500, 1000]] as [$date, $genuine, $after]) {
+        pnSnapshot('16211-KAZ-000', $date, $after, [
+            pnItem('rakuten', $genuine, ['shop' => 'バイク館', 'is_genuine' => true,
+                'name' => 'ホンダ純正 インシュレーター 16211-KAZ-000']),
+            pnItem('yahoo', $after, ['shop' => '互換品店', 'is_genuine' => false,
+                'name' => '互換 インシュレーター 16211-KAZ-000 対応']),
+        ]);
+    }
+
+    $page = app(\App\Services\Parts\PartNumberPageService::class)->page('16211-KAZ-000');
+
+    // 古い順・純正の最安だけ
+    expect($page['history_genuine'])->toBe([
+        ['date' => '2026-12-09', 'price' => 3600],
+        ['date' => '2026-12-10', 'price' => 3400],
+        ['date' => '2026-12-11', 'price' => 3500],
+    ]);
+
+    $html = $this->get('/parts/number/16211-KAZ-000')->assertOk()->getContent();
+
+    expect($html)->toContain('純正の最安の推移')
+        ->toContain('3日分')
+        ->toContain('いちばん安い日 &yen;3,400')
+        // 全体の最安（社外を含む）の表は別に出す
+        ->toContain('全体の最安');
+});
+
+it('2日分しかない品番はグラフを出さない', function () {
+    $model = pnModel();
+    pnEbayPart($model);
+
+    foreach ([['2026-12-10', 3400], ['2026-12-11', 3500]] as [$date, $price]) {
+        pnSnapshot('16211-KAZ-000', $date, $price, [
+            pnItem('rakuten', $price, ['shop' => 'バイク館', 'is_genuine' => true]),
+        ]);
+    }
+
+    $page = app(\App\Services\Parts\PartNumberPageService::class)->page('16211-KAZ-000');
+
+    expect($page['history_genuine'])->toHaveCount(2);
+
+    $html = $this->get('/parts/number/16211-KAZ-000')->assertOk()->getContent();
+
+    expect($html)->not->toContain('純正の最安の推移');
+});
+
+it('eBayの価格は推移に使わない（規約8.1(d)）／純正が無い日は点を打たない', function () {
+    $model = pnModel();
+    pnEbayPart($model);
+
+    pnSnapshot('16211-KAZ-000', '2026-12-09', 1000, [
+        // 社外だけの日（純正が無い）
+        pnItem('rakuten', 1000, ['shop' => '互換品店', 'is_genuine' => false]),
+    ]);
+    pnSnapshot('16211-KAZ-000', '2026-12-10', 500, [
+        // 万一 ebay の行が混ざっても使わない
+        pnItem('ebay', 500, ['shop' => 'ebay seller', 'is_genuine' => true]),
+        pnItem('rakuten', 3400, ['shop' => 'バイク館', 'is_genuine' => true]),
+    ]);
+
+    $page = app(\App\Services\Parts\PartNumberPageService::class)->page('16211-KAZ-000');
+
+    expect($page['history_genuine'])->toBe([
+        ['date' => '2026-12-10', 'price' => 3400],
+    ]);
+});
+
+it('スナップショットを取り直すコマンドは、既定 dry-run で品番ページのある品番だけを選ぶ', function () {
+    $model = pnModel();
+    pnEbayPart($model, '16211-KAZ-000');
+
+    // 今日ぶんが既にある品番は飛ばす
+    pnSnapshot('16211-KAZ-000', today()->toDateString(), 3000, [
+        pnItem('rakuten', 3000, ['shop' => 'バイク館']),
+    ]);
+
+    $this->artisan('parts:price-snapshots')
+        ->expectsOutputToContain('[dry-run]')
+        ->expectsOutputToContain('取る品番がありません')
+        ->assertSuccessful();
+
+    // 昨日までの分しか無ければ対象になる
+    PartPriceSnapshot::query()->update(['snapshot_date' => today()->subDay()->toDateString()]);
+
+    $this->artisan('parts:price-snapshots --limit=5')
+        ->expectsOutputToContain('16211-KAZ-000')
+        ->expectsOutputToContain('dry-run です。取得していません')
+        ->assertSuccessful();
+
+    // dry-run なのでスナップショットは増えない
+    expect(PartPriceSnapshot::count())->toBe(1);
+});
