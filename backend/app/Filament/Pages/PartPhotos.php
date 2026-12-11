@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace App\Filament\Pages;
 
 use App\Models\Manufacturer;
+use App\Models\ModelPart;
+use App\Models\PartManualInfo;
 use App\Models\PartPhoto;
 use App\Services\Parts\PartNumberPageService;
 use App\Services\Parts\PartPhotoStore;
+use App\Support\PartCategory;
+use App\Support\PartNumber;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
@@ -53,6 +57,9 @@ final class PartPhotos extends Page
 
     public string $note = '';
 
+    /** 分類（config/parts_systems.php のキー）。空なら品番の前半から判定する */
+    public string $category = '';
+
     /** 「あとから直す」対象の品番（正規化キー）。空なら編集していない */
     public string $editCode = '';
 
@@ -61,6 +68,14 @@ final class PartPhotos extends Page
     public string $editPartName = '';
 
     public string $editNote = '';
+
+    public string $editCategory = '';
+
+    /** 編集中の品番の表示用の形 */
+    public string $editDisplayCode = '';
+
+    /** 品番を直接入れて編集する（写真が無い品番にも情報を入れられる） */
+    public string $editTarget = '';
 
     /** 直前のアップロード結果（ファイル名 => 結果） */
     /** @var array<int, array<string, mixed>> */
@@ -93,7 +108,7 @@ final class PartPhotos extends Page
         $store = app(PartPhotoStore::class);
         $page = app(PartNumberPageService::class);
 
-        $meta = ['maker' => $this->maker, 'part_name' => $this->partName, 'note' => $this->note];
+        $meta = ['maker' => $this->maker, 'part_name' => $this->partName, 'note' => $this->note, 'category' => $this->category];
 
         $results = [];
         $saved = 0;
@@ -138,46 +153,68 @@ final class PartPhotos extends Page
      *   画面側は「値が入っている最初の写真」を読むので、どれに入っていても同じだが、
      *   あとで1枚消しても残るように全部に入れる。
      */
-    public function edit(string $normalizedCode): void
+    public function edit(string $code): void
     {
-        $this->editCode = $normalizedCode;
+        $key = ModelPart::normalizePartNumber($code);
+        if ($key === '') {
+            Notification::make()->title('品番として読めません')->warning()->send();
 
-        $photos = PartPhoto::query()->forCode($normalizedCode)->get(['maker', 'part_name', 'note']);
+            return;
+        }
 
-        $this->editMaker = (string) ($photos->pluck('maker')->filter()->first() ?? '');
-        $this->editPartName = (string) ($photos->pluck('part_name')->filter()->first() ?? '');
-        $this->editNote = (string) ($photos->pluck('note')->filter()->first() ?? '');
+        $this->editCode = $key;
+        $this->editDisplayCode = PartPhoto::where('code_normalized', $key)->value('code')
+            ?? PartManualInfo::forCode($key)?->code
+            ?? PartNumber::normalize($code);
+
+        $info = PartManualInfo::forCode($key);
+
+        $this->editMaker = (string) ($info?->maker ?? '');
+        $this->editPartName = (string) ($info?->part_name ?? '');
+        $this->editNote = (string) ($info?->note ?? '');
+        $this->editCategory = (string) ($info?->category ?? '');
+    }
+
+    /** 品番を直接入れて編集する（写真が無い品番にも情報を入れられる）。 */
+    public function editByCode(): void
+    {
+        $this->edit($this->editTarget);
+        $this->editTarget = '';
     }
 
     public function cancelEdit(): void
     {
         $this->editCode = '';
+        $this->editDisplayCode = '';
         $this->editMaker = '';
         $this->editPartName = '';
         $this->editNote = '';
+        $this->editCategory = '';
     }
 
-    /** 品番の情報を保存する（その品番の写真すべてに入れる）。 */
+    /** 品番の情報を保存する（part_manual_info に1行）。 */
     public function saveInfo(): void
     {
         if ($this->editCode === '') {
             return;
         }
 
-        $count = app(PartPhotoStore::class)->updateInfo($this->editCode, [
+        $code = $this->editDisplayCode !== '' ? $this->editDisplayCode : $this->editCode;
+
+        app(PartPhotoStore::class)->updateInfo($this->editCode, [
+            'code' => $code,
             'maker' => $this->editMaker,
             'part_name' => $this->editPartName,
             'note' => $this->editNote,
+            'category' => $this->editCategory,
         ]);
-
-        $code = PartPhoto::where('code_normalized', $this->editCode)->value('code') ?? $this->editCode;
 
         $this->cancelEdit();
         $this->load();
 
         Notification::make()
-            ->title($code.' の情報を直しました（写真'.$count.'枚）')
-            ->body('品番ページの見出しは最長30分で入れ替わります（キャッシュ）。')
+            ->title($code.' の情報を直しました')
+            ->body('品番ページの見出し・分類は最長30分で入れ替わります（キャッシュ）。')
             ->success()
             ->send();
     }
@@ -206,6 +243,21 @@ final class PartPhotos extends Page
         return Manufacturer::query()->orderBy('id')->pluck('name')->filter()->values()->all();
     }
 
+    /**
+     * 分類の選択肢（config/parts_systems.php）。
+     *
+     * @return array<string, string>
+     */
+    public function getCategoryOptionsProperty(): array
+    {
+        $out = [];
+        foreach ((array) config('parts_systems', []) as $key => $row) {
+            $out[(string) $key] = (string) ($row['label'] ?? $key);
+        }
+
+        return $out;
+    }
+
     private function load(): void
     {
         $search = trim($this->search);
@@ -217,21 +269,34 @@ final class PartPhotos extends Page
 
         $this->total = PartPhoto::count();
 
-        $this->rows = $query->limit(self::PER_PAGE)->get()
-            ->map(fn (PartPhoto $photo): array => [
-                'id' => $photo->id,
-                'code' => $photo->code,
-                'code_normalized' => $photo->code_normalized,
-                'thumb' => $photo->thumbUrl(),
-                'url' => $photo->url(),
-                'size' => $photo->width !== null ? $photo->width.'×'.$photo->height : '-',
-                'kb' => $photo->bytes !== null ? number_format((int) round($photo->bytes / 1024)).' KB' : '-',
-                'sort' => $photo->sort,
-                'maker' => $photo->maker,
-                'part_name' => $photo->part_name,
-                'original_name' => $photo->original_name,
-                'uploaded_at' => $photo->created_at?->format('Y/m/d H:i'),
-            ])
+        $photos = $query->limit(self::PER_PAGE)->get();
+
+        // 品番ごとの手入力（メーカー・部品名・分類）をまとめて引く
+        $infos = PartManualInfo::query()
+            ->whereIn('code_normalized', $photos->pluck('code_normalized')->unique()->all())
+            ->get()
+            ->keyBy('code_normalized');
+
+        $this->rows = $photos
+            ->map(function (PartPhoto $photo) use ($infos): array {
+                $info = $infos->get((string) $photo->code_normalized);
+
+                return [
+                    'id' => $photo->id,
+                    'code' => $photo->code,
+                    'code_normalized' => $photo->code_normalized,
+                    'thumb' => $photo->thumbUrl(),
+                    'url' => $photo->url(),
+                    'size' => $photo->width !== null ? $photo->width.'×'.$photo->height : '-',
+                    'kb' => $photo->bytes !== null ? number_format((int) round($photo->bytes / 1024)).' KB' : '-',
+                    'sort' => $photo->sort,
+                    'maker' => $info?->maker,
+                    'part_name' => $info?->part_name,
+                    'category_label' => $info?->category !== null ? PartCategory::label((string) $info->category) : null,
+                    'original_name' => $photo->original_name,
+                    'uploaded_at' => $photo->created_at?->format('Y/m/d H:i'),
+                ];
+            })
             ->all();
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\BikeModel;
 use App\Models\Manufacturer;
 use App\Models\ModelPart;
+use App\Models\PartManualInfo;
 use App\Models\PartPhoto;
 use App\Services\Parts\PartPhotoStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -301,16 +302,17 @@ it('品番の情報をあとから直せる（その品番の写真すべてに�
 
     $key = ModelPart::normalizePartNumber('59100-35820');
 
-    expect(PartPhoto::where('code_normalized', $key)->whereNotNull('maker')->count())->toBe(0);
+    expect(PartManualInfo::forCode($key))->toBeNull();
 
-    $count = $store->updateInfo($key, [
+    $info = $store->updateInfo($key, [
+        'code' => '59100-35820',
         'maker' => 'スズキ',
         'part_name' => 'キャリパーシールセット',
         'note' => '実物を確認して撮影',
     ]);
 
-    expect($count)->toBe(2)
-        ->and(PartPhoto::where('code_normalized', $key)->whereNotNull('maker')->count())->toBe(2);
+    expect($info->maker)->toBe('スズキ')
+        ->and(PartManualInfo::where('code_normalized', $key)->count())->toBe(1);
 
     Cache::flush();
     $html = $this->get('/parts/number/59100-35820')->assertOk()->getContent();
@@ -321,5 +323,5 @@ it('品番の情報をあとから直せる（その品番の写真すべてに�
     // 空にすれば消える
     $store->updateInfo($key, ['maker' => '', 'part_name' => '', 'note' => '']);
 
-    expect(PartPhoto::where('code_normalized', $key)->whereNotNull('maker')->count())->toBe(0);
+    expect(PartManualInfo::forCode($key)?->maker)->toBeNull();
 });

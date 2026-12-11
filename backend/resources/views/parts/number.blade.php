@@ -41,7 +41,13 @@
 
                 {{-- 見出しは PartSummary が組む1行。手で入れたメーカー・部品名があればそれを優先する
                      （商品名からの読み取りはモールの表記ゆれに弱い） --}}
-                <p class="text-gray-300 text-sm mt-2">{{ $page['summary'] }}</p>
+                <div class="flex flex-wrap items-center gap-2 mt-2">
+                    {{-- 部品の分類（手入力 → 品番の前半 → その他）。分からないものは出さない --}}
+                    @if(($page['category']['key'] ?? 'other') !== 'other')
+                    <span class="bg-white/15 text-white text-[10px] font-black px-2 py-0.5 rounded">{{ $page['category']['label'] }}</span>
+                    @endif
+                    <p class="text-gray-300 text-sm">{{ $page['summary'] }}</p>
+                </div>
 
                 @if($page['manual']['note'] ?? null)
                 <p class="text-gray-400 text-xs mt-1">{{ $page['manual']['note'] }}</p>

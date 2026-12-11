@@ -17,7 +17,7 @@
 
             {{-- 品番ごとの情報。品番からメーカーは決められない（5桁-5桁はスズキ・ヤマハ・
                  カワサキが同じ形を使う）ので、ここで手で入れる。空でもよい --}}
-            <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-4">
                 <label class="text-xs text-gray-500">
                     メーカー（任意）
                     <input type="text" wire:model="maker" list="part-photo-makers" placeholder="スズキ"
@@ -37,6 +37,16 @@
                     説明（任意）
                     <input type="text" wire:model="note" placeholder="実物を確認して撮影。前後共通"
                            class="mt-1 w-full rounded-lg border-gray-300 text-sm dark:border-gray-700 dark:bg-gray-900">
+                </label>
+                <label class="text-xs text-gray-500">
+                    分類（任意・空なら品番から判定）
+                    <select wire:model="category"
+                            class="mt-1 w-full rounded-lg border-gray-300 text-sm dark:border-gray-700 dark:bg-gray-900">
+                        <option value="">（品番から判定）</option>
+                        @foreach($this->categoryOptions as $key => $label)
+                            <option value="{{ $key }}">{{ $label }}</option>
+                        @endforeach
+                    </select>
                 </label>
             </div>
 
@@ -99,19 +109,32 @@
             </div>
         @endif
 
+        {{-- 写真が無い品番の情報を入れる（分類の上書きは写真なしでも要る） --}}
+        <div class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
+            <h2 class="text-sm font-bold text-gray-950 dark:text-white">品番を指定して情報を入れる</h2>
+            <p class="mt-1 text-xs text-gray-500">
+                写真が無い品番にも、メーカー・部品名・説明・分類を入れられます。
+            </p>
+            <div class="mt-3 flex flex-wrap items-center gap-3">
+                <input type="text" wire:model="editTarget" placeholder="59100-35820"
+                       class="w-full max-w-xs rounded-lg border-gray-300 font-mono text-sm dark:border-gray-700 dark:bg-gray-900">
+                <x-filament::button wire:click="editByCode" color="gray">この品番を開く</x-filament::button>
+            </div>
+        </div>
+
         {{-- 品番の情報をあとから直す（一覧の「情報を直す」で開く） --}}
         @if($this->editCode !== '')
             <div class="rounded-xl border border-primary-300 bg-white p-4 dark:border-primary-700 dark:bg-gray-900">
                 <h2 class="text-sm font-bold text-gray-950 dark:text-white">
                     品番の情報を直す
-                    <span class="ml-2 font-mono text-xs text-gray-500">{{ $this->editCode }}</span>
+                    <span class="ml-2 font-mono text-xs text-gray-500">{{ $this->editDisplayCode ?: $this->editCode }}</span>
                 </h2>
                 <p class="mt-1 text-xs text-gray-500">
-                    この品番の写真すべてに同じ値が入ります。空にすると消えます。
-                    品番ページの見出しは最長30分で入れ替わります（キャッシュ）。
+                    この品番の情報として1行で保存します（写真が無くても入れられます）。空にすると消えます。
+                    品番ページの見出し・分類は最長30分で入れ替わります（キャッシュ）。
                 </p>
 
-                <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-4">
                     <label class="text-xs text-gray-500">
                         メーカー
                         <input type="text" wire:model="editMaker" list="part-photo-makers"
@@ -126,6 +149,16 @@
                         説明
                         <input type="text" wire:model="editNote"
                                class="mt-1 w-full rounded-lg border-gray-300 text-sm dark:border-gray-700 dark:bg-gray-900">
+                    </label>
+                    <label class="text-xs text-gray-500">
+                        分類（空なら品番から判定）
+                        <select wire:model="editCategory"
+                                class="mt-1 w-full rounded-lg border-gray-300 text-sm dark:border-gray-700 dark:bg-gray-900">
+                            <option value="">（品番から判定）</option>
+                            @foreach($this->categoryOptions as $key => $label)
+                                <option value="{{ $key }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
                     </label>
                 </div>
 
@@ -167,6 +200,9 @@
                                 <p class="text-[11px] text-gray-600 dark:text-gray-300">{{ trim(($row['maker'] ?? '').' '.($row['part_name'] ?? '')) }}</p>
                             @else
                                 <p class="text-[11px] text-gray-400">メーカー・部品名が未入力</p>
+                            @endif
+                            @if($row['category_label'] ?? null)
+                                <p class="text-[11px] text-gray-500">分類: {{ $row['category_label'] }}</p>
                             @endif
                             <p class="truncate text-[11px] text-gray-400" title="{{ $row['original_name'] }}">{{ $row['original_name'] }}</p>
                             <div class="mt-1 flex items-center gap-3">

@@ -6,6 +6,7 @@ namespace App\Services\Parts;
 
 use App\Models\BikeModel;
 use App\Models\EbayPart;
+use App\Support\PartCategory;
 
 /**
  * パーツページに出す「eBayで出品中の品番」。
@@ -87,6 +88,22 @@ final class EbayPartDisplayService
         })
             ->filter(fn (array $row) => $row['sources'] !== [])
             ->values();
+
+        // 部品の分類（手入力 → 品番の前半 → その他）。クエリは1本。
+        // ★ 'category' は純正／社外の分類で既に使っているので別の名前にする
+        $categories = PartCategory::forCodes(
+            $rows->pluck('mpn')->filter()->all(),
+            $model->manufacturer->slug ?? null,
+        );
+
+        $rows = $rows->map(function (array $row) use ($categories): array {
+            $found = $categories[(string) $row['mpn']] ?? null;
+            $row['part_category_label'] = ($found !== null && $found['key'] !== PartCategory::OTHER)
+                ? $found['label']
+                : null;
+
+            return $row;
+        });
 
         $sections = [];
         foreach (self::SECTIONS as $category => $section) {

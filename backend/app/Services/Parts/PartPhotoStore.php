@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Parts;
 
 use App\Models\ModelPart;
+use App\Models\PartManualInfo;
 use App\Models\PartPhoto;
 use App\Support\PartNumber;
 use Illuminate\Support\Facades\Storage;
@@ -128,12 +129,13 @@ final class PartPhotoStore
         $disk->put($path, $mainBody);
         $disk->put($thumbPath, $thumbBody);
 
+        // 品番ごとの情報（メーカー・部品名・説明）は part_manual_info に入れる。
+        // ★ 空で上書きしない（アップロードのたびに消えないように）
+        $this->fillInfo($code, $key, $meta);
+
         $photo = PartPhoto::create([
             'code' => $code,
             'code_normalized' => $key,
-            'maker' => $this->trimmed($meta['maker'] ?? null, 40),
-            'part_name' => $this->trimmed($meta['part_name'] ?? null, 80),
-            'note' => $this->trimmed($meta['note'] ?? null, 255),
             'path' => $path,
             'thumb_path' => $thumbPath,
             'width' => $main->width(),
@@ -150,23 +152,62 @@ final class PartPhotoStore
     }
 
     /**
-     * 品番の情報（メーカー・部品名・説明）をあとから直す。
+     * 品番の情報（メーカー・部品名・説明・カテゴリ）をあとから直す。
      *
-     * ★ 品番ごとの情報なので、その品番の写真すべてに同じ値を入れる
-     *   （1枚消しても残るように）。空文字で消せる。
+     * ★ 置き場所は part_manual_info（品番ごとに1行）。写真が無い品番にも作れる。
+     * ★ ここは渡した値で**そのまま上書き**する（空文字＝消す）。
+     *   アップロードのときは fillInfo（空で消さない）を使う。
      *
-     * @param  array{maker?: ?string, part_name?: ?string, note?: ?string}  $meta
-     * @return int 直した写真の枚数
+     * @param  array{code?: ?string, maker?: ?string, part_name?: ?string, note?: ?string, category?: ?string}  $meta
      */
-    public function updateInfo(string $normalizedCode, array $meta): int
+    public function updateInfo(string $normalizedCode, array $meta): PartManualInfo
     {
-        $values = [
+        $info = PartManualInfo::forCode($normalizedCode) ?? new PartManualInfo([
+            'code' => $this->trimmed($meta['code'] ?? null, 64) ?? $normalizedCode,
+            'code_normalized' => $normalizedCode,
+        ]);
+
+        $info->fill([
             'maker' => $this->trimmed($meta['maker'] ?? null, 40),
             'part_name' => $this->trimmed($meta['part_name'] ?? null, 80),
             'note' => $this->trimmed($meta['note'] ?? null, 255),
-        ];
+            'category' => $this->trimmed($meta['category'] ?? null, 24),
+        ]);
 
-        return PartPhoto::where('code_normalized', $normalizedCode)->update($values);
+        $info->save();
+
+        return $info;
+    }
+
+    /**
+     * 品番の情報を、入っている値だけ足す（空では消さない）。
+     *
+     * 写真のアップロードのときに使う。メーカーだけ入れて何度も上げても、
+     * 前に入れた部品名・説明が消えないようにするため。
+     *
+     * @param  array{maker?: ?string, part_name?: ?string, note?: ?string, category?: ?string}  $meta
+     */
+    public function fillInfo(string $code, string $normalizedCode, array $meta): ?PartManualInfo
+    {
+        $values = array_filter([
+            'maker' => $this->trimmed($meta['maker'] ?? null, 40),
+            'part_name' => $this->trimmed($meta['part_name'] ?? null, 80),
+            'note' => $this->trimmed($meta['note'] ?? null, 255),
+            'category' => $this->trimmed($meta['category'] ?? null, 24),
+        ], fn ($value) => $value !== null);
+
+        if ($values === []) {
+            return PartManualInfo::forCode($normalizedCode);
+        }
+
+        $info = PartManualInfo::forCode($normalizedCode) ?? new PartManualInfo([
+            'code' => $code,
+            'code_normalized' => $normalizedCode,
+        ]);
+
+        $info->fill($values)->save();
+
+        return $info;
     }
 
     /** 1枚消す（ファイルも消す）。残りの並びは詰め直す。 */

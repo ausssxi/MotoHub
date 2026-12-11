@@ -9,10 +9,12 @@ use App\Models\BlogPost;
 use App\Models\EbayPart;
 use App\Models\ModelFitment;
 use App\Models\ModelPart;
+use App\Models\PartManualInfo;
 use App\Models\PartPhoto;
 use App\Models\PartPriceSnapshot;
 use App\Support\HondaPartsCode;
 use App\Support\MallSearchLink;
+use App\Support\PartCategory;
 use App\Support\PartGenuine;
 use App\Support\PartNumber;
 use Illuminate\Support\Facades\Cache;
@@ -306,6 +308,8 @@ final class PartNumberPageService
             'code' => $code,
             'key' => $key,
             'summary' => PartSummary::text($code, $items, $manual),
+            // 部品の分類（手入力 → 品番の前半 → その他）。App\Support\PartCategory
+            'category' => PartCategory::of($code, $this->makerSlugOf($models)),
             'models' => $models,
             // 同じ品番が複数の車種に付いていれば「共通部品」。判定は ebay_parts の行がそれぞれ
             // EbayPartClassifier を通っていることに依る（このサービスでは判定し直さない）
@@ -359,6 +363,27 @@ final class PartNumberPageService
     }
 
     /**
+     * 適合車種のメーカー（全部同じときだけ返す）。
+     *
+     * 品番の前半から分類を引くときに使う。メーカーが混ざっている品番
+     * （共通部品）では決め打ちしない＝分類は引かない（その他になる）。
+     *
+     * @param  array<int, array<string, mixed>>  $models  models() の戻り
+     */
+    private function makerSlugOf(array $models): ?string
+    {
+        $slugs = [];
+        foreach ($models as $model) {
+            $slug = trim((string) ($model['maker_slug'] ?? ''));
+            if ($slug !== '') {
+                $slugs[$slug] = true;
+            }
+        }
+
+        return count($slugs) === 1 ? (string) array_key_first($slugs) : null;
+    }
+
+    /**
      * 手で入れた品番の情報（メーカー・部品名・説明）。
      *
      * ★ 品番からメーカーは決められない（5桁-5桁はスズキ・ヤマハ・カワサキが同じ形を使う。
@@ -370,12 +395,13 @@ final class PartNumberPageService
      */
     private function manualInfo(string $key): array
     {
-        $photos = PartPhoto::query()->forCode($key)->get(['maker', 'part_name', 'note']);
+        $info = PartManualInfo::forCode($key);
 
         return [
-            'maker' => $photos->pluck('maker')->filter()->first(),
-            'part_name' => $photos->pluck('part_name')->filter()->first(),
-            'note' => $photos->pluck('note')->filter()->first(),
+            'maker' => $info?->maker,
+            'part_name' => $info?->part_name,
+            'note' => $info?->note,
+            'category' => $info?->category,
         ];
     }
 
@@ -595,6 +621,7 @@ final class PartNumberPageService
                 'id' => $m->id,
                 'name' => $m->display_label,
                 'maker' => $m->manufacturer->name ?? '',
+                'maker_slug' => $m->manufacturer->slug ?? '',
                 'stock' => (int) $m->stock,
                 'url' => $m->seo_url,
                 // 確かさを3段に分ける（確認済み / 型式が一致 / 要確認）
