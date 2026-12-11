@@ -1,0 +1,109 @@
+{{--
+    品番の写真をまとめてアップロードする画面。
+    ★ 紐付けはファイル名（59100-35820.jpg / 59100-35820_2.jpg）。
+    ★ 色は Filament 同梱CSSにあるものだけ使う（bg-warning-* 等は効かない）。
+--}}
+<x-filament-panels::page>
+    <div class="space-y-4">
+
+        {{-- アップロード --}}
+        <div class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
+            <h2 class="text-sm font-bold text-gray-950 dark:text-white">写真を選ぶ</h2>
+            <p class="mt-1 text-xs leading-relaxed text-gray-500">
+                ファイル名を品番にしてください（例：<span class="font-mono">59100-35820.jpg</span>、2枚目以降は
+                <span class="font-mono">59100-35820_2.jpg</span>）。品番として読めないファイルは保存しません。
+                保存するときに WebP へ変換し、長辺1200pxにそろえます。元のファイルは保存しません。
+            </p>
+
+            <div class="mt-3 flex flex-wrap items-center gap-3">
+                <input type="file" multiple wire:model="uploads" accept="image/*"
+                       class="text-sm text-gray-700 dark:text-gray-300">
+
+                <x-filament::button wire:click="save" wire:loading.attr="disabled" wire:target="uploads,save">
+                    保存する
+                </x-filament::button>
+
+                <span wire:loading wire:target="uploads" class="text-xs text-gray-500">読み込んでいます…</span>
+                <span wire:loading wire:target="save" class="text-xs text-gray-500">変換して保存しています…</span>
+            </div>
+
+            @error('uploads.*')
+                <p class="mt-2 text-xs text-danger-600">{{ $message }}</p>
+            @enderror
+        </div>
+
+        {{-- 直前の結果 --}}
+        @if(count($this->results) > 0)
+            <div class="rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
+                <h2 class="border-b border-gray-200 px-4 py-3 text-sm font-bold text-gray-950 dark:border-gray-700 dark:text-white">
+                    直前のアップロード
+                </h2>
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr class="border-b border-gray-200 text-left text-xs text-gray-500 dark:border-gray-700">
+                            <th class="px-4 py-2">ファイル名</th>
+                            <th class="px-4 py-2">品番</th>
+                            <th class="px-4 py-2">結果</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($this->results as $result)
+                            <tr class="border-b border-gray-100 dark:border-gray-800">
+                                <td class="px-4 py-2 font-mono text-xs text-gray-700 dark:text-gray-300">{{ $result['name'] }}</td>
+                                <td class="px-4 py-2 font-mono text-gray-950 dark:text-white">
+                                    @if($result['page_url'])
+                                        <a href="{{ $result['page_url'] }}" target="_blank" class="text-primary-600 hover:underline">{{ $result['code'] }}</a>
+                                    @else
+                                        {{ $result['code'] ?: '-' }}
+                                    @endif
+                                </td>
+                                <td class="px-4 py-2 text-xs">
+                                    @if($result['ok'])
+                                        <span class="font-bold text-gray-950 dark:text-white">保存しました</span>
+                                        @unless($result['page_url'])
+                                            <span class="text-gray-500">（品番ページはまだ中身がありません。データが増えたら出ます）</span>
+                                        @endunless
+                                    @else
+                                        <span class="text-danger-600">保存していません：{{ $result['reason'] }}</span>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+
+        {{-- 保存済みの一覧 --}}
+        <div class="rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-4 py-3 dark:border-gray-700">
+                <h2 class="text-sm font-bold text-gray-950 dark:text-white">
+                    保存済み {{ number_format($this->total) }} 枚
+                </h2>
+                <input type="search" wire:model.live.debounce.400ms="search" autocomplete="off"
+                       placeholder="品番でしぼり込む"
+                       class="w-full max-w-xs rounded-lg border-gray-300 text-sm dark:border-gray-700 dark:bg-gray-900">
+            </div>
+
+            @if(count($this->rows) === 0)
+                <p class="px-4 py-6 text-sm text-gray-500">まだありません。</p>
+            @else
+                <ul class="grid grid-cols-2 gap-4 p-4 sm:grid-cols-3 lg:grid-cols-4">
+                    @foreach($this->rows as $row)
+                        <li class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">
+                            <a href="{{ $row['url'] }}" target="_blank">
+                                <img src="{{ $row['thumb'] }}" alt="" class="h-32 w-full rounded object-contain" loading="lazy">
+                            </a>
+                            <p class="mt-2 font-mono text-xs font-bold text-gray-950 dark:text-white">{{ $row['code'] }}</p>
+                            <p class="text-[11px] text-gray-500">{{ $row['size'] }} / {{ $row['kb'] }} / {{ $row['sort'] }}枚目</p>
+                            <p class="truncate text-[11px] text-gray-400" title="{{ $row['original_name'] }}">{{ $row['original_name'] }}</p>
+                            <button type="button" wire:click="remove({{ $row['id'] }})"
+                                    wire:confirm="この写真を消します。よろしいですか？"
+                                    class="mt-1 text-[11px] text-danger-600 hover:underline">消す</button>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </div>
+    </div>
+</x-filament-panels::page>

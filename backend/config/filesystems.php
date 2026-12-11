@@ -25,6 +25,10 @@ return [
     // .env の MODEL_IMAGE_DISK=r2_images に切り替える。
     'model_image_disk' => env('MODEL_IMAGE_DISK', 'public'),
 
+    // 品番の写真（parts/...）の参照先ディスク。listing_image_disk と同じ考え方。
+    // ★ これは「自分で撮った写真」だけを置く場所。モールの画像は保存しない。
+    'part_photo_disk' => env('PART_PHOTO_DISK', 'public'),
+
     /*
     |--------------------------------------------------------------------------
     | Filesystem Disks
