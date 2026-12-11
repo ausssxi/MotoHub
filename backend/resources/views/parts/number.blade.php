@@ -138,6 +138,62 @@
                     </div>
                 @endif
 
+                {{-- 店ごとの価格（安い順・最安との差額）。
+                     ★ 楽天・Yahoo!のスナップショットだけ。eBayの価格は集計・比較に使わない
+                       （eBay API License Agreement 8.1(d)）。
+                     ★ 1店しか無いときは差額が意味を持たないので出さない。
+                     ★ ?? は古い形のキャッシュを読んでしまったときの保険（cache_version は v9） --}}
+                @php($shops = $page['shops'] ?? ['rows' => [], 'shop_count' => 0])
+                @if(count($shops['rows']) > 1)
+                <div class="mt-5">
+                    <h3 class="text-xs font-black text-gray-600 flex items-center gap-2">
+                        店ごとの価格
+                        <span class="font-normal text-gray-400">{{ $shops['shop_count'] }}店</span>
+                        @if($page['snapshot_date'])
+                        <span class="font-normal text-[10px] text-gray-400">{{ $page['snapshot_date'] }} 時点</span>
+                        @endif
+                    </h3>
+                    <p class="text-[11px] text-gray-400 mt-0.5 mb-2">
+                        楽天市場・Yahoo!ショッピングで取得したものです。純正と社外・互換品が混ざるので、行の印をご確認ください。
+                    </p>
+
+                    <div class="overflow-x-auto">
+                        <table class="text-xs w-full min-w-[480px]">
+                            <thead>
+                                <tr class="text-gray-500 border-b border-gray-100">
+                                    <th class="text-left py-1.5 pr-3 font-bold">店</th>
+                                    <th class="text-left py-1.5 pr-3 font-bold">モール</th>
+                                    <th class="text-right py-1.5 pr-3 font-bold">価格</th>
+                                    <th class="text-right py-1.5 font-bold">最安との差</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($shops['rows'] as $row)
+                                <tr class="border-b border-gray-50">
+                                    <td class="py-1.5 pr-3">
+                                        <span class="text-gray-800">{{ $row['shop'] }}</span>
+                                        @if($row['is_genuine'])
+                                        <span class="ml-1 bg-gray-900 text-white text-[10px] font-black px-1.5 py-0.5 rounded">純正</span>
+                                        @else
+                                        <span class="ml-1 border border-gray-300 text-gray-500 text-[10px] font-black px-1.5 py-0.5 rounded">社外</span>
+                                        @endif
+                                        @if($row['postage_included'])
+                                        <span class="ml-1 text-[10px] text-gray-400">送料込み</span>
+                                        @endif
+                                    </td>
+                                    <td class="py-1.5 pr-3 text-gray-500">{{ $row['mall_label'] }}</td>
+                                    <td class="py-1.5 pr-3 text-right font-mono text-gray-800">&yen;{{ number_format($row['price']) }}</td>
+                                    <td class="py-1.5 text-right font-mono {{ $row['diff'] > 0 ? 'text-gray-500' : 'text-green-600 font-bold' }}">
+                                        {{ $row['diff'] > 0 ? '+¥'.number_format($row['diff']) : '最安' }}
+                                    </td>
+                                </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                @endif
+
                 <a href="{{ $compareUrl }}"
                     class="mt-4 inline-flex items-center gap-1.5 bg-gray-900 hover:bg-gray-800 text-white text-xs font-bold px-4 py-2.5 rounded-lg transition-colors">
                     いまの価格を楽天・Yahoo!で見る

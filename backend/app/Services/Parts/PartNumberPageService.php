@@ -45,6 +45,9 @@ final class PartNumberPageService
     /** 品番ページに出す自分の写真の枚数 */
     private const PHOTO_LIMIT = 6;
 
+    /** 「店ごとの価格」に出す店の数 */
+    private const SHOP_LIMIT = 10;
+
     /**
      * ページ1枚ぶんのデータ。中身が何も無ければ null（コントローラで404）。
      *
@@ -327,6 +330,8 @@ final class PartNumberPageService
             'related' => $this->relatedParts($models, $key),
             // この品番を使った記事（model_parts.blog_post_id）
             'articles' => $this->articles($key),
+            // 店ごとの価格（安い順・最安との差額）。楽天・Yahoo!のスナップショットだけ
+            'shops' => $this->shops($items),
             // 自分で撮った写真（part_photos）。モールの画像とは別枠
             'photos' => $this->photos($key),
             // 手で入れた品番の情報（メーカー・部品名・説明）。写真と一緒に入れる
@@ -336,6 +341,77 @@ final class PartNumberPageService
             // A（入手性）・B（MotoHubの在庫）はまだデータが無い。枠だけ用意しておく
             'availability' => null,
             'shop_items' => [],
+        ];
+    }
+
+    /**
+     * 店ごとの価格（安い順）と、最安との差額。
+     *
+     * ■ 使う価格
+     *   ★ **楽天・Yahoo!のスナップショットだけ**。eBayの価格は集計・比較に使わない
+     *     （eBay API License Agreement 8.1(d)：平均・最安・相場を出さない）。
+     *     eBayの出品はページの別枠で「その出品の価格」をそのまま出すだけ。
+     *   ★ スナップショットは /parts/compare が1日1回貯めたもの。ここでAPIは叩かない。
+     *
+     * ■ 並べ方
+     *   同じ店の商品が複数あれば、その店のいちばん安いものを1件だけ出す
+     *   （同じ店が何行も並ぶと「店ごとの差」が読めない）。
+     *   差額は「全体の最安」との差。純正と社外・互換品は混ざるので、行ごとに印を付ける。
+     *
+     * @param  array<int, array<string, mixed>>  $items  スナップショットの商品（is_genuine 付き）
+     * @return array{rows: array<int, array<string, mixed>>, shop_count: int, cheapest: ?int}
+     */
+    private function shops(array $items): array
+    {
+        $byShop = [];
+
+        foreach ($items as $item) {
+            $mall = (string) ($item['mall'] ?? '');
+            $price = (int) ($item['price'] ?? 0);
+
+            // ★ 楽天・Yahoo!だけ。価格が無いものは比較に入れない
+            if (! in_array($mall, ['rakuten', 'yahoo'], true) || $price <= 0) {
+                continue;
+            }
+
+            $shop = trim((string) ($item['shop'] ?? ''));
+            $key = $mall.'|'.($shop !== '' ? $shop : (string) ($item['shop_code'] ?? ''));
+
+            if (isset($byShop[$key]) && $byShop[$key]['price'] <= $price) {
+                continue;
+            }
+
+            $byShop[$key] = [
+                'shop' => $shop !== '' ? $shop : '（店名なし）',
+                'mall' => $mall,
+                'mall_label' => $mall === 'rakuten' ? '楽天市場' : 'Yahoo!ショッピング',
+                'price' => $price,
+                'url' => (string) ($item['url'] ?? ''),
+                'is_genuine' => (bool) ($item['is_genuine'] ?? false),
+                // 送料無料（楽天の postage_flag=0 が送料込み）
+                'postage_included' => ($item['postage_flag'] ?? null) === 0,
+            ];
+        }
+
+        if ($byShop === []) {
+            return ['rows' => [], 'shop_count' => 0, 'cheapest' => null];
+        }
+
+        $rows = array_values($byShop);
+        usort($rows, fn (array $a, array $b) => $a['price'] <=> $b['price']);
+
+        $cheapest = (int) $rows[0]['price'];
+
+        $rows = array_map(function (array $row) use ($cheapest): array {
+            $row['diff'] = (int) $row['price'] - $cheapest;
+
+            return $row;
+        }, $rows);
+
+        return [
+            'rows' => array_slice($rows, 0, self::SHOP_LIMIT),
+            'shop_count' => count($byShop),
+            'cheapest' => $cheapest,
         ];
     }
 

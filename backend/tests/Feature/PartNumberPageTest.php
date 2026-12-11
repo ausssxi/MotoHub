@@ -631,3 +631,92 @@ it('1つの出品から3つ以上の品番が取れていれば、まとめ売�
         ->expectsOutputToContain('まとめ売り')
         ->assertSuccessful();
 });
+
+// ------------------------------------------------------------------
+// 店ごとの価格（安い順・最安との差額）
+//   ★ 楽天・Yahoo!のスナップショットだけ。eBayの価格は集計・比較に使わない（規約8.1(d)）
+// ------------------------------------------------------------------
+
+it('店ごとの価格を安い順に並べ、最安との差額を出す', function () {
+    $model = pnModel();
+    pnEbayPart($model);
+
+    pnSnapshot('16211-KAZ-000', today()->toDateString(), 2800, [
+        pnItem('rakuten', 3600, ['shop' => 'バイク館', 'url' => 'https://item.rakuten.co.jp/a/1/']),
+        pnItem('rakuten', 2800, ['shop' => 'パーツ屋', 'url' => 'https://item.rakuten.co.jp/b/1/', 'postage_flag' => 0]),
+        pnItem('yahoo', 3200, ['shop' => 'ヤフー店', 'url' => 'https://store.shopping.yahoo.co.jp/c/1']),
+    ]);
+
+    $page = app(\App\Services\Parts\PartNumberPageService::class)->page('16211-KAZ-000');
+    $rows = $page['shops']['rows'];
+
+    expect($page['shops']['shop_count'])->toBe(3)
+        ->and($page['shops']['cheapest'])->toBe(2800)
+        // 安い順
+        ->and(array_column($rows, 'shop'))->toBe(['パーツ屋', 'ヤフー店', 'バイク館'])
+        // 最安との差額
+        ->and(array_column($rows, 'diff'))->toBe([0, 400, 800])
+        ->and($rows[0]['postage_included'])->toBeTrue()
+        ->and($rows[1]['mall_label'])->toBe('Yahoo!ショッピング');
+
+    $html = $this->get('/parts/number/16211-KAZ-000')->assertOk()->getContent();
+
+    expect($html)->toContain('店ごとの価格')
+        ->toContain('パーツ屋')
+        ->toContain('+¥400')
+        ->toContain('送料込み');
+});
+
+it('同じ店の商品が複数あれば、その店のいちばん安いものだけ出す', function () {
+    $model = pnModel();
+    pnEbayPart($model);
+
+    pnSnapshot('16211-KAZ-000', today()->toDateString(), 2500, [
+        pnItem('rakuten', 3600, ['shop' => 'バイク館']),
+        pnItem('rakuten', 2500, ['shop' => 'バイク館']),
+        pnItem('yahoo', 3000, ['shop' => 'ヤフー店']),
+    ]);
+
+    $rows = app(\App\Services\Parts\PartNumberPageService::class)->page('16211-KAZ-000')['shops']['rows'];
+
+    expect($rows)->toHaveCount(2)
+        ->and($rows[0])->toMatchArray(['shop' => 'バイク館', 'price' => 2500, 'diff' => 0]);
+});
+
+it('eBayの出品の価格は、店ごとの価格に入れない（規約8.1(d)）', function () {
+    $model = pnModel();
+    // eBayの出品は1件だけ（価格 $25）。スナップショットには楽天の1店だけ
+    pnEbayPart($model);
+
+    pnSnapshot('16211-KAZ-000', today()->toDateString(), 3600, [
+        pnItem('rakuten', 3600, ['shop' => 'バイク館']),
+        // ★ 万一スナップショットにebayの行が混ざっても集計に入れない
+        pnItem('ebay', 1000, ['shop' => 'ebay seller']),
+    ]);
+
+    $page = app(\App\Services\Parts\PartNumberPageService::class)->page('16211-KAZ-000');
+
+    expect($page['shops']['shop_count'])->toBe(1)
+        ->and($page['shops']['cheapest'])->toBe(3600)
+        ->and(array_column($page['shops']['rows'], 'shop'))->not->toContain('ebay seller');
+
+    // 1店だけなら差額の表は出さない
+    $html = $this->get('/parts/number/16211-KAZ-000')->assertOk()->getContent();
+
+    expect($html)->not->toContain('店ごとの価格');
+});
+
+it('価格が無い商品は店ごとの価格に入れない', function () {
+    $model = pnModel();
+    pnEbayPart($model);
+
+    pnSnapshot('16211-KAZ-000', today()->toDateString(), 3000, [
+        pnItem('rakuten', 3000, ['shop' => 'バイク館']),
+        pnItem('rakuten', 0, ['shop' => '価格なし店']),
+        pnItem('yahoo', 3100, ['shop' => '', 'shop_code' => 'y-1']),
+    ]);
+
+    $rows = app(\App\Services\Parts\PartNumberPageService::class)->page('16211-KAZ-000')['shops']['rows'];
+
+    expect(array_column($rows, 'shop'))->toBe(['バイク館', '（店名なし）']);
+});
