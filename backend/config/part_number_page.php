@@ -80,5 +80,6 @@ return [
     //   v8: 部品の分類（category）を追加・手入力の置き場を part_manual_info に移した
     //   v9: 店ごとの価格（shops）を追加
     //   v10: 純正の最安の推移（history_genuine）を追加
-    'cache_version' => 'v10',
+    //   v11: 一緒に交換することが多い部品（companions）を追加
+    'cache_version' => 'v11',
 ];

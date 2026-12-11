@@ -318,6 +318,27 @@
                 @endif
             </section>
 
+            {{-- 一緒に交換することが多い部品（手で紐付けたものだけ・双方向）。
+                 ★ 自動推定はしない。0件なら枠ごと出さない。
+                 ★ 出るのは品番ページを開けるものだけ（サービス側で絞ってある） --}}
+            @if(($page['companions'] ?? []) !== [])
+            <section class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 sm:p-5">
+                <h2 class="text-sm font-black text-gray-800 mb-1">一緒に交換することが多い部品</h2>
+                <p class="text-xs text-gray-500 mb-3">MotoHubが手で紐付けたものです。</p>
+
+                <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    @foreach($page['companions'] as $companion)
+                    <li class="border border-gray-200 rounded-lg px-3 py-2.5">
+                        <a href="{{ $companion['url'] }}" class="font-mono text-sm font-bold text-gray-800 hover:text-blue-600 underline decoration-dotted">{{ $companion['code'] }}</a>
+                        @if($companion['note'])
+                        <p class="text-[11px] text-gray-500 mt-0.5">{{ $companion['note'] }}</p>
+                        @endif
+                    </li>
+                    @endforeach
+                </ul>
+            </section>
+            @endif
+
             {{-- この品番を使った記事（model_parts.blog_post_id）。公開済みの記事だけ --}}
             @if(($page['articles'] ?? []) !== [])
             <section class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 sm:p-5">
