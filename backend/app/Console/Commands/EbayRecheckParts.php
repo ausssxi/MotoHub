@@ -52,10 +52,16 @@ final class EbayRecheckParts extends Command
         $byCategory = [];
 
         // ★ まとめ売りの判定材料：1つの出品が3つ以上の品番の根拠になっていれば、まとめ売り
-        //   （収集時は出品1件から取れた品番の数で見るが、見直しでは保存済みの関係から数える）
+        //   （収集時は出品1件から取れた品番の数で見る。見直しでも同じ数になるよう、
+        //     保存済みの関係から **品番の数** を数える）
+        // ★ 行数（ebay_part_id）で数えてはいけない。同じ品番が複数の車種に付くと
+        //   1出品でも行が増え、品番2つ×車種2つ＝4行で「まとめ売り」と誤判定する。
+        //   実害: MT-25 の 93399-99932 / 93399-999Y3 が見直しで消え、次の収集で入り直す、
+        //   というループになっていた（2026-12-11 本番で確認）。
         $partsPerItem = EbayPartSource::query()
-            ->selectRaw('item_id, COUNT(DISTINCT ebay_part_id) as parts')
-            ->groupBy('item_id')
+            ->join('ebay_parts', 'ebay_parts.id', '=', 'ebay_part_sources.ebay_part_id')
+            ->selectRaw('ebay_part_sources.item_id as item_id, COUNT(DISTINCT ebay_parts.mpn) as parts')
+            ->groupBy('ebay_part_sources.item_id')
             ->pluck('parts', 'item_id');
 
         foreach ($parts as $part) {
