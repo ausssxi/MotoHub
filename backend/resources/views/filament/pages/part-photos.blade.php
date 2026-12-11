@@ -99,6 +99,43 @@
             </div>
         @endif
 
+        {{-- 品番の情報をあとから直す（一覧の「情報を直す」で開く） --}}
+        @if($this->editCode !== '')
+            <div class="rounded-xl border border-primary-300 bg-white p-4 dark:border-primary-700 dark:bg-gray-900">
+                <h2 class="text-sm font-bold text-gray-950 dark:text-white">
+                    品番の情報を直す
+                    <span class="ml-2 font-mono text-xs text-gray-500">{{ $this->editCode }}</span>
+                </h2>
+                <p class="mt-1 text-xs text-gray-500">
+                    この品番の写真すべてに同じ値が入ります。空にすると消えます。
+                    品番ページの見出しは最長30分で入れ替わります（キャッシュ）。
+                </p>
+
+                <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <label class="text-xs text-gray-500">
+                        メーカー
+                        <input type="text" wire:model="editMaker" list="part-photo-makers"
+                               class="mt-1 w-full rounded-lg border-gray-300 text-sm dark:border-gray-700 dark:bg-gray-900">
+                    </label>
+                    <label class="text-xs text-gray-500">
+                        部品名
+                        <input type="text" wire:model="editPartName"
+                               class="mt-1 w-full rounded-lg border-gray-300 text-sm dark:border-gray-700 dark:bg-gray-900">
+                    </label>
+                    <label class="text-xs text-gray-500">
+                        説明
+                        <input type="text" wire:model="editNote"
+                               class="mt-1 w-full rounded-lg border-gray-300 text-sm dark:border-gray-700 dark:bg-gray-900">
+                    </label>
+                </div>
+
+                <div class="mt-3 flex items-center gap-3">
+                    <x-filament::button wire:click="saveInfo">この品番に保存する</x-filament::button>
+                    <button type="button" wire:click="cancelEdit" class="text-xs text-gray-500 hover:underline">やめる</button>
+                </div>
+            </div>
+        @endif
+
         {{-- 保存済みの一覧 --}}
         <div class="rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-4 py-3 dark:border-gray-700">
@@ -128,11 +165,18 @@
                             <p class="text-[11px] text-gray-500">{{ $row['size'] }} / {{ $row['kb'] }} / {{ $row['sort'] }}枚目</p>
                             @if($row['maker'] || $row['part_name'])
                                 <p class="text-[11px] text-gray-600 dark:text-gray-300">{{ trim(($row['maker'] ?? '').' '.($row['part_name'] ?? '')) }}</p>
+                            @else
+                                <p class="text-[11px] text-gray-400">メーカー・部品名が未入力</p>
                             @endif
                             <p class="truncate text-[11px] text-gray-400" title="{{ $row['original_name'] }}">{{ $row['original_name'] }}</p>
-                            <button type="button" wire:click="remove({{ $row['id'] }})"
-                                    wire:confirm="この写真を消します。よろしいですか？"
-                                    class="mt-1 text-[11px] text-danger-600 hover:underline">消す</button>
+                            <div class="mt-1 flex items-center gap-3">
+                                {{-- 品番ごとの情報をあとから直す（その品番の写真すべてに入る） --}}
+                                <button type="button" wire:click="edit('{{ $row['code_normalized'] }}')"
+                                        class="text-[11px] text-primary-600 hover:underline">情報を直す</button>
+                                <button type="button" wire:click="remove({{ $row['id'] }})"
+                                        wire:confirm="この写真を消します。よろしいですか？"
+                                        class="text-[11px] text-danger-600 hover:underline">消す</button>
+                            </div>
                         </li>
                     @endforeach
                 </ul>

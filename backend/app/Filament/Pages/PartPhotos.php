@@ -53,6 +53,15 @@ final class PartPhotos extends Page
 
     public string $note = '';
 
+    /** 「あとから直す」対象の品番（正規化キー）。空なら編集していない */
+    public string $editCode = '';
+
+    public string $editMaker = '';
+
+    public string $editPartName = '';
+
+    public string $editNote = '';
+
     /** 直前のアップロード結果（ファイル名 => 結果） */
     /** @var array<int, array<string, mixed>> */
     public array $results = [];
@@ -122,6 +131,57 @@ final class PartPhotos extends Page
             ->send();
     }
 
+    /**
+     * 品番の情報（メーカー・部品名・説明）を直す画面を開く。
+     *
+     * ★ 品番ごとの情報なので、その品番の写真すべてに同じ値を入れる。
+     *   画面側は「値が入っている最初の写真」を読むので、どれに入っていても同じだが、
+     *   あとで1枚消しても残るように全部に入れる。
+     */
+    public function edit(string $normalizedCode): void
+    {
+        $this->editCode = $normalizedCode;
+
+        $photos = PartPhoto::query()->forCode($normalizedCode)->get(['maker', 'part_name', 'note']);
+
+        $this->editMaker = (string) ($photos->pluck('maker')->filter()->first() ?? '');
+        $this->editPartName = (string) ($photos->pluck('part_name')->filter()->first() ?? '');
+        $this->editNote = (string) ($photos->pluck('note')->filter()->first() ?? '');
+    }
+
+    public function cancelEdit(): void
+    {
+        $this->editCode = '';
+        $this->editMaker = '';
+        $this->editPartName = '';
+        $this->editNote = '';
+    }
+
+    /** 品番の情報を保存する（その品番の写真すべてに入れる）。 */
+    public function saveInfo(): void
+    {
+        if ($this->editCode === '') {
+            return;
+        }
+
+        $count = app(PartPhotoStore::class)->updateInfo($this->editCode, [
+            'maker' => $this->editMaker,
+            'part_name' => $this->editPartName,
+            'note' => $this->editNote,
+        ]);
+
+        $code = PartPhoto::where('code_normalized', $this->editCode)->value('code') ?? $this->editCode;
+
+        $this->cancelEdit();
+        $this->load();
+
+        Notification::make()
+            ->title($code.' の情報を直しました（写真'.$count.'枚）')
+            ->body('品番ページの見出しは最長30分で入れ替わります（キャッシュ）。')
+            ->success()
+            ->send();
+    }
+
     /** 1枚消す（ファイルも消す）。 */
     public function remove(int $id): void
     {
@@ -161,6 +221,7 @@ final class PartPhotos extends Page
             ->map(fn (PartPhoto $photo): array => [
                 'id' => $photo->id,
                 'code' => $photo->code,
+                'code_normalized' => $photo->code_normalized,
                 'thumb' => $photo->thumbUrl(),
                 'url' => $photo->url(),
                 'size' => $photo->width !== null ? $photo->width.'×'.$photo->height : '-',

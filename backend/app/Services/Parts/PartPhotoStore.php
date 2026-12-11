@@ -149,6 +149,26 @@ final class PartPhotoStore
         return ['ok' => true, 'code' => $code, 'photo' => $photo->refresh(), 'reason' => null];
     }
 
+    /**
+     * 品番の情報（メーカー・部品名・説明）をあとから直す。
+     *
+     * ★ 品番ごとの情報なので、その品番の写真すべてに同じ値を入れる
+     *   （1枚消しても残るように）。空文字で消せる。
+     *
+     * @param  array{maker?: ?string, part_name?: ?string, note?: ?string}  $meta
+     * @return int 直した写真の枚数
+     */
+    public function updateInfo(string $normalizedCode, array $meta): int
+    {
+        $values = [
+            'maker' => $this->trimmed($meta['maker'] ?? null, 40),
+            'part_name' => $this->trimmed($meta['part_name'] ?? null, 80),
+            'note' => $this->trimmed($meta['note'] ?? null, 255),
+        ];
+
+        return PartPhoto::where('code_normalized', $normalizedCode)->update($values);
+    }
+
     /** 1枚消す（ファイルも消す）。残りの並びは詰め直す。 */
     public function delete(PartPhoto $photo): void
     {

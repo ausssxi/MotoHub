@@ -45,5 +45,6 @@ return [
     //   v4: 「この品番を使った記事」（articles）を追加
     //   v5: 自分で撮った写真（photos）を追加
     //   v6: 手で入れた品番の情報（manual）を追加・写真だけでもページを出す
-    'cache_version' => 'v6',
+    //   v7: 見出し（summary）が手入力の部品名を優先するようになった
+    'cache_version' => 'v7',
 ];
