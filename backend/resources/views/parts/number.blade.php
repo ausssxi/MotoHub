@@ -19,6 +19,11 @@
 
     <x-slot:canonical>{{ $canonical }}</x-slot:canonical>
 
+    {{-- 自分で撮った写真があれば og:image に使う（モールの画像は使わない） --}}
+    @if(($page['photos'] ?? []) !== [])
+        <x-slot:ogImage>{{ $page['photos'][0]['url'] }}</x-slot:ogImage>
+    @endif
+
     <x-slot:navigation>
         <x-navigation :showSearch="true" />
     </x-slot:navigation>
@@ -38,6 +43,36 @@
         </section>
 
         <div class="max-w-5xl mx-auto px-4 py-6 space-y-6">
+
+            {{-- 自分で撮った写真。ページのいちばん上に出す。
+                 ★ モールの画像（楽天・Yahoo!・eBay）はここに混ぜない（商品カードの中だけ）。
+                 ★ ?? [] は古い形のキャッシュを読んでしまったときの保険（cache_version は v5 に上げた） --}}
+            @if(($page['photos'] ?? []) !== [])
+            <section class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 sm:p-5">
+                <div class="flex items-center justify-between gap-3 mb-3 flex-wrap">
+                    <h2 class="text-sm font-black text-gray-800">この品番の写真</h2>
+                    <span class="text-[10px] font-black tracking-widest text-gray-400 uppercase">MotoHub撮影</span>
+                </div>
+
+                @php($main = $page['photos'][0])
+                <img src="{{ $main['url'] }}" alt="{{ $page['code'] }} の写真"
+                     @if($main['width'] && $main['height']) width="{{ $main['width'] }}" height="{{ $main['height'] }}" @endif
+                     class="w-full max-h-[420px] object-contain rounded-lg bg-gray-50">
+
+                @if(count($page['photos']) > 1)
+                <ul class="mt-3 flex flex-wrap gap-2">
+                    @foreach(array_slice($page['photos'], 1) as $photo)
+                    <li>
+                        <a href="{{ $photo['url'] }}" target="_blank">
+                            <img src="{{ $photo['thumb'] }}" alt="" loading="lazy"
+                                 class="h-20 w-20 object-contain rounded border border-gray-200 bg-gray-50">
+                        </a>
+                    </li>
+                    @endforeach
+                </ul>
+                @endif
+            </section>
+            @endif
 
             {{-- 価格の記録 --}}
             <section class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 sm:p-5">

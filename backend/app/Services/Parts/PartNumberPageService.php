@@ -9,6 +9,7 @@ use App\Models\BlogPost;
 use App\Models\EbayPart;
 use App\Models\ModelFitment;
 use App\Models\ModelPart;
+use App\Models\PartPhoto;
 use App\Models\PartPriceSnapshot;
 use App\Support\HondaPartsCode;
 use App\Support\MallSearchLink;
@@ -38,6 +39,9 @@ final class PartNumberPageService
 
     /** 「この品番を使った記事」に出す件数 */
     private const ARTICLE_LIMIT = 5;
+
+    /** 品番ページに出す自分の写真の枚数 */
+    private const PHOTO_LIMIT = 6;
 
     /**
      * ページ1枚ぶんのデータ。中身が何も無ければ null（コントローラで404）。
@@ -312,12 +316,37 @@ final class PartNumberPageService
             'related' => $this->relatedParts($models, $key),
             // この品番を使った記事（model_parts.blog_post_id）
             'articles' => $this->articles($key),
+            // 自分で撮った写真（part_photos）。モールの画像とは別枠
+            'photos' => $this->photos($key),
             // 価格を取らない相手（Amazon・モノタロウ・モトカスタム店）は検索ページへのリンクだけ
             'links' => MallSearchLink::forPartNumber($code),
             // A（入手性）・B（MotoHubの在庫）はまだデータが無い。枠だけ用意しておく
             'availability' => null,
             'shop_items' => [],
         ];
+    }
+
+    /**
+     * 自分で撮った写真（part_photos）。
+     *
+     * ★ モールの画像（楽天・Yahoo!・eBay）とは別枠。あちらは商品カードの中だけで使う。
+     * ★ 1枚目をページ最上部と og:image に使う（画面側で先頭を取る）。
+     *
+     * @return array<int, array{url: string, thumb: string, width: ?int, height: ?int}>
+     */
+    private function photos(string $key): array
+    {
+        return PartPhoto::query()
+            ->forCode($key)
+            ->limit(self::PHOTO_LIMIT)
+            ->get()
+            ->map(fn (PartPhoto $photo): array => [
+                'url' => $photo->url(),
+                'thumb' => $photo->thumbUrl(),
+                'width' => $photo->width,
+                'height' => $photo->height,
+            ])
+            ->all();
     }
 
     /**

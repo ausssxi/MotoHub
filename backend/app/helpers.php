@@ -86,6 +86,33 @@ if (! function_exists('model_image_url')) {
     }
 }
 
+if (! function_exists('part_photo_url')) {
+    /**
+     * 品番の写真（parts/{先頭2桁}/{品番}/{連番}.webp）の相対パスから公開URLを組み立てる
+     * 単一の切替口。listing_image_url() / model_image_url() と作りは同一。
+     *
+     *   'public'    → asset('storage/'.$path)
+     *   'r2_images' → https://img.motohub.jp/{path}
+     *
+     * ★ ここを通すのは「自分で撮った写真」だけ。楽天・Yahoo!・eBayの画像URLは
+     *   そのまま使う（保存しない）ので、この関数には渡さない。
+     *
+     * @param  string  $path  "parts/..." の相対パス
+     */
+    function part_photo_url(string $path): string
+    {
+        $path = ltrim($path, '/');
+
+        if (config('filesystems.part_photo_disk', 'public') === 'r2_images') {
+            $base = rtrim((string) config('filesystems.disks.r2_images.url'), '/');
+
+            return $base.'/'.$path;
+        }
+
+        return asset('storage/'.$path);
+    }
+}
+
 if (! function_exists('bike_license_class')) {
     /**
      * 排気量(cc)から、運転に最低限必要な免許区分を1つ返す。

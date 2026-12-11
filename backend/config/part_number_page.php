@@ -43,5 +43,6 @@ return [
     //   v2: 純正/社外の分け・純正の最安・世代の確かさ（confidence）を追加
     //   v3: 「同じ車種のほかの部品」（related）を追加
     //   v4: 「この品番を使った記事」（articles）を追加
-    'cache_version' => 'v4',
+    //   v5: 自分で撮った写真（photos）を追加
+    'cache_version' => 'v5',
 ];
