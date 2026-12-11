@@ -532,3 +532,102 @@ it('年式で絞らない型式（別世代も含む全部）で照合する', f
         ->and(app(\App\Services\Parts\EbayPartClassifier::class)
             ->partCodeIsForOtherGeneration('16211-KAZ-000', $frameYears->allFrameCodes($model)))->toBeFalse();
 });
+
+// ------------------------------------------------------------------
+// まとめ売りの数え方（同じ品番が複数の車種に付いても、まとめ売りにしない）
+// ------------------------------------------------------------------
+
+it('同じ出品・同じ品番が複数の車種に付いていても、まとめ売りにしない', function () {
+    config(['ebay_model_aliases' => [
+        'mt-25-test' => ['MT-25'],
+        'yzf-r25-test' => ['YZF-R25'],
+    ]]);
+
+    $itemId = 'v1|8001|0';
+    $title = 'YAMAHA Genuine MT-25 YZF-R25 Bearing 93399-99932 93399-999Y3';
+
+    // 2車種 × 2品番 ＝ 4行。品番は2つなので「まとめ売り（3つ以上）」ではない
+    foreach (['mt-25-test' => 'MT-25', 'yzf-r25-test' => 'YZF-R25'] as $slug => $name) {
+        $model = BikeModel::forceCreate([
+            'manufacturer_id' => Manufacturer::where('slug', 'yamaha')->first()?->id
+                ?? Manufacturer::forceCreate(['name' => 'ヤマハ', 'slug' => 'yamaha'])->id,
+            'name' => $name,
+            'display_name' => $name,
+            'slug' => $slug,
+            'displacement' => 249,
+        ]);
+
+        foreach (['93399-99932', '93399-999Y3'] as $raw) {
+            $part = EbayPart::create([
+                'bike_model_id' => $model->id,
+                'mpn' => EbayPart::normalize($raw),
+                'mpn_raw' => $raw,
+                'brand' => 'Yamaha',
+                'category' => 'genuine',
+                'source' => 'title',
+                'live_count' => 1,
+                'is_hidden' => false,
+                'first_seen_at' => now(),
+                'last_seen_at' => now(),
+            ]);
+
+            $part->sources()->create([
+                'item_id' => $itemId,
+                'title' => $title,
+                'item_web_url' => 'https://www.ebay.com/itm/8001',
+                'price_value' => 20.00,
+                'price_currency' => 'USD',
+                'is_live' => true,
+                'checked_at' => now(),
+            ]);
+        }
+    }
+
+    $this->artisan('parts:ebay-recheck')
+        ->doesntExpectOutputToContain('まとめ売り')
+        ->assertSuccessful();
+
+    expect(EbayPart::count())->toBe(4);
+});
+
+it('1つの出品から3つ以上の品番が取れていれば、まとめ売りとして消す', function () {
+    config(['ebay_model_aliases' => ['mt-25-test' => ['MT-25']]]);
+
+    $model = BikeModel::forceCreate([
+        'manufacturer_id' => Manufacturer::where('slug', 'yamaha')->first()?->id
+            ?? Manufacturer::forceCreate(['name' => 'ヤマハ', 'slug' => 'yamaha'])->id,
+        'name' => 'MT-25',
+        'display_name' => 'MT-25',
+        'slug' => 'mt-25-test',
+        'displacement' => 249,
+    ]);
+
+    foreach (['93399-99932', '93399-999Y3', '90387-08029'] as $raw) {
+        $part = EbayPart::create([
+            'bike_model_id' => $model->id,
+            'mpn' => EbayPart::normalize($raw),
+            'mpn_raw' => $raw,
+            'brand' => 'Yamaha',
+            'category' => 'genuine',
+            'source' => 'title',
+            'live_count' => 1,
+            'is_hidden' => false,
+            'first_seen_at' => now(),
+            'last_seen_at' => now(),
+        ]);
+
+        $part->sources()->create([
+            'item_id' => 'v1|8002|0',
+            'title' => 'YAMAHA MT-25 parts 93399-99932 93399-999Y3 90387-08029',
+            'item_web_url' => 'https://www.ebay.com/itm/8002',
+            'price_value' => 20.00,
+            'price_currency' => 'USD',
+            'is_live' => true,
+            'checked_at' => now(),
+        ]);
+    }
+
+    $this->artisan('parts:ebay-recheck')
+        ->expectsOutputToContain('まとめ売り')
+        ->assertSuccessful();
+});
