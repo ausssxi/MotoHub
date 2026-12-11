@@ -8,6 +8,7 @@ use App\Models\EbayPart;
 use App\Models\ModelFitment;
 use App\Models\ModelPart;
 use App\Models\PartPriceSnapshot;
+use App\Services\Parts\EbayPartExtractor;
 use App\Services\Parts\PartPriceCompareService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
@@ -207,10 +208,19 @@ final class PartsPriceSnapshots extends Command
     private function candidates(): array
     {
         $out = [];
+        $extractor = app(EbayPartExtractor::class);
 
-        $add = function (?string $raw) use (&$out): void {
+        $add = function (?string $raw) use (&$out, $extractor): void {
             $raw = trim((string) $raw);
             if ($raw === '') {
+                return;
+            }
+
+            // ★ 品番の形をしていないものはモールに問い合わせない。
+            //   取り込みが崩れた行（「2MP1147$29」など）が残っていても、
+            //   ここで止めて無駄なAPI呼び出しをしない（2026-12-11 本番で発見）。
+            //   判定は取り込みと同じ EbayPartExtractor::isSinglePartNumber を使う。
+            if (! $extractor->isSinglePartNumber($raw)) {
                 return;
             }
 

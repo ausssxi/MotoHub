@@ -226,3 +226,24 @@ it('日本語名しか無い車種は、英字の名前かslugを使う（eBay�
     $model->slug = 'super-cub-50';
     expect($extractor->modelKeyword($model))->toBe('super cub 50');
 });
+
+it('記号が混ざった品番は品番として扱わない（取り込みが崩れた行）', function () {
+    $extractor = app(EbayPartExtractor::class);
+
+    // ★ 2026-12-11 の本番データ。eBayのMPN欄に価格が混ざった形で入っていた。
+    //   PartNumber::looksLike は弾いていたが、取り込み側のこの判定が緩く、保存されていた。
+    expect($extractor->isSinglePartNumber('2MP1147$29'))->toBeFalse()
+        ->and($extractor->isSinglePartNumber('2MP1147#29'))->toBeFalse()
+        ->and($extractor->isSinglePartNumber('90105-KAZ-000*'))->toBeFalse()
+        ->and($extractor->isSinglePartNumber('16211-KAZ-000(2)'))->toBeFalse()
+        // 区切りで複数つながった行（これまでどおり）
+        ->and($extractor->isSinglePartNumber('0451080，650144，634245'))->toBeFalse();
+
+    // 英数字・ハイフン・ピリオドだけの品番は、これまでどおり通る
+    expect($extractor->isSinglePartNumber('16211-KAZ-000'))->toBeTrue()
+        ->and($extractor->isSinglePartNumber('2RD-83540-20-00'))->toBeTrue()
+        ->and($extractor->isSinglePartNumber('93399-999Y3'))->toBeTrue()
+        ->and($extractor->isSinglePartNumber('0705-0406'))->toBeTrue()
+        ->and($extractor->isSinglePartNumber('TBW1333'))->toBeTrue()
+        ->and($extractor->isSinglePartNumber('KJ1500'))->toBeTrue();
+});

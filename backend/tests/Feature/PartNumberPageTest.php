@@ -828,7 +828,7 @@ it('スナップショット取りは未取得と系列ありを半々に取る�
     $model = pnModel();
 
     // 系列がある品番を4つ（最後に取った日をずらす）＋未取得を4つ
-    foreach ([['A-0001', 5, 1], ['A-0002', 5, 3], ['A-0003', 2, 2], ['A-0004', 2, 4]] as [$code, $days, $agoDays]) {
+    foreach ([['11111-K01-000', 5, 1], ['11111-K02-000', 5, 3], ['11111-K03-000', 2, 2], ['11111-K04-000', 2, 4]] as [$code, $days, $agoDays]) {
         pnEbayPart($model, $code);
         for ($i = 0; $i < $days; $i++) {
             pnSnapshot($code, today()->subDays($agoDays + $i)->toDateString(), 1000, [
@@ -837,7 +837,7 @@ it('スナップショット取りは未取得と系列ありを半々に取る�
         }
     }
 
-    foreach (['B-0001', 'B-0002', 'B-0003', 'B-0004'] as $code) {
+    foreach (['22222-K01-000', '22222-K02-000', '22222-K03-000', '22222-K04-000'] as $code) {
         pnEbayPart($model, $code);
     }
 
@@ -850,7 +850,7 @@ it('スナップショット取りは未取得と系列ありを半々に取る�
 
     // 系列ありの中は「3日未満 → 最後に取った日が古い順」
     $this->artisan('parts:price-snapshots --limit=2')
-        ->expectsOutputToContain('A-0004')   // 2日ぶん・最後が4日前（いちばん古い）
+        ->expectsOutputToContain('11111-K04-000')   // 2日ぶん・最後が4日前（いちばん古い）
         ->assertSuccessful();
 });
 
@@ -858,17 +858,41 @@ it('片方が足りなければもう片方で埋める', function () {
     $model = pnModel();
 
     // 未取得が1件しか無い（系列ありは3件）
-    foreach (['A-0001', 'A-0002', 'A-0003'] as $code) {
+    foreach (['11111-K01-000', '11111-K02-000', '11111-K03-000'] as $code) {
         pnEbayPart($model, $code);
         pnSnapshot($code, today()->subDay()->toDateString(), 1000, [
             pnItem('rakuten', 1000, ['shop' => 'バイク館']),
         ]);
     }
-    pnEbayPart($model, 'B-0001');
+    pnEbayPart($model, '22222-K01-000');
 
     config(['part_number_page.snapshot.fresh_share' => 0.5]);
 
     $this->artisan('parts:price-snapshots --limit=4')
         ->expectsOutputToContain('内訳: 未取得 1件（今日は1件） / 系列あり 3件（今日は3件。うち3日未満 3件）')
         ->assertSuccessful();
+});
+
+it('記号が混ざった品番は、見直しで消え、スナップショットの対象にもしない', function () {
+    $model = pnModel();
+
+    // 取り込みが崩れた行（本番で見つかった「2MP1147$29」）
+    pnEbayPart($model, '2MP1147$29');
+    // まともな品番も1つ
+    pnEbayPart($model, '16211-KAZ-000');
+
+    config(['ebay_model_aliases' => ['cbr250rr' => ['CBR250RR']]]);
+
+    // 見直しでは「品番の形をしていない」として消える側に回る（dry-run なので消さない）
+    $this->artisan('parts:ebay-recheck --show=10')
+        ->expectsOutputToContain('品番の形をしていない')
+        ->assertSuccessful();
+
+    // スナップショットの対象にも入れない（無駄なAPI呼び出しをしない）
+    $this->artisan('parts:price-snapshots --limit=10')
+        ->expectsOutputToContain('16211-KAZ-000')
+        ->doesntExpectOutputToContain('2MP1147')
+        ->assertSuccessful();
+
+    expect(EbayPart::count())->toBe(2);   // dry-run なので消えていない
 });
