@@ -28,6 +28,17 @@
         <x-navigation :showSearch="true" />
     </x-slot:navigation>
 
+    {{--
+        構造化データ（Product / BreadcrumbList）。中身はコントローラで組む（App\Support\PartStructuredData）。
+        ★ noindex のページには出ない。価格は楽天・Yahoo!の純正だけ・円だけ（eBayは入れない）。
+        ★ 根拠にしたGoogleの公式ドキュメントは PartStructuredData の冒頭にまとめてある。
+    --}}
+    @foreach(($jsonLd ?? []) as $schema)
+    <script type="application/ld+json">
+        {!! json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT) !!}
+    </script>
+    @endforeach
+
     <div class="bg-gray-50 min-h-screen">
         {{-- ヘッダー --}}
         <section class="bg-gradient-to-r from-gray-900 to-gray-800 text-white py-8">

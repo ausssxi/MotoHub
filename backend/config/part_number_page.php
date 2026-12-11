@@ -67,6 +67,25 @@ return [
         'fresh_share' => 0.5,
     ],
 
+    // 構造化データ（JSON-LD）。App\Support\PartStructuredData
+    //
+    // ★ Google の公式ドキュメントで確かめた形だけを出す（根拠は PartStructuredData の冒頭）。
+    //   ・このページは「product snippet」。merchant listing（買えるページ）ではない
+    //   ・AggregateOffer は「複数の店が売っている商品」に使ってよい（lowPrice と priceCurrency が必須）
+    //   ・通貨は混ぜられない → 円（楽天・Yahoo!）だけ。eBayのドルは入れない（8.1(d)）
+    //   ・画面に出していない価格は数えない
+    'schema' => [
+        'enabled' => env('PART_NUMBER_PAGE_SCHEMA', true),
+
+        // スナップショットがこれより古い品番は、価格（offers）を出さない。
+        // ★ 「priceValidUntil が過去だと snippet が出ない」と公式に書かれている。
+        //   古い値を出し続けるより、価格を伏せて Product だけ出すほうが正しい。
+        'offer_max_age_days' => 7,
+
+        // priceValidUntil に入れる日数（取得日＋この日数）。
+        'offer_valid_days' => 7,
+    ],
+
     // ページのキャッシュ（秒）。★世代はキーに入れる（cache:clear は打てない）
     'cache_ttl' => 1800,
     // ★ ページに出す項目（配列のキー）を増やしたら必ず上げる。
