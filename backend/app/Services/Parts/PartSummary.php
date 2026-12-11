@@ -55,14 +55,31 @@ final class PartSummary
     /**
      * 画面に出す1行を返す。
      *
+     * ★ 手で入れた情報（part_photos の maker / part_name）があれば、それを必ず優先する。
+     *   商品名からの読み取りは、モールの表記ゆれに弱い。
+     *   実例: 楽天の「シ-ルセツト,ピストン」（全角ハイフン・カンマ区切り）から
+     *   「ピストン（ルセツト）」という壊れた部品名を作っていた（2026-12-11 本番で発覚）。
+     * ★ メーカーは入れた文字をそのまま出す（「スズキ純正」と入れればそう出る）。
+     *   品番からメーカーは決められない形（5桁-5桁＝スズキ・ヤマハ・カワサキ共通）があるため。
+     *
      * @param  array<int, array<string, mixed>>  $items  PartPriceCompareService の正規化済み商品
+     * @param  array{maker?: ?string, part_name?: ?string}  $manual  手で入れた品番の情報
      */
-    public static function text(string $code, array $items): string
+    public static function text(string $code, array $items, array $manual = []): string
     {
+        $manualMaker = trim((string) ($manual['maker'] ?? ''));
+        $manualName = trim((string) ($manual['part_name'] ?? ''));
+
+        // 手で入れた部品名があれば、商品名からは読まない
+        if ($manualName !== '') {
+            return trim($manualMaker.' '.$manualName).'／品番 '.$code;
+        }
+
         $maker = self::maker($code, $items);
         $partName = self::partName($code, $items);
 
-        $head = trim(($maker !== null ? $maker.'純正' : '').' '.($partName ?? ''));
+        $makerLabel = $manualMaker !== '' ? $manualMaker : ($maker !== null ? $maker.'純正' : '');
+        $head = trim($makerLabel.' '.($partName ?? ''));
 
         return $head !== ''
             ? $head.'／品番 '.$code

@@ -299,10 +299,13 @@ final class PartNumberPageService
         ));
         sort($genuinePrices);
 
+        // 手で入れた品番の情報（メーカー・部品名・説明）。見出しはこれを優先する
+        $manual = $this->manualInfo($key);
+
         return [
             'code' => $code,
             'key' => $key,
-            'summary' => PartSummary::text($code, $items),
+            'summary' => PartSummary::text($code, $items, $manual),
             'models' => $models,
             // 同じ品番が複数の車種に付いていれば「共通部品」。判定は ebay_parts の行がそれぞれ
             // EbayPartClassifier を通っていることに依る（このサービスでは判定し直さない）
@@ -323,7 +326,7 @@ final class PartNumberPageService
             // 自分で撮った写真（part_photos）。モールの画像とは別枠
             'photos' => $this->photos($key),
             // 手で入れた品番の情報（メーカー・部品名・説明）。写真と一緒に入れる
-            'manual' => $this->manualInfo($key),
+            'manual' => $manual,
             // 価格を取らない相手（Amazon・モノタロウ・モトカスタム店）は検索ページへのリンクだけ
             'links' => MallSearchLink::forPartNumber($code),
             // A（入手性）・B（MotoHubの在庫）はまだデータが無い。枠だけ用意しておく

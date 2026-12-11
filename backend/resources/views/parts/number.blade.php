@@ -39,16 +39,12 @@
                 </nav>
                 <h1 class="text-xl sm:text-2xl font-black font-mono">{{ $page['code'] }}</h1>
 
-                {{-- 手で入れた情報があれば、それを先に出す（メーカーは品番から決められないため） --}}
-                @php($manual = $page['manual'] ?? ['maker' => null, 'part_name' => null, 'note' => null])
-                @if($manual['maker'] || $manual['part_name'])
-                <p class="text-white text-sm font-bold mt-2">{{ trim(($manual['maker'] ?? '').' '.($manual['part_name'] ?? '')) }}</p>
-                @endif
-
+                {{-- 見出しは PartSummary が組む1行。手で入れたメーカー・部品名があればそれを優先する
+                     （商品名からの読み取りはモールの表記ゆれに弱い） --}}
                 <p class="text-gray-300 text-sm mt-2">{{ $page['summary'] }}</p>
 
-                @if($manual['note'])
-                <p class="text-gray-400 text-xs mt-1">{{ $manual['note'] }}</p>
+                @if($page['manual']['note'] ?? null)
+                <p class="text-gray-400 text-xs mt-1">{{ $page['manual']['note'] }}</p>
                 @endif
             </div>
         </section>

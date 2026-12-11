@@ -264,3 +264,62 @@ it('写真の並びは1から詰める（消しても「1枚目」が無くな�
         // ファイル名は連番に依らないので、消して入れ直しても衝突しない
         ->and($fourth->path)->not->toBe($first->path);
 });
+
+it('見出しは手で入れた部品名を優先する（モールの商品名から読まない）', function () {
+    // 楽天の商品名から部品名を読むと「シ-ルセツト,ピストン」が壊れて出る
+    $items = [
+        ['mall' => 'rakuten', 'name' => 'スズキ 純正 シ-ルセツト,ピストン 59100-35820', 'price' => 3200, 'shop' => 'バイク館'],
+    ];
+
+    expect(\App\Services\Parts\PartSummary::text('59100-35820', $items))
+        ->not->toBe('スズキ キャリパーシールセット／品番 59100-35820');
+
+    // 手で入れた部品名があれば、それを使う
+    expect(\App\Services\Parts\PartSummary::text('59100-35820', $items, [
+        'maker' => 'スズキ',
+        'part_name' => 'キャリパーシールセット',
+    ]))->toBe('スズキ キャリパーシールセット／品番 59100-35820');
+
+    // メーカーだけ入れたときは、商品名から読んだ部品名に手入力のメーカーを付ける
+    expect(\App\Services\Parts\PartSummary::text('59100-35820', $items, ['maker' => 'スズキ純正']))
+        ->toStartWith('スズキ純正');
+});
+
+it('品番ページの見出しも手入力を優先する', function () {
+    $store = app(PartPhotoStore::class);
+    $store->store(photoFile(), '59100-35820.jpg', ['maker' => 'スズキ', 'part_name' => 'キャリパーシールセット']);
+
+    $html = $this->get('/parts/number/59100-35820')->assertOk()->getContent();
+
+    expect($html)->toContain('スズキ キャリパーシールセット／品番 59100-35820');
+});
+
+it('品番の情報をあとから直せる（その品番の写真すべてに入る）', function () {
+    $store = app(PartPhotoStore::class);
+    $store->store(photoFile(), '59100-35820.jpg');
+    $store->store(photoFile(), '59100-35820_2.jpg');
+
+    $key = ModelPart::normalizePartNumber('59100-35820');
+
+    expect(PartPhoto::where('code_normalized', $key)->whereNotNull('maker')->count())->toBe(0);
+
+    $count = $store->updateInfo($key, [
+        'maker' => 'スズキ',
+        'part_name' => 'キャリパーシールセット',
+        'note' => '実物を確認して撮影',
+    ]);
+
+    expect($count)->toBe(2)
+        ->and(PartPhoto::where('code_normalized', $key)->whereNotNull('maker')->count())->toBe(2);
+
+    Cache::flush();
+    $html = $this->get('/parts/number/59100-35820')->assertOk()->getContent();
+
+    expect($html)->toContain('スズキ キャリパーシールセット')
+        ->toContain('実物を確認して撮影');
+
+    // 空にすれば消える
+    $store->updateInfo($key, ['maker' => '', 'part_name' => '', 'note' => '']);
+
+    expect(PartPhoto::where('code_normalized', $key)->whereNotNull('maker')->count())->toBe(0);
+});
