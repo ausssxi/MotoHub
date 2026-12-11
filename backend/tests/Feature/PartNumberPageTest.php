@@ -896,3 +896,69 @@ it('記号が混ざった品番は、見直しで消え、スナップショッ�
 
     expect(EbayPart::count())->toBe(2);   // dry-run なので消えていない
 });
+
+it('余計な文字が付いただけの品番は、捨てずに整形して残す', function () {
+    $model = pnModel();
+
+    // 本番の見直しで見つかった形（長いハイフン／目に見えない文字／後ろの括弧書き／先頭の _）
+    $cases = [
+        "BK6\u{2013}W001A-00" => 'BK6-W001A-00',
+        "\u{200E}99994-1040" => '99994-1040',
+        '21160-1088（21160-0555）' => '21160-1088',
+        "14073-1485(\u{00D7}2)" => '14073-1485',
+        '301-35-10010(5)' => '301-35-10010',
+        '_MCS-OF11-EB015' => 'MCS-OF11-EB015',
+    ];
+
+    foreach (array_keys($cases) as $raw) {
+        pnEbayPart($model, $raw);
+    }
+
+    // 整形しても品番にならないもの（価格・セット）は消える側のまま
+    pnEbayPart($model, '2MP1147$29');
+    pnEbayPart($model, '16211-KAZ-000+16212-KAZ-000');
+
+    config(['ebay_model_aliases' => ['cbr250rr' => ['CBR250RR']]]);
+
+    $this->artisan('parts:ebay-recheck --show=20')
+        ->expectsOutputToContain('整形して残す品番: 6件（dry-run）')
+        ->assertSuccessful();
+
+    // dry-run では直さない
+    expect(EbayPart::where('mpn_raw', '_MCS-OF11-EB015')->exists())->toBeTrue();
+
+    config(['ebay.apply_enabled' => true]);
+    $this->artisan('parts:ebay-recheck --apply --show=20')->assertSuccessful();
+
+    foreach ($cases as $raw => $clean) {
+        expect(EbayPart::where('mpn_raw', $raw)->exists())->toBeFalse()
+            ->and(EbayPart::where('mpn_raw', $clean)->exists())->toBeTrue()
+            ->and(EbayPart::where('mpn', EbayPart::normalize($clean))->exists())->toBeTrue();
+    }
+
+    // 価格・セットの2件は消えている
+    expect(EbayPart::where('mpn_raw', 'like', '%$%')->exists())->toBeFalse()
+        ->and(EbayPart::where('mpn_raw', 'like', '%+%')->exists())->toBeFalse();
+});
+
+it('整形後の品番が同じ車種に既にあるときは、根拠の出品をそちらへ移す', function () {
+    $model = pnModel();
+
+    // ★ 括弧書きが付いた行は正規化後のキーが違うので、きれいな行と同時に存在できる。
+    //   目に見えない文字だけの違いは正規化後が同じなので、DBの一意制約で同時に存在しない
+    $good = pnEbayPart($model, '21160-1088');
+    $broken = pnEbayPart($model, '21160-1088（21160-0555）');
+
+    config(['ebay_model_aliases' => ['cbr250rr' => ['CBR250RR']], 'ebay.apply_enabled' => true]);
+
+    expect(EbayPart::count())->toBe(2);
+
+    $this->artisan('parts:ebay-recheck --apply')->assertSuccessful();
+
+    // 崩れていた行は消え、出品は元の行に付く
+    expect(EbayPart::count())->toBe(1)
+        ->and(EbayPart::first()->mpn_raw)->toBe('21160-1088')
+        ->and(EbayPart::first()->sources()->count())->toBe(2)
+        ->and(EbayPart::find($broken->id))->toBeNull()
+        ->and(EbayPart::find($good->id))->not->toBeNull();
+});
