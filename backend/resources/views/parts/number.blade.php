@@ -117,13 +117,48 @@
                     <p class="text-sm text-gray-500">価格の記録はまだありません。</p>
                 @endif
 
+                {{-- 純正の最安の推移。3日分たまってから出す（config: history_min_days）。
+                     ★ 楽天・Yahoo!のスナップショットだけ。eBayの価格は使わない（規約8.1(d)）。
+                     ★ グラフはCSSの棒だけで描く（JSを読まない。shops/show の月別販売推移と同じ作り） --}}
+                @php($trend = $page['history_genuine'] ?? [])
+                @if(count($trend) >= (int) config('part_number_page.history_min_days', 3))
+                    @php($trendMax = max(array_column($trend, 'price')))
+                    @php($trendMin = min(array_column($trend, 'price')))
+                    <div class="mt-5">
+                        <h3 class="text-xs font-black text-gray-600 flex items-center gap-2">
+                            純正の最安の推移
+                            <span class="font-normal text-gray-400">{{ count($trend) }}日分</span>
+                        </h3>
+                        <p class="text-[11px] text-gray-400 mt-0.5 mb-2">
+                            楽天市場・Yahoo!ショッピングで取得した、純正とみなせる商品の最安です。
+                        </p>
+
+                        <div class="flex items-end gap-0.5 h-20">
+                            @foreach($trend as $point)
+                                @php($ratio = $trendMax > 0 ? $point['price'] / $trendMax : 0)
+                                <div class="flex-1 flex flex-col items-center justify-end gap-0.5"
+                                     title="{{ $point['date'] }} ¥{{ number_format($point['price']) }}">
+                                    <div class="w-full rounded-t-sm {{ $point['price'] === $trendMin ? 'bg-green-500' : 'bg-gray-300' }}"
+                                         style="height: {{ max(round($ratio * 56), 3) }}px"></div>
+                                </div>
+                            @endforeach
+                        </div>
+                        <div class="flex items-center justify-between text-[10px] text-gray-400 mt-1">
+                            <span>{{ $trend[0]['date'] }}</span>
+                            <span>いちばん安い日 &yen;{{ number_format($trendMin) }} / 高い日 &yen;{{ number_format($trendMax) }}</span>
+                            <span>{{ $trend[count($trend) - 1]['date'] }}</span>
+                        </div>
+                    </div>
+                @endif
+
                 @if(count($page['history']) > 1)
                     <div class="mt-4 overflow-x-auto">
+                        <p class="text-[11px] text-gray-400 mb-1">全体の最安（社外・互換品を含む）の記録</p>
                         <table class="text-xs w-full min-w-[320px]">
                             <thead>
                                 <tr class="text-gray-500 border-b border-gray-100">
                                     <th class="text-left py-1.5 pr-3 font-bold">日付</th>
-                                    <th class="text-right py-1.5 font-bold">最安</th>
+                                    <th class="text-right py-1.5 font-bold">全体の最安</th>
                                 </tr>
                             </thead>
                             <tbody>

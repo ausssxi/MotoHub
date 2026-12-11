@@ -332,6 +332,8 @@ final class PartNumberPageService
             'articles' => $this->articles($key),
             // 店ごとの価格（安い順・最安との差額）。楽天・Yahoo!のスナップショットだけ
             'shops' => $this->shops($items),
+            // 純正の最安の日ごとの推移（グラフ用）。3日分たまるまでは画面に出さない
+            'history_genuine' => $this->genuineHistory($codes),
             // 自分で撮った写真（part_photos）。モールの画像とは別枠
             'photos' => $this->photos($key),
             // 手で入れた品番の情報（メーカー・部品名・説明）。写真と一緒に入れる
@@ -342,6 +344,69 @@ final class PartNumberPageService
             'availability' => null,
             'shop_items' => [],
         ];
+    }
+
+    /**
+     * 純正の最安の、日ごとの推移。
+     *
+     * ■ 何を出すか
+     *   part_price_snapshots の各日の payload から、**純正とみなせる商品の最安**を取る。
+     *   ★ スナップショットの cheapest_price は「全体の最安」なので使わない
+     *     （社外・互換品のほうが安いことが普通にあり、純正の相場に見えてしまう）。
+     *   ★ 純正かどうかは毎回 PartGenuine で付け直す（判定を直したら過去の日にも効く）。
+     *
+     * ■ 使う価格
+     *   ★ 楽天・Yahoo!だけ。eBayの価格は使わない（eBay API License Agreement 8.1(d)）。
+     *
+     * ■ 期間
+     *   直近 config('part_number_page.history_days')日ぶん。古い順に並べて返す。
+     *   純正が1件も無かった日は飛ばす（0円の点を打たない）。
+     *
+     * @param  array<int, string>  $codes  品番の表記ゆれ（ハイフンあり／なし）
+     * @return array<int, array{date: string, price: int}>
+     */
+    private function genuineHistory(array $codes): array
+    {
+        $days = max(1, (int) config('part_number_page.history_days', 30));
+
+        $snapshots = PartPriceSnapshot::query()
+            ->whereIn('code', $codes)
+            ->orderByDesc('snapshot_date')
+            ->limit($days)
+            ->get(['snapshot_date', 'payload']);
+
+        $out = [];
+
+        foreach ($snapshots as $snapshot) {
+            $prices = [];
+
+            foreach ((array) ($snapshot->payload['items'] ?? []) as $item) {
+                $mall = (string) ($item['mall'] ?? '');
+                $price = (int) ($item['price'] ?? 0);
+
+                if (! in_array($mall, ['rakuten', 'yahoo'], true) || $price <= 0) {
+                    continue;
+                }
+
+                if (! PartGenuine::isGenuine((string) ($item['name'] ?? ''), (string) ($item['shop'] ?? ''))) {
+                    continue;
+                }
+
+                $prices[] = $price;
+            }
+
+            if ($prices === []) {
+                continue;
+            }
+
+            $out[] = [
+                'date' => $snapshot->snapshot_date->toDateString(),
+                'price' => min($prices),
+            ];
+        }
+
+        // 古い順（グラフは左から右へ時間が進む）
+        return array_values(array_reverse($out));
     }
 
     /**
