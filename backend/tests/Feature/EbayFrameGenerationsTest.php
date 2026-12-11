@@ -109,3 +109,44 @@ it('parts:ebay-framecode-shapes は形が違う未登録の型式を出す（読
     expect(ModelFitment::count())->toBe(1)
         ->and($model->fresh()->model_code)->toBe('8BJ-SEJ6J');
 });
+
+it('ダックス125の世代（JB04 2022-2024 / JB06 2025-）が別名表に入っている', function () {
+    $entry = config('ebay_model_aliases.dax-125');
+
+    expect($entry['frame_years'] ?? null)->toBe(['JB06' => [2025, null], 'JB04' => [2022, 2024]])
+        // 旧ダックス（dax50=A-AB26 / dax70=ST70）の出品が混ざらないよう、販売開始年を入れる
+        ->and($entry['start_year'] ?? null)->toBe(2022)
+        ->and($entry['aliases'] ?? null)->toContain('JB06');
+
+    // ★ 重複の行（id=3341・249cc・MD21）は収集しない。空の行は parts:ebay-aliases --write でも残る
+    expect(config('ebay_model_aliases.dax125'))->toBe([]);
+});
+
+it('ダックス125は両方の世代を自分のものとして扱い、旧ダックスは捨てる', function () {
+    $model = fgModel('dax-125', '8BJ-JB06', [
+        'manufacturer_id' => fgMaker('ホンダ', 'honda')->id,
+        'name' => 'ダックス125',
+        'display_name' => 'ダックス125',
+    ]);
+
+    $classifier = app(\App\Services\Parts\EbayPartClassifier::class);
+    $frameYears = app(ModelFrameYears::class);
+
+    $codes = $frameYears->generationCodes($model);
+    $aliases = $classifier->aliases($model);
+    $years = $classifier->modelYears($model);
+
+    expect($codes)->toBe(['JB06', 'JB04'])
+        // ★ パーツコードの照合に使う型式にも両世代が入る（K26 の品番を消さないため）
+        ->and($frameYears->allFrameCodes($model))->toContain('JB06', 'JB04')
+        ->and($classifier->partCodeIsForOtherGeneration('43251-K26-900', $frameYears->allFrameCodes($model)))->toBeFalse();
+
+    // 両世代の出品を取り込み、型式も記録する
+    expect($classifier->frameCodesInTitle('Honda Dax 125 JB04 2023 side cover', $aliases, 'JB06', $codes))->toBe(['JB04'])
+        ->and($classifier->titleIsForOtherGeneration('Honda Dax 125 JB04 2023 side cover', 'JB06', $aliases, $codes))->toBeFalse()
+        ->and($classifier->titleIsForOtherGeneration('Honda Dax 125 JB06 2025 seat', 'JB06', $aliases, $codes))->toBeFalse();
+
+    // 旧ダックス（ST50・1972）の出品は型式でも年式でも落ちる
+    expect($classifier->titleIsForOtherGeneration('Honda Dax ST50 1972 fender', 'JB06', $aliases, $codes))->toBeTrue()
+        ->and($classifier->titleIsForOtherYears('Honda Dax ST50 1972 fender', $years['start'], $years['end'], $aliases))->toBeTrue();
+});

@@ -475,7 +475,11 @@ it('パーツコードがその車種の型式と違う品番は、見直しで�
     // 表に無いあいだは消さない（分からないものは消さない）
     $monkey = pnModel('モンキー', 'monkey-test');
     $monkey->forceFill(['displacement' => 49, 'model_code' => 'ホンダ・JBH-AB27'])->save();
-    config(['ebay_model_aliases' => ['monkey-test' => ['Monkey', 'AB27']]]);
+    config([
+        'ebay_model_aliases' => ['monkey-test' => ['Monkey', 'AB27']],
+        // ★ 本物の表には K26 が入っているので、「表に無いとき」を作るために空にする
+        'honda_parts_codes' => [],
+    ]);
 
     pnEbayPart($monkey, '43251-K26-900');
 
