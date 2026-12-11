@@ -17,5 +17,12 @@ return [
     'fuel' => ['label' => '燃料系', 'order' => 70],
     'gasket' => ['label' => 'ガスケット・シール', 'order' => 80],
     'rubber' => ['label' => 'ゴム部品', 'order' => 90],
+    // ★ 2026-12-11 追加。品番からの分類（config/part_categories.php）の行き先として使う。
+    //   model_parts の取り込みでもこのキーが使えるようになる（ホワイトリストを兼ねているため）。
+    'exhaust' => ['label' => '排気（マフラー）', 'order' => 100],
+    'wheel' => ['label' => 'ホイール・タイヤまわり', 'order' => 110],
+    'exterior' => ['label' => '外装（カウル・フェンダー・シート）', 'order' => 120],
+    'steering' => ['label' => 'ハンドル・ステアリング', 'order' => 130],
+    'standard' => ['label' => 'ボルト・ナット・ベアリング', 'order' => 140],
     'other' => ['label' => 'その他', 'order' => 999],
 ];

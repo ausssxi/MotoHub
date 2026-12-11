@@ -56,6 +56,11 @@
                                     <span class="text-xs text-muted">{{ $part['brand'] }}</span>
                                 @endif
 
+                                {{-- 部品の分類（品番の前半＋手入力）。分からないものは出さない --}}
+                                @if($part['part_category_label'] ?? null)
+                                    <span class="rounded-full border border-line px-2 py-0.5 text-[11px] text-muted">{{ $part['part_category_label'] }}</span>
+                                @endif
+
                                 {{-- どの型式向けか（出品タイトルに書かれていたもの）。無ければ「型式の記載なし」 --}}
                                 <span @class([
                                     'rounded-full px-2 py-0.5 text-[11px]',
