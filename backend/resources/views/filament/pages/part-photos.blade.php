@@ -15,6 +15,31 @@
                 保存するときに WebP へ変換し、長辺1200pxにそろえます。元のファイルは保存しません。
             </p>
 
+            {{-- 品番ごとの情報。品番からメーカーは決められない（5桁-5桁はスズキ・ヤマハ・
+                 カワサキが同じ形を使う）ので、ここで手で入れる。空でもよい --}}
+            <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <label class="text-xs text-gray-500">
+                    メーカー（任意）
+                    <input type="text" wire:model="maker" list="part-photo-makers" placeholder="スズキ"
+                           class="mt-1 w-full rounded-lg border-gray-300 text-sm dark:border-gray-700 dark:bg-gray-900">
+                    <datalist id="part-photo-makers">
+                        @foreach($this->makerOptions as $option)
+                            <option value="{{ $option }}"></option>
+                        @endforeach
+                    </datalist>
+                </label>
+                <label class="text-xs text-gray-500">
+                    部品名（任意）
+                    <input type="text" wire:model="partName" placeholder="キャリパーシールセット"
+                           class="mt-1 w-full rounded-lg border-gray-300 text-sm dark:border-gray-700 dark:bg-gray-900">
+                </label>
+                <label class="text-xs text-gray-500">
+                    説明（任意）
+                    <input type="text" wire:model="note" placeholder="実物を確認して撮影。前後共通"
+                           class="mt-1 w-full rounded-lg border-gray-300 text-sm dark:border-gray-700 dark:bg-gray-900">
+                </label>
+            </div>
+
             <div class="mt-3 flex flex-wrap items-center gap-3">
                 <input type="file" multiple wire:model="uploads" accept="image/*"
                        class="text-sm text-gray-700 dark:text-gray-300">
@@ -91,11 +116,19 @@
                 <ul class="grid grid-cols-2 gap-4 p-4 sm:grid-cols-3 lg:grid-cols-4">
                     @foreach($this->rows as $row)
                         <li class="rounded-lg border border-gray-200 p-2 dark:border-gray-700">
+                            {{-- ★ object-fit は style で書く。Filament同梱CSSに object-contain が
+                                 入っていないことがあり、class だけだと横に引き伸ばされる
+                                 （2026-12-11 本番で発生） --}}
                             <a href="{{ $row['url'] }}" target="_blank">
-                                <img src="{{ $row['thumb'] }}" alt="" class="h-32 w-full rounded object-contain" loading="lazy">
+                                <img src="{{ $row['thumb'] }}" alt="" loading="lazy"
+                                     style="height:8rem;width:100%;object-fit:contain;background:#f3f4f6"
+                                     class="rounded">
                             </a>
                             <p class="mt-2 font-mono text-xs font-bold text-gray-950 dark:text-white">{{ $row['code'] }}</p>
                             <p class="text-[11px] text-gray-500">{{ $row['size'] }} / {{ $row['kb'] }} / {{ $row['sort'] }}枚目</p>
+                            @if($row['maker'] || $row['part_name'])
+                                <p class="text-[11px] text-gray-600 dark:text-gray-300">{{ trim(($row['maker'] ?? '').' '.($row['part_name'] ?? '')) }}</p>
+                            @endif
                             <p class="truncate text-[11px] text-gray-400" title="{{ $row['original_name'] }}">{{ $row['original_name'] }}</p>
                             <button type="button" wire:click="remove({{ $row['id'] }})"
                                     wire:confirm="この写真を消します。よろしいですか？"
