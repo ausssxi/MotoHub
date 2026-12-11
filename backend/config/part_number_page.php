@@ -47,5 +47,6 @@ return [
     //   v6: 手で入れた品番の情報（manual）を追加・写真だけでもページを出す
     //   v7: 見出し（summary）が手入力の部品名を優先するようになった
     //   v8: 部品の分類（category）を追加・手入力の置き場を part_manual_info に移した
-    'cache_version' => 'v8',
+    //   v9: 店ごとの価格（shops）を追加
+    'cache_version' => 'v9',
 ];
