@@ -28,16 +28,20 @@ use Throwable;
  * ■ 取る相手と上限
  *   ★ **品番ページがある品番だけ**（適合車種がある＝ebay_parts / model_parts / model_fitments に
  *     出てくる品番）。どこにも出てこない品番は取らない。
- *   ★ 1日の件数は config('part_number_page.snapshot.daily_limit')（既定60件）。
- *     1品番で楽天＋Yahoo!の2回なので、60件なら1日120回。モール側の上限に余裕を持たせる。
- *   ★ 1品番ごとに config('part_number_page.snapshot.sleep_seconds') 秒空ける。
- *     レート制御そのものは RakutenRateGate / YahooRateGate（PartPriceCompareService の中）。
+ *   ★ 1日の件数は config('part_number_page.snapshot.daily_limit')（既定300件）。
+ *     1品番で楽天＋Yahoo!の1回ずつなので、300件なら1日600回。
+ *     モール側の制限は「1日の総量」ではなく「間隔」（楽天=1.1秒 / Yahoo!=1分30件＝2秒）なので、
+ *     300件だと Yahoo! の間隔で約10分かかる。件数より先に**時間**が当たる。
+ *   ★ 間隔はゲート（RakutenRateGate / YahooRateGate）が共有キャッシュで守るので、
+ *     このコマンド側の sleep は既定0でよい（足すと二重に待つ）。
  *   ★ 公式APIだけを使う（HTMLは取りに行かない）。
  *
  * ■ 順番（グラフが出る品番を増やす順）
- *   1. 既にスナップショットがある品番（日数が少ない順）… 3日に早く届かせる
- *   2. まだ1件も無い品番（新しく系列を始める）
- *   どちらも「今日の分が既にある品番」は飛ばす（同じ日に2回取っても増えない）。
+ *   1日ぶんを半々に分ける（割合は config の fresh_share）。
+ *     未取得の品番  … 候補の順（出品数の多い順）
+ *     系列がある品番 … まず3日に届いていないもの。どちらも最後に取った日が古い順
+ *   こうしないと、系列がある品番ばかり取り続けて未取得が後回しになり続ける。
+ *   「今日の分が既にある品番」は飛ばす（同じ日に2回取っても増えない）。
  */
 final class PartsPriceSnapshots extends Command
 {
@@ -51,8 +55,8 @@ final class PartsPriceSnapshots extends Command
     public function handle(PartPriceCompareService $compare): int
     {
         $apply = (bool) $this->option('apply');
-        $limit = max(1, (int) ($this->option('limit') ?: config('part_number_page.snapshot.daily_limit', 60)));
-        $sleep = max(0, (int) ($this->option('sleep') ?? config('part_number_page.snapshot.sleep_seconds', 1)));
+        $limit = max(1, (int) ($this->option('limit') ?: config('part_number_page.snapshot.daily_limit', 300)));
+        $sleep = max(0, (int) ($this->option('sleep') ?? config('part_number_page.snapshot.sleep_seconds', 0)));
 
         $today = Carbon::today()->toDateString();
         $version = (string) config('part_price_compare.version', 'v1');
@@ -84,9 +88,20 @@ final class PartsPriceSnapshots extends Command
             .' / 1日の上限: '.$limit.'件'
             .($apply ? '  [実行]' : '  [dry-run]'));
 
-        // 並べ替え：既にある系列（日数が少ない順）→ 未取得
-        $withSeries = [];
-        $fresh = [];
+        // ■ 並べ方（全品番に順番が回るようにする）
+        //   ★ 「系列がある品番」だけを日数の少ない順に取ると、同じ品番ばかり取り続けて
+        //     未取得の品番がいつまでも後回しになる（2026-12-11 本番で指摘）。
+        //   そこで1日ぶんを半々に分ける（割合は config の fresh_share）。
+        //     未取得 … 候補の順（人気＝出品数の多い順）
+        //     系列あり … まず「3日に届いていない品番」、どちらも**最後に取った日が古い順**
+        //   片方が足りなければ、もう片方で埋める。
+        $minDays = max(2, (int) config('part_number_page.history_min_days', 3));
+        $freshShare = (float) config('part_number_page.snapshot.fresh_share', 0.5);
+        $freshShare = min(1.0, max(0.0, $freshShare));
+
+        $needMore = [];   // 系列があり、まだ3日に届いていない
+        $mature = [];     // 系列があり、3日以上ある
+        $fresh = [];      // まだ1件も無い
 
         foreach ($candidates as $key => $code) {
             if (in_array($key, $done, true)) {
@@ -94,16 +109,43 @@ final class PartsPriceSnapshots extends Command
             }
 
             $row = $series->get($key);
-            if ($row !== null) {
-                $withSeries[] = ['code' => $code, 'days' => (int) $row->days, 'last' => (string) $row->last_date];
-            } else {
+
+            if ($row === null) {
                 $fresh[] = ['code' => $code, 'days' => 0, 'last' => '-'];
+
+                continue;
+            }
+
+            $entry = ['code' => $code, 'days' => (int) $row->days, 'last' => (string) $row->last_date];
+
+            if ((int) $row->days < $minDays) {
+                $needMore[] = $entry;
+            } else {
+                $mature[] = $entry;
             }
         }
 
-        usort($withSeries, fn (array $a, array $b) => [$a['days'], $a['last']] <=> [$b['days'], $b['last']]);
+        // 最後に取った日が古い順（同じ日なら日数の少ない順）
+        $byOldest = fn (array $a, array $b) => [$a['last'], $a['days']] <=> [$b['last'], $b['days']];
+        usort($needMore, $byOldest);
+        usort($mature, $byOldest);
 
-        $targets = array_slice(array_merge($withSeries, $fresh), 0, $limit);
+        $existing = array_merge($needMore, $mature);
+
+        $freshQuota = (int) floor($limit * $freshShare);
+        $takeFresh = array_slice($fresh, 0, $freshQuota);
+        $takeExisting = array_slice($existing, 0, $limit - count($takeFresh));
+
+        // 片方が足りなければもう片方で埋める
+        if (count($takeFresh) + count($takeExisting) < $limit) {
+            $takeFresh = array_slice($fresh, 0, $limit - count($takeExisting));
+        }
+
+        $targets = array_slice(array_merge($takeExisting, $takeFresh), 0, $limit);
+
+        $this->line('  内訳: 未取得 '.count($fresh).'件（今日は'.count($takeFresh).'件）'
+            .' / 系列あり '.count($existing).'件（今日は'.count($takeExisting).'件。'
+            .'うち'.$minDays.'日未満 '.count($needMore).'件）');
 
         if ($targets === []) {
             $this->info('取る品番がありません（今日ぶんは取り終えています）。');
@@ -124,7 +166,8 @@ final class PartsPriceSnapshots extends Command
         if (! $apply) {
             $this->newLine();
             $this->warn('dry-run です。取得していません（実行するには --apply）。');
-            $this->line('見積り: API '.(count($targets) * 2).'回（1品番あたり楽天＋Yahoo!の2回）');
+            $this->line('見積り: API '.(count($targets) * 2).'回（1品番あたり楽天＋Yahoo!の1回ずつ）'
+                .' / かかる時間の目安 約'.max(1, (int) ceil(count($targets) * 2 / 60)).'分（Yahoo!の1分30件が効く）');
 
             return self::SUCCESS;
         }

@@ -823,3 +823,52 @@ it('スナップショットを取り直すコマンドは、既定 dry-run で�
     // dry-run なのでスナップショットは増えない
     expect(PartPriceSnapshot::count())->toBe(1);
 });
+
+it('スナップショット取りは未取得と系列ありを半々に取る（全品番に順番が回る）', function () {
+    $model = pnModel();
+
+    // 系列がある品番を4つ（最後に取った日をずらす）＋未取得を4つ
+    foreach ([['A-0001', 5, 1], ['A-0002', 5, 3], ['A-0003', 2, 2], ['A-0004', 2, 4]] as [$code, $days, $agoDays]) {
+        pnEbayPart($model, $code);
+        for ($i = 0; $i < $days; $i++) {
+            pnSnapshot($code, today()->subDays($agoDays + $i)->toDateString(), 1000, [
+                pnItem('rakuten', 1000, ['shop' => 'バイク館']),
+            ]);
+        }
+    }
+
+    foreach (['B-0001', 'B-0002', 'B-0003', 'B-0004'] as $code) {
+        pnEbayPart($model, $code);
+    }
+
+    config(['part_number_page.snapshot.fresh_share' => 0.5]);
+
+    // ★ expectsOutputToContain は1つの期待で1行を使い切るので、1行ぶんをまとめて当てる
+    $this->artisan('parts:price-snapshots --limit=4')
+        ->expectsOutputToContain('内訳: 未取得 4件（今日は2件） / 系列あり 4件（今日は2件。うち3日未満 2件）')
+        ->assertSuccessful();
+
+    // 系列ありの中は「3日未満 → 最後に取った日が古い順」
+    $this->artisan('parts:price-snapshots --limit=2')
+        ->expectsOutputToContain('A-0004')   // 2日ぶん・最後が4日前（いちばん古い）
+        ->assertSuccessful();
+});
+
+it('片方が足りなければもう片方で埋める', function () {
+    $model = pnModel();
+
+    // 未取得が1件しか無い（系列ありは3件）
+    foreach (['A-0001', 'A-0002', 'A-0003'] as $code) {
+        pnEbayPart($model, $code);
+        pnSnapshot($code, today()->subDay()->toDateString(), 1000, [
+            pnItem('rakuten', 1000, ['shop' => 'バイク館']),
+        ]);
+    }
+    pnEbayPart($model, 'B-0001');
+
+    config(['part_number_page.snapshot.fresh_share' => 0.5]);
+
+    $this->artisan('parts:price-snapshots --limit=4')
+        ->expectsOutputToContain('内訳: 未取得 1件（今日は1件） / 系列あり 3件（今日は3件。うち3日未満 3件）')
+        ->assertSuccessful();
+});
