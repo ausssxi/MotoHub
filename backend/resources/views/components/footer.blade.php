@@ -267,7 +267,7 @@
 
             <!-- アフィリエイト開示 -->
             <div class="w-full pt-4">
-                <p class="text-[10px] leading-relaxed text-muted-400">当サイトは楽天アフィリエイト、Amazonアソシエイト、バリューコマース等のアフィリエイトプログラムに参加しています。Amazonのアソシエイトとして、MotoHubは適格販売により収入を得ています。</p>
+                <p class="text-[10px] leading-relaxed text-muted-400">当サイトは楽天アフィリエイト、Amazonアソシエイト、バリューコマース、CJアフィリエイト（CMSNL）、eBayパートナーネットワーク等のアフィリエイトプログラムに参加しています。Amazonのアソシエイトとして、MotoHubは適格販売により収入を得ています。</p>
             </div>
 
             <!-- コピーライト -->
