@@ -343,6 +343,8 @@ final class PartNumberPageService
             'manual' => $manual,
             // 価格を取らない相手（Amazon・モノタロウ・モトカスタム店）は検索ページへのリンクだけ
             'links' => MallSearchLink::forPartNumber($code),
+            // 海外の純正パーツ店（CMSNL / CJ経由）。.env が揃っているときだけ中身が入る
+            'overseas_links' => MallSearchLink::overseasForPartNumber($code),
             // A（入手性）・B（MotoHubの在庫）はまだデータが無い。枠だけ用意しておく
             'availability' => null,
             'shop_items' => [],

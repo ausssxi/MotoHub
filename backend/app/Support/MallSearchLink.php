@@ -131,6 +131,54 @@ final class MallSearchLink
     }
 
     /**
+     * CMSNL（海外の純正パーツ店）の品番検索ページへの、CJ経由ディープリンク。
+     *
+     * ★ URLの形は自分で組み立てない。CJ公式のリンク生成が出すひな形を .env に貼り、
+     *   差し込み口（{pid}/{advertiser}/{url}）を置換するだけ。
+     * ★ PID・ディープリンクのひな形・CMSNLの検索URL が全部そろっているときだけ返す。
+     *   どれか欠けていたら null（＝画面に出さない。偽リンクを置かない）。
+     * ★ 価格・在庫・画像は取らない。品番で検索したページを開くだけ。
+     */
+    public static function cmsnl(string $code): ?string
+    {
+        $pid = trim((string) config('services.cj.pid'));
+        $deeplink = trim((string) config('services.cj.cmsnl_deeplink'));
+        $searchUrl = trim((string) config('services.cj.cmsnl_search_url'));
+
+        if ($pid === '' || $deeplink === '' || $searchUrl === '') {
+            return null;
+        }
+
+        // 遷移先：CMSNL の品番検索ページ
+        $destination = str_replace('{code}', rawurlencode($code), $searchUrl);
+
+        // CJ公式のディープリンクのひな形に差し込む（{url} は rawurlencode 済みの遷移先）
+        return str_replace(
+            ['{pid}', '{advertiser}', '{url}'],
+            [$pid, trim((string) config('services.cj.cmsnl_advertiser_id')), rawurlencode($destination)],
+            $deeplink
+        );
+    }
+
+    /**
+     * 品番ページに置く「海外の純正パーツ店」のリンク集。
+     * 設定がそろっていなければ空（＝セクションごと出ない）。
+     *
+     * @return array<int, array{key: string, label: string, note: string, url: string}>
+     */
+    public static function overseasForPartNumber(string $code): array
+    {
+        $cmsnl = self::cmsnl($code);
+        if ($cmsnl === null) {
+            return [];
+        }
+
+        return [
+            ['key' => 'cmsnl', 'label' => 'CMSNL（海外）', 'note' => '純正パーツを品番で検索', 'url' => $cmsnl],
+        ];
+    }
+
+    /**
      * MotoHubの価格比較ページ（/parts/compare）。楽天・Yahoo!の商品をAPIで引いてHTMLで見せる。
      * 楽天のアフィリエイトはこの経路でだけ成立する。
      *

@@ -498,6 +498,9 @@
 
             {{-- 価格を取らない相手（Amazon・モノタロウ・モトカスタム店）はリンクだけ --}}
             @include('parts.partials.link_only', ['links' => $page['links']])
+
+            {{-- 海外の純正パーツ店（CMSNL / CJ経由）。.env が揃っているときだけ出る --}}
+            @include('parts.partials.overseas_link', ['links' => $page['overseas_links'] ?? []])
         </div>
     </div>
 </x-layout>

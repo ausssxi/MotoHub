@@ -100,6 +100,25 @@ return [
         'associate_tag' => env('AMAZON_ASSOCIATE_TAG'),
     ],
 
+    // CJ（旧 Commission Junction）のアフィリエイト。
+    // ★ 値が全部そろっているときだけリンクを出す（未設定なら枠ごと出さない・偽リンクを置かない）。
+    // ★ 本番は config:cache 非運用なので、.env を入れたら次のリクエストで反映される。
+    'cj' => [
+        // Publisher Website ID（自分のサイトID・CJ発行）。
+        'pid' => env('CJ_PID'),
+        // CMSNL（海外の純正パーツ店）の広告主ID。例: 1769310。
+        'cmsnl_advertiser_id' => env('CJ_CMSNL_ADVERTISER_ID'),
+        // ★ ディープリンクのひな形は「CJ公式のリンク生成が出す文字列」をそのまま .env に貼る。
+        //   勝手に組み立てない。差し込み口は {pid} / {advertiser} / {url} の3つ。
+        //   {url} は遷移先（CMSNLの品番検索URL）を rawurlencode した値に置き換わる。
+        //   例（CJの type/dlg ディープリンク形式）:
+        //     https://www.anrdoezrs.net/links/{pid}/type/dlg/{url}
+        'cmsnl_deeplink' => env('CJ_CMSNL_DEEPLINK'),
+        // 遷移先：CMSNL の品番検索URL。{code} が品番（rawurlencode）に置き換わる。
+        // ★ CMSNL の実際の検索URL・パラメータ名を確認してから入れる（未確認のうちは空＝出さない）。
+        'cmsnl_search_url' => env('CJ_CMSNL_SEARCH_URL'),
+    ],
+
     'google_maps' => [
         'api_key' => env('GOOGLE_MAPS_API_KEY'),
     ],
